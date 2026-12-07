@@ -1,0 +1,11 @@
+/* Widgets specific to this primer. The shared look comes from @primer/kit. */
+.legend { margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 14px; font: 600 11px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 10px; border-radius: 2px; border: 1px solid var(--iso-ink); }
+
+.snapshot { margin-top: 14px; border: 1px solid var(--line-2); border-radius: var(--radius); overflow: hidden; }
+.snap-head { display: flex; gap: 8px; align-items: baseline; padding: 6px 10px; background: var(--panel-2); font: 600 11px var(--font-display); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink-2); }
+.snap-head b { font: 600 12px var(--font-mono); color: var(--ink); text-transform: none; letter-spacing: 0; }
+.snap-head em { margin-left: auto; font: italic 12px var(--font-body); text-transform: none; letter-spacing: 0; }
+.snapshot pre, .snippet { margin: 0; padding: 8px 12px; background: var(--code-bg); font: 13px/1.6 var(--font-mono); color: var(--ink); }
+.snippet { border: 1px solid var(--line); border-radius: 4px; margin: 4px 0 12px; }

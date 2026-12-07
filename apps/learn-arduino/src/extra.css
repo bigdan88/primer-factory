@@ -1,0 +1,21 @@
+/* Widgets specific to this primer. Shared look comes from @primer/kit. */
+.hold-btn {
+  margin-top: 14px; width: 100%; padding: 12px; border-radius: var(--radius);
+  background: var(--accent-2); color: white; font: 700 13px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase;
+  box-shadow: 0 3px 0 color-mix(in srgb, var(--accent-2) 55%, black); user-select: none; touch-action: none;
+}
+.hold-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 color-mix(in srgb, var(--accent-2) 55%, black); }
+
+.meter { margin-top: 14px; display: grid; gap: 8px; }
+.meter-row { display: grid; grid-template-columns: 90px 1fr 40px; align-items: center; gap: 10px; font: 500 12px var(--font-mono); color: var(--ink-2); }
+.meter-row b { text-align: right; color: var(--ink); }
+.meter .bar { height: 8px; }
+.meter .bar i { transition: none; }
+.bar.warm i { background: var(--accent-3); }
+
+.scope { margin-top: 14px; background: var(--iso-ink); border-radius: var(--radius); padding: 8px 10px; color: #c7f5d9; }
+.scope-head, .scope-axis { display: flex; justify-content: space-between; font: 500 11px var(--font-mono); }
+.scope-axis { color: #7d8aa8; font-size: 10px; }
+.scope svg { width: 100%; height: 70px; display: block; margin: 6px 0 2px; }
+.scope-grid { stroke: #2b3558; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.scope-trace { fill: none; stroke: #5dffa0; stroke-width: 2; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 3px #5dffa0); }
