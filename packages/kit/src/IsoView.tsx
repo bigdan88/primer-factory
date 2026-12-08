@@ -1,6 +1,6 @@
 import { useEffect, useId, useReducer, useRef, useState, type ReactNode } from "react";
 import {
-  aabb, defaultPivot, footprint, project, rotatePlan, shade, sortSolids, SCALE,
+  aabb, defaultPivot, footprint, project, rotatePlan, shade, sortSolids, viewDir, SCALE,
   type Box, type Cyl, type Decal, type Glow, type Label, type Line3, type Prim, type Scene, type V3,
 } from "./iso";
 import { Motion } from "./motion";
@@ -55,6 +55,30 @@ function fitBox(f: Frame, padding: number, zoom: number, pan: [number, number]):
   return [cx - w / 2, cy - h / 2, w, h];
 }
 
+/**
+ * Fit a view box into a stage of W × H px while keeping a box of rw × rh px in
+ * the top-right corner clear (e.g. for a scope drawn over the stage): the
+ * scene goes into whichever free region, left of or below that box, shows it
+ * larger. The returned box has the stage's aspect ratio.
+ */
+function place(base: [number, number, number, number], size: [number, number] | null, reserve?: [number, number]): [number, number, number, number] {
+  if (!size || !reserve || size[0] < 50 || size[1] < 50) return base;
+  const [W, H] = size, [rw, rh] = reserve;
+  const regions = [
+    { x: 0, y: 0, w: W - rw, h: H },
+    { x: 0, y: rh, w: W, h: H - rh },
+    { x: 0, y: 0, w: W, h: H },
+  ].filter((r) => r.w > 80 && r.h > 80);
+  const fit = (r: { w: number; h: number }) => Math.min(r.w / base[2], r.h / base[3]);
+  // prefer a clear region unless it shrinks the scene to less than 55 % of the full fit
+  const full = fit({ w: W, h: H });
+  const clear = regions.slice(0, -1).sort((a, b) => fit(b) - fit(a))[0];
+  const r = clear && fit(clear) > full * 0.55 ? clear : { x: 0, y: 0, w: W, h: H };
+  const s = fit(r);
+  const bx = base[0] + base[2] / 2, by = base[1] + base[3] / 2;
+  return [bx - (r.x + r.w / 2) / s, by - (r.y + r.h / 2) / s, W / s, H / s];
+}
+
 /* ---------- the view ---------- */
 
 interface Props {
@@ -86,7 +110,7 @@ export function IsoView({ scene, rot = 0, frame, viewBox, zoom = 1, pan = [0, 0]
   };
   const uid = useId().replace(/:/g, "");
 
-  const solidsIn: { item: Prim; b: NonNullable<ReturnType<typeof aabb>> }[] = [];
+  const solidsIn: { item: Prim; b: NonNullable<ReturnType<typeof aabb>>; w: NonNullable<ReturnType<typeof aabb>> }[] = [];
   const overlay: Line3[] = [];
   const glows: Glow[] = [];
   const labels: Label[] = [];
@@ -94,9 +118,9 @@ export function IsoView({ scene, rot = 0, frame, viewBox, zoom = 1, pan = [0, 0]
     if (p.type === "glow") glows.push(p);
     else if (p.type === "label") labels.push(p);
     else if (p.type === "line" && p.layer === "overlay") overlay.push(p);
-    else solidsIn.push({ item: p, b: aabb(p, rot, pv)! });
+    else solidsIn.push({ item: p, b: aabb(p, rot, pv)!, w: aabb(p, 0, pv)! });
   }
-  const solids = sortSolids(solidsIn);
+  const solids = sortSolids(solidsIn, viewDir(rot));
   const vb = viewBox ?? fitBox(f, padding, zoom, pan);
 
   return (
@@ -285,7 +309,9 @@ function IsoLabel({ label, P, hot }: { label: Label; P: Proj; hot?: boolean }) {
   const dx = label.dx ?? 14, dy = label.dy ?? -10;
   const text = label.text.toUpperCase();
   const fs = 7.2;
-  const tw = measure(text, `700 ${fs}px "Fira Sans Condensed", sans-serif`) + 16;
+  const nameW = measure(text, `700 ${fs}px "Fira Sans Condensed", sans-serif`);
+  const valW = label.value ? measure(label.value, `600 ${fs}px "JetBrains Mono", monospace`) + 6 : 0;
+  const tw = nameW + valW + 16 + (label.tone ? 3 : 0);
   const left = dx < 0;
   const bx = left ? x + dx - tw : x + dx;
   const by = y + dy - 8;
@@ -297,11 +323,16 @@ function IsoLabel({ label, P, hot }: { label: Label; P: Proj; hot?: boolean }) {
     <g className={`iso-label ${hot ? "hot" : ""}`} onPointerEnter={() => setHover(true)} onPointerLeave={() => setHover(false)}
       opacity={a} transform={label.fx?.lift ? `translate(0 ${label.fx.lift})` : undefined}>
       <path d={`M${x},${y} L${left ? bx + tw : bx},${by + 8}`} stroke={INK} strokeWidth={0.6} strokeDasharray="1.5 1.5" />
-      <circle cx={x} cy={y} r={3.6} fill="var(--accent)" stroke="var(--panel)" strokeWidth={1.4} />
-      <circle cx={x} cy={y} r={6.5} fill="none" stroke="var(--accent)" strokeWidth={0.6} opacity={0.5} className="iso-pulse" />
+      <circle cx={x} cy={y} r={3.6} fill={label.tone ?? "var(--accent)"} stroke="var(--panel)" strokeWidth={1.4} />
+      <circle cx={x} cy={y} r={6.5} fill="none" stroke={label.tone ?? "var(--accent)"} strokeWidth={0.6} opacity={0.5} className="iso-pulse" />
       <rect className="tag" x={bx} y={by} width={tw} height={16} rx={3} fill="var(--panel)" stroke={INK} strokeWidth={0.7} />
-      <text x={bx + tw / 2} y={by + 8.6} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={700}
+      {label.tone && <rect x={bx + 0.35} y={by + 0.35} width={3} height={15.3} rx={1.5} fill={label.tone} />}
+      <text x={bx + 8 + (label.tone ? 3 : 0) + nameW / 2} y={by + 8.6} textAnchor="middle" dominantBaseline="central" fontSize={fs} fontWeight={700}
         fontFamily="var(--font-display)" letterSpacing="0.06em" fill="var(--ink)">{text}</text>
+      {label.value && (
+        <text x={bx + tw - 8} y={by + 8.6} textAnchor="end" dominantBaseline="central" fontSize={fs} fontWeight={600}
+          fontFamily="var(--font-mono)" fill="var(--ink-2)" className="iso-value">{label.value}</text>
+      )}
       {show && (
         <g className="iso-detail" style={{ pointerEvents: "none" }}>
           <rect x={left ? bx + tw - dw : bx} y={by + 19} width={dw} height={8 + lines.length * 9} rx={3} fill="var(--ink)" />
@@ -316,6 +347,9 @@ function IsoLabel({ label, P, hot }: { label: Label; P: Proj; hot?: boolean }) {
 
 /* ---------- interactive stage: pan / zoom / rotate, animated ---------- */
 
+/** One press of Q / E turns the scene 45° (half a quarter turn): every other stop is a straight-on view. */
+const STEP = 0.5;
+
 export interface StageProps {
   scene: Scene;
   /** changing this resets the camera and rebuilds the scene with an entrance */
@@ -327,10 +361,12 @@ export interface StageProps {
   grid?: number;
   /** false = reduced motion */
   motion?: boolean;
-  /** turn a quarter every few seconds while idle */
+  /** turn 45° every few seconds while idle */
   turntable?: boolean;
   /** fly the camera to a point; bump n to repeat */
   focus?: { at: V3; n: number } | null;
+  /** px to keep clear in the stage's top-right corner, [width, height] */
+  reserve?: [number, number];
   hot?: string;
 }
 
@@ -338,7 +374,7 @@ const PAD = 60;
 
 export function IsoStage({
   scene, resetKey, hint = "Drag or WASD to pan · Q / E to rotate · Scroll to zoom",
-  labels: labelsProp, onLabels, grid = 10, motion: motionOn = true, turntable = false, focus, hot,
+  labels: labelsProp, onLabels, grid = 10, motion: motionOn = true, turntable = false, focus, hot, reserve,
 }: StageProps) {
   const [zoom, setZoom] = useState(1);
   const [pan, setPan] = useState<[number, number]>([0, 0]);
@@ -347,6 +383,14 @@ export function IsoStage({
   const labels = labelsProp ?? ownLabels;
   const setLabels = onLabels ?? setOwnLabels;
   const ref = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState<[number, number] | null>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setSize([el.clientWidth, el.clientHeight]));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const drag = useRef<{ x: number; y: number; pan: [number, number] } | null>(null);
   const lastInput = useRef(0);
   const [, force] = useReducer((n: number) => n + 1, 0);
@@ -364,7 +408,7 @@ export function IsoStage({
 
   // camera: ease the viewBox and the angle towards their targets
   const frame = frameOf(scene);
-  const target = fitBox(frame, PAD, zoom, pan);
+  const target = place(fitBox(frame, PAD, zoom, pan), size, reserve);
   const cam = useRef<{ vb: number[]; rot: number; t: number; snap: boolean } | null>(null);
   if (!cam.current) cam.current = { vb: [...target], rot, t: now, snap: false };
   const c = cam.current;
@@ -403,8 +447,8 @@ export function IsoStage({
       else if (k === "s" || k === "arrowdown") setPan(([x, y]) => [x, y - step]);
       else if (k === "a" || k === "arrowleft") setPan(([x, y]) => [x + step, y]);
       else if (k === "d" || k === "arrowright") setPan(([x, y]) => [x - step, y]);
-      else if (k === "q") setRot((r) => r + 1);
-      else if (k === "e") setRot((r) => r - 1);
+      else if (k === "q") setRot((r) => r + STEP);
+      else if (k === "e") setRot((r) => r - STEP);
       else if (k === "+" || k === "=") setZoom((z) => Math.min(4, z * 1.25));
       else if (k === "-") setZoom((z) => Math.max(0.5, z / 1.25));
       else if (k === "0") reset();
@@ -428,14 +472,14 @@ export function IsoStage({
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
-  // turntable: a quarter turn every few seconds once nobody is touching the view
+  // turntable: an eighth of a turn every few seconds once nobody is touching the view
   useEffect(() => {
     if (!turntable) return;
     lastInput.current = performance.now();
     let lastTurn = 0;
     const id = setInterval(() => {
       const t = performance.now();
-      if (t - lastInput.current > 5000 && t - lastTurn > 3500) { lastTurn = t; setRot((r) => r + 1); }
+      if (t - lastInput.current > 5000 && t - lastTurn > 3500) { lastTurn = t; setRot((r) => r + STEP); }
     }, 250);
     return () => clearInterval(id);
   }, [turntable]);
@@ -476,8 +520,8 @@ export function IsoStage({
       <div className="stage-tools">
         <div className="stage-hint">{hint}</div>
         <div className="toolbar">
-          <button title="Rotate left (Q)" onClick={() => setRot((r) => r + 1)}><Ico d="M4 9a8 8 0 1 1 1.6 6.4M4 4v5h5" /></button>
-          <button title="Rotate right (E)" onClick={() => setRot((r) => r - 1)}><Ico d="M20 9a8 8 0 1 0-1.6 6.4M20 4v5h-5" /></button>
+          <button title="Rotate left 45° (Q)" onClick={() => setRot((r) => r + STEP)}><Ico d="M4 9a8 8 0 1 1 1.6 6.4M4 4v5h5" /></button>
+          <button title="Rotate right 45° (E)" onClick={() => setRot((r) => r - STEP)}><Ico d="M20 9a8 8 0 1 0-1.6 6.4M20 4v5h-5" /></button>
           <span className="sep" />
           <button title="Zoom out (-)" onClick={() => setZoom((z) => Math.max(0.5, z / 1.25))}><Ico d="M5 12h14" /></button>
           <button title="Zoom in (+)" onClick={() => setZoom((z) => Math.min(4, z * 1.25))}><Ico d="M5 12h14M12 5v14" /></button>

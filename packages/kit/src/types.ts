@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import type { Scene } from "./iso";
+import type { ScopeProps } from "./Scope";
 
 /** A value the learner can change: from the code (click a token), the scene, or a control. */
 export interface Param {
@@ -72,6 +73,8 @@ export interface Lesson<S extends SimResult = SimResult> {
   tabs?: Tab[];
   /** extra widget under the overview bullets (charts, meters…) */
   widget?: (a: SceneArgs<S>) => ReactNode;
+  /** live oscilloscope drawn over the stage: waveforms at the scene's test points */
+  scope?: (a: SceneArgs<S>) => ScopeProps;
 }
 
 export interface Primer {

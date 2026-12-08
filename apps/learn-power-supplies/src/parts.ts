@@ -94,22 +94,91 @@ function pointAt(p: Path, f: number): XY {
 }
 
 /**
- * Glowing dots moving along a path in the direction of conventional current.
- * Their position comes from `t` (ms), so the scene stays a pure function of
- * time. `amount` (0..1) sets how bright they are.
+ * A branch of the circuit: a copper path and the current in it over one
+ * period. Every branch in a scene flows at once, each at its own rate, so you
+ * see current split at a node, a capacitor charge and discharge, and an
+ * inductor keep its current going while the switch changes.
  */
-export function flow(path: Path, t: number, amount: number, color: string = C.amber, key = "e", speed = 0.018): Prim[] {
-  if (amount <= 0.01) return [];
-  const len = pathLength(path);
-  const n = Math.max(2, Math.round(len / 9));
-  const phase = (t * speed) / len;
-  const out: Prim[] = [];
-  for (let i = 0; i < n; i++) {
-    const f = (((i / n + phase) % 1) + 1) % 1;
-    const [x, y] = pointAt(path, f);
-    out.push({ ...glow([x, y, BT + 1.2], 4.2, color, Math.min(1, 0.35 + amount * 0.65)), key: `${key}${i}` });
+export interface Branch {
+  id: string;
+  /** one or more paths drawn in the direction of positive (conventional) current */
+  paths: Path[];
+  /** current at phase p in [0, 1), in amps */
+  i: (p: number) => number;
+  /** ms of animation per period of `i` */
+  period: number;
+  /** current that counts as "full speed" for this branch */
+  ref: number;
+  /** a capacitor branch: discharge (negative current) is shown in cyan */
+  cap?: boolean;
+}
+
+const SPEED = 0.028; // mm per ms at full speed
+const LIT = 0.04; // share of ref above which a trace lights up
+
+/** Perceived flow rate in −1..1: square root, so small currents still crawl visibly. */
+const rate = (b: Branch, i: number) => Math.sign(i) * Math.sqrt(Math.min(1.4, Math.abs(i) / Math.max(1e-9, b.ref)));
+
+/**
+ * How far the dots in a branch have travelled by time t: the integral of the
+ * flow rate, so they speed up, slow down, stop and reverse with the current,
+ * and the scene stays a pure function of t.
+ */
+function travelled(b: Branch, t: number) {
+  const n = 160, T = b.period;
+  let per = 0;
+  const cum: number[] = [0];
+  for (let k = 0; k < n; k++) { per += rate(b, b.i((k + 0.5) / n)) * (T / n); cum.push(per); }
+  const cycles = Math.floor(t / T), f = (t - cycles * T) / T;
+  const k = Math.min(n - 1, Math.floor(f * n));
+  const part = cum[k] + (cum[k + 1] - cum[k]) * (f * n - k);
+  return (cycles * per + part) * SPEED;
+}
+
+export interface FlowState {
+  prims: Prim[];
+  /** paths carrying current now (for the board's bright traces) */
+  hot: Path[];
+  /** capacitor paths discharging now */
+  cold: Path[];
+}
+
+/** Dots and lit traces for every branch at time t (ms since Run). */
+export function currents(branches: Branch[], t: number, running: boolean): FlowState {
+  const out: FlowState = { prims: [], hot: [], cold: [] };
+  if (!running) return out;
+  for (const b of branches) {
+    const i = b.i(((t / b.period) % 1 + 1) % 1);
+    const r = rate(b, i);
+    const lit = Math.abs(i) > LIT * b.ref;
+    const cold = !!b.cap && i < 0;
+    if (lit) (cold ? out.cold : out.hot).push(...b.paths);
+    const d = travelled(b, t);
+    b.paths.forEach((path, pi) => {
+      const len = pathLength(path);
+      const n = Math.max(2, Math.round(len / 8));
+      for (let k = 0; k < n; k++) {
+        const f = ((((k / n) * len + d) % len) + len) % len / len;
+        const [x, y] = pointAt(path, f);
+        out.prims.push({
+          ...glow([x, y, BT + 1.2], 4.2, cold ? "#d6f6ff" : "#fff1bd", lit ? Math.min(1, 0.3 + 0.7 * Math.abs(r)) : 0),
+          key: `${b.id}${pi}:${k}`,
+        });
+      }
+    });
   }
   return out;
+}
+
+/**
+ * A test point: a small loop of wire you would clip a probe to, tagged with
+ * its name and live reading in the colour of its scope channel.
+ */
+export function testPoint(at: XY, name: string, what: string, tone: string, value?: string, dx = 10, dy = -18): Prim[] {
+  return [
+    cyl(at[0], at[1], BT, 0.9, 3.2, C.metal, { top: tone, key: `tp:${name}`, title: `${name}: ${what}` }),
+    { type: "label", at: [at[0], at[1], BT + 3.2], text: name, detail: what, tone, value, dx, dy },
+  ];
 }
 
 /** Trace stubs from a to b with a gap where a two-terminal part sits in the middle. */

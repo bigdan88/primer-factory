@@ -13,6 +13,11 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | The grid didn't line up with the models | The grid was drawn in screen space | Draw the grid in world space at the floor z, so it rotates with the scene. |
 | Moving "current" dots were invisible on bright traces | Glows use `mix-blend-mode: screen`, so amber on amber vanishes (and any glow fades on the light paper) | Draw dots near-white over coloured traces, and keep them on a dark surface such as the PCB. |
 
+| Parts drew in the wrong order at 45° | Rotated plan AABBs grow and overlap at non-quarter angles | Sort with world AABBs plus `viewDir(k)` (`sortSolids(items, view)`). |
+| An overlay hid part of the scene | The camera fitted the whole stage | Pass `reserve` to `IsoStage`; `place()` fits beside or below it. |
+| Only one part of a circuit animated at a time | Flow was one dot stream that hopped between paths | One `Branch` per path, all integrated from `t`; give each dot a per-branch, per-path `key`. |
+| Current dots vanished on amber traces | `screen` blend on a bright colour | Near-white dots, no blend. |
+
 ## Shell and UI
 
 | Symptom | Cause | Fix |

@@ -3,6 +3,7 @@ import { CodePanel } from "./CodePanel";
 import { Icon, type AnyIcon } from "./Icon";
 import type { Label, V3 } from "./iso";
 import { IsoStage, IsoView } from "./IsoView";
+import { Scope } from "./Scope";
 import type { Input, Lesson, Params, Primer, SceneArgs, SimResult, Tab } from "./types";
 
 const initialParams = (l: Lesson) =>
@@ -27,6 +28,8 @@ interface Settings {
   turntable: boolean;
   reduceMotion: boolean;
   dark: boolean;
+  /** the live scope over the stage (undefined: shown) */
+  scope?: boolean;
 }
 
 const prefersReduced = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -115,6 +118,18 @@ export function PrimerApp({ primer }: { primer: Primer }) {
     raf.current = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf.current);
   }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // keep the scene clear of the scope drawn over the stage
+  const scopeRef = useRef<HTMLDivElement>(null);
+  const [reserve, setReserve] = useState<[number, number] | undefined>();
+  const hasScope = !!lesson.scope && settings.scope !== false;
+  useEffect(() => {
+    const el = scopeRef.current;
+    if (!hasScope || !el) { setReserve(undefined); return; }
+    const ro = new ResizeObserver(() => setReserve([el.offsetWidth + 16, el.offsetHeight + 16]));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [hasScope, lesson.id]);
 
   const go = (i: number) => {
     const n = (i + lessons.length) % lessons.length;
@@ -265,7 +280,8 @@ export function PrimerApp({ primer }: { primer: Primer }) {
               <div className="fly-list">
                 <Switch label="Callout labels" sub="Tags and pointers around the 3D view" on={settings.labels} set={(v) => set("labels", v)} />
                 <Switch label="Floor grid" sub="The faint grid under the scene" on={settings.grid} set={(v) => set("grid", v)} />
-                <Switch label="Turntable" sub="Turn a quarter every few seconds when idle" on={settings.turntable} set={(v) => set("turntable", v)} />
+                <Switch label="Turntable" sub="Turn 45° every few seconds when idle" on={settings.turntable} set={(v) => set("turntable", v)} />
+                <Switch label="Live scope" sub="Waveforms at the test points, over the scene" on={settings.scope !== false} set={(v) => set("scope", v)} />
                 <Switch label="Reduce motion" sub="Instant changes instead of animations" on={settings.reduceMotion} set={(v) => set("reduceMotion", v)} />
                 <Switch label="Dark mode" sub="Ink-blue paper for dim rooms" on={settings.dark} set={(v) => set("dark", v)} />
               </div>
@@ -309,7 +325,15 @@ export function PrimerApp({ primer }: { primer: Primer }) {
       <main className="stage-wrap">
         <IsoStage scene={scene} resetKey={lesson.id} labels={settings.labels} onLabels={(v) => set("labels", v)}
           grid={settings.grid ? primer.grid ?? 10 : 0} motion={!settings.reduceMotion} turntable={settings.turntable}
-          focus={focus} hot={hot} />
+          focus={focus} hot={hot} reserve={reserve} />
+        {lesson.scope && (
+          <div ref={scopeRef} className={`stage-scope ${settings.scope === false ? "closed" : ""}`}>
+            <button className="stage-scope-toggle" title={settings.scope === false ? "Show the scope" : "Hide the scope"} onClick={() => set("scope", settings.scope === false)}>
+              {settings.scope === false ? "Scope ▸" : "▾"}
+            </button>
+            {settings.scope !== false && <Scope {...lesson.scope(args)} />}
+          </div>
+        )}
       </main>
 
       <aside className="side">

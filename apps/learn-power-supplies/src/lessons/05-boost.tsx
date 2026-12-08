@@ -2,7 +2,7 @@ import { defineLesson } from "@primer/kit";
 import { dcBoard } from "../boards";
 import { boost } from "../circuits";
 import { diode, inductor } from "../parts";
-import { clock, ConverterScope, modeText, type DcSim } from "./dcdc";
+import { clock, converterScope, modeText, type DcSim } from "./dcdc";
 
 const pct = (v: number | string) => `${Math.round(Number(v) * 100)}%`;
 
@@ -49,13 +49,12 @@ const Vout = Vin / (1 - D);   // continuous mode`,
       ],
     };
   },
-  scene: ({ sim, params, t, cycle }) => ({
+  scene: ({ sim, params, t, running, cycle }) => ({
     prims: dcBoard({
-      topology: "boost", phase: sim.phase, il: sim.p === undefined ? 0 : sim.c.il(sim.p) / Math.max(0.01, sim.c.ipk),
-      vout: sim.c.vout, vin: `${params.vin} V`, cap: "220µ", ohms: `${params.r}Ω`, t,
-      onLoad: () => cycle("r"),
+      topology: "boost", c: sim.c, t, running,
+      vin: `${params.vin} V`, cap: "220µ", ohms: `${params.r}Ω`, onLoad: () => cycle("r"),
     }),
   }),
   thumb: { prims: [...inductor(0, 0, 0.6), ...diode([10, 0], [22, 0], 0.8)] },
-  widget: ({ sim, params }) => <ConverterScope c={sim.c} x={sim.x} vin={Number(params.vin)} title="Boost · scope" />,
+  scope: ({ sim, params }) => converterScope(sim.c, sim.x, Number(params.vin), "Boost · scope"),
 });

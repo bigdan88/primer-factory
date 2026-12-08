@@ -1,5 +1,5 @@
-import { defineLesson, Scope } from "@primer/kit";
-import { chargerBoard, chargerLabels } from "../boards";
+import { defineLesson } from "@primer/kit";
+import { chargerBoard, chargerLabels, chargerReadings } from "../boards";
 import { at, frontEnd, MAINS, SLOW, VF } from "../circuits";
 import { diode } from "../parts";
 
@@ -50,14 +50,14 @@ Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
       ],
     };
   },
-  scene: ({ sim, params, t, cycle }) => {
+  scene: ({ sim, params, t, running, cycle }) => {
     const bridge = params.mode === "bridge";
+    const r = chargerReadings(sim.fe, undefined, t, running);
     return {
       prims: [
         ...chargerBoard({
-          bridge, bulk: false, testLoad: true, flyback: false, feedback: false,
-          half: sim.half, rectI: sim.i, capCharge: 0, loadP: sim.i, sw: null, energy: 0, optoLight: 0, charging: 0,
-          t, capText: "", loadText: "LOAD", onBridge: () => cycle("mode"),
+          bridge, bulk: false, testLoad: true, flyback: false, feedback: false, fe: sim.fe, t, running,
+          tps: { TP1: r.TP1, I1: r.I1, TP2: r.TP2 }, capText: "", loadText: "LOAD", onBridge: () => cycle("mode"),
         }),
         chargerLabels.inlet,
         bridge ? chargerLabels.bridge : chargerLabels.halfwave,
@@ -66,20 +66,18 @@ Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
     };
   },
   thumb: { prims: diode([0, 0], [0, -10], 0.9) },
-  widget: ({ sim, params }) => {
+  scope: ({ sim, params }) => {
     const fe = sim.fe;
     const m = MAINS[String(params.mains)];
-    return (
-      <Scope
-        title={`Two mains cycles · ${m.hz} Hz`}
-        cursor={sim.x}
-        axis={["time →", `${(2000 / m.hz).toFixed(0)} ms`]}
-        traces={[
-          { label: "AC in", unit: "V", color: "coral", fn: (x) => at(fe.vin, x) },
-          { label: "Vout", unit: "V", color: "green", fn: (x) => at(fe.vout, x), min: -fe.vpk, max: fe.vpk },
-          { label: "Mains I", unit: "A", color: "amber", fn: (x) => at(fe.iin, x), digits: 3 },
-        ]}
-      />
-    );
+    return {
+      title: `Two mains cycles · ${m.hz} Hz`,
+      cursor: sim.x,
+      axis: ["time →", `${(2000 / m.hz).toFixed(0)} ms, slowed down`],
+      traces: [
+        { tp: "TP1", label: "AC in", unit: "V", color: "coral", fn: (x) => at(fe.vin, x) },
+        { tp: "TP2", label: "Vout", unit: "V", color: "green", fn: (x) => at(fe.vout, x), min: -fe.vpk, max: fe.vpk },
+        { tp: "I1", label: "Mains I", unit: "A", color: "amber", fn: (x) => at(fe.iin, x), digits: 3 },
+      ],
+    };
   },
 });

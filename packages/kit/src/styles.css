@@ -310,7 +310,7 @@ kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 1px 5p
 
 /* ---------- multi-channel scope (lesson widgets) ---------- */
 .kscope { margin-top: 14px; background: var(--iso-ink); border-radius: var(--radius); padding: 8px 10px; color: #c7d3ee; }
-.kscope-head, .kscope-axis { display: flex; justify-content: space-between; font: 500 11px var(--font-mono); }
+.kscope-head, .kscope-axis { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 500 11px var(--font-mono); }
 .kscope-axis { color: #7d8aa8; font-size: 10px; }
 .kscope-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 6px 0 2px; }
 .kscope svg { width: 100%; min-width: 0; display: block; }
@@ -319,7 +319,22 @@ kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 1px 5p
 .kscope-zero { stroke: #4a5682; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .kscope-cursor { stroke: #ffffff; stroke-opacity: 0.55; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .kscope-trace { fill: none; stroke: var(--ch); stroke-width: 1.8; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 2.5px var(--ch)); }
-.kscope-legend { display: grid; min-width: 88px; }
+.kscope-trace.old { opacity: 0.3; filter: none; }
+.kscope-dot { fill: #ffffff; stroke: var(--ch); stroke-width: 1.5; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 3px var(--ch)); }
+.kscope-live { font: 700 9px var(--font-mono); font-style: normal; letter-spacing: 0.12em; color: #ff8063; animation: kscope-blink 1.2s steps(2, start) infinite; }
+@keyframes kscope-blink { to { visibility: hidden; } }
+.kscope-legend em { font-style: normal; font-weight: 700; margin-right: 5px; padding: 0 3px; border-radius: 2px; background: var(--ch); color: #10162b; }
+
+/* the scope drawn over the stage */
+.stage-scope { position: absolute; top: 10px; right: 10px; width: min(380px, 46%); z-index: 3; }
+.stage-scope .kscope { margin-top: 0; box-shadow: var(--shadow); background: color-mix(in srgb, var(--iso-ink) 94%, transparent); }
+.stage-scope-toggle { position: absolute; top: 6px; right: 8px; z-index: 1; font: 600 11px var(--font-mono); color: #9fb0d8; padding: 1px 6px; border-radius: 4px; }
+.stage-scope-toggle:hover { color: #ffffff; background: #ffffff1a; }
+.stage-scope.closed { width: auto; }
+.stage-scope.closed .stage-scope-toggle { position: static; background: var(--iso-ink); color: #c7d3ee; padding: 6px 10px; box-shadow: var(--shadow); }
+.stage-scope .kscope-head { padding-right: 22px; }
+@media (max-width: 900px) { .stage-scope { width: min(340px, 70%); } }
+.kscope-legend { display: grid; min-width: 96px; }
 .kscope-legend > div { display: flex; flex-direction: column; justify-content: center; font: 500 10px var(--font-mono); color: var(--ch); line-height: 1.35; }
 .kscope-legend b { font-size: 12px; color: #eef2ff; font-weight: 600; white-space: nowrap; }
 .kscope-ch.green { --ch: #5dffa0; }

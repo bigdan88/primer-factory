@@ -2,7 +2,7 @@ import { defineLesson } from "@primer/kit";
 import { dcBoard } from "../boards";
 import { buck } from "../circuits";
 import { inductor } from "../parts";
-import { clock, ConverterScope, modeText, type DcSim } from "./dcdc";
+import { clock, converterScope, modeText, type DcSim } from "./dcdc";
 
 const pct = (v: number | string) => `${Math.round(Number(v) * 100)}%`;
 
@@ -13,7 +13,7 @@ export default defineLesson<DcSim>({
     "To get 5 V from 12 V without burning the difference as heat, switch the input on and off very fast and average the result. The inductor turns the chopped voltage into a smooth current, and the diode keeps that current flowing while the switch is off. Vout is the input times the share of time the switch is on: the duty cycle D.",
   bullets: [
     { icon: "knob", text: <>Drag the duty cycle and watch Vout follow <code>D × Vin</code></> },
-    { icon: "play", text: <>Press ▶: amber dots show where current flows during ON and OFF</> },
+    { icon: "play", text: <>Press ▶: every branch shows its current at once. Watch the capacitor charge and discharge</> },
     { icon: "wave", text: <>Pick a small inductor or a light load to see the current hit zero (DCM)</> },
   ],
   params: [
@@ -49,13 +49,12 @@ const Vout = D * Vin;    // continuous mode`,
       ],
     };
   },
-  scene: ({ sim, params, t, cycle }) => ({
+  scene: ({ sim, params, t, running, cycle }) => ({
     prims: dcBoard({
-      topology: "buck", phase: sim.phase, il: sim.p === undefined ? 0 : sim.c.il(sim.p) / Math.max(0.01, sim.c.ipk),
-      vout: sim.c.vout, vin: `${params.vin} V`, cap: "220µ", ohms: `${params.r}Ω`, t,
-      onLoad: () => cycle("r"),
+      topology: "buck", c: sim.c, t, running,
+      vin: `${params.vin} V`, cap: "220µ", ohms: `${params.r}Ω`, onLoad: () => cycle("r"),
     }),
   }),
   thumb: { prims: inductor(0, 0, 0.6) },
-  widget: ({ sim, params }) => <ConverterScope c={sim.c} x={sim.x} vin={Number(params.vin)} title="Buck · scope" />,
+  scope: ({ sim, params }) => converterScope(sim.c, sim.x, Number(params.vin), "Buck · scope"),
 });

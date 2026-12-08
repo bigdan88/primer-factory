@@ -1,5 +1,5 @@
-import { defineLesson, Scope } from "@primer/kit";
-import { chargerBoard, chargerLabels } from "../boards";
+import { defineLesson } from "@primer/kit";
+import { chargerBoard, chargerLabels, chargerReadings } from "../boards";
 import { at, frontEnd, MAINS, SLOW } from "../circuits";
 import { capacitor } from "../parts";
 
@@ -20,7 +20,7 @@ export default defineLesson({
     "A capacitor across the output acts like a water tank. Near each peak the diodes top it up; the rest of the time it feeds the load on its own and its voltage sags. That sag is the ripple. A bigger tank, or a lighter load, means less ripple.",
   bullets: [
     { icon: "hand", text: <>Click the capacitor to change its size, or the load to draw more power</> },
-    { icon: "eye", text: <>Amber dots: the mains refilling the tank. Cyan dots: the tank feeding the load</> },
+    { icon: "eye", text: <>Amber traces carry current from the mains; the capacitor's trace turns cyan while it feeds the load</> },
     { icon: "bolt", text: <>The mains current comes in short, tall spikes, only near the peaks</> },
   ],
   params: [
@@ -59,35 +59,34 @@ const ripple = I / (2 * 50 * C);   // volts, peak to peak`,
       ],
     };
   },
-  scene: ({ sim, params, t, cycle, running }) => ({
-    prims: [
-      ...chargerBoard({
-        bridge: true, bulk: true, testLoad: true, flyback: false, feedback: false,
-        half: sim.half, rectI: sim.charging ? sim.i : 0, capCharge: running ? 0.35 + 0.65 * ((sim.v - sim.fe.vmin) / Math.max(1, sim.fe.ripple)) : 0.6,
-        capFeeds: running && !sim.charging,
-        loadP: running ? Number(params.w) / 20 : 0, sw: null, energy: 0, optoLight: 0, charging: 0,
-        t, capText: `${params.c}µ`, loadText: `${params.w} W`,
-        onBulk: () => cycle("c"), onLoad: () => cycle("w"),
-      }),
-      chargerLabels.bridge,
-      chargerLabels.bulk,
-      chargerLabels.load,
-    ],
-  }),
+  scene: ({ sim, params, t, cycle, running }) => {
+    const r = chargerReadings(sim.fe, undefined, t, running);
+    return {
+      prims: [
+        ...chargerBoard({
+          bridge: true, bulk: true, testLoad: true, flyback: false, feedback: false, fe: sim.fe, t, running,
+          tps: { TP1: r.TP1, I1: r.I1, TP2: r.TP2, I2: r.I2 },
+          capText: `${params.c}µ`, loadText: `${params.w} W`, onBulk: () => cycle("c"), onLoad: () => cycle("w"),
+        }),
+        chargerLabels.bridge,
+        chargerLabels.bulk,
+        chargerLabels.load,
+      ],
+    };
+  },
   thumb: { prims: capacitor(0, 0, 7, 20, "22µ", 0.6) },
-  widget: ({ sim }) => {
+  scope: ({ sim }) => {
     const fe = sim.fe;
-    return (
-      <Scope
-        title="Two mains cycles · 50 Hz"
-        cursor={sim.x}
-        axis={["time →", "40 ms"]}
-        traces={[
-          { label: "Rectified", unit: "V", color: "coral", fn: (x) => Math.abs(at(fe.vin, x)), min: 0 },
-          { label: "Capacitor", unit: "V", color: "green", fn: (x) => at(fe.vout, x), min: fe.vpk * 0.55, max: fe.vpk * 1.02 },
-          { label: "Mains I", unit: "A", color: "amber", fn: (x) => at(fe.iin, x) },
-        ]}
-      />
-    );
+    return {
+      title: "Two mains cycles · 50 Hz",
+      cursor: sim.x,
+      axis: ["time →", "40 ms, slowed down"],
+      traces: [
+        { tp: "TP1", label: "AC in", unit: "V", color: "coral", fn: (x) => at(fe.vin, x) },
+        { tp: "TP2", label: "Bulk", unit: "V", color: "green", fn: (x) => at(fe.vout, x), min: fe.vpk * 0.55, max: fe.vpk * 1.02 },
+        { tp: "I1", label: "Mains I", unit: "A", color: "amber", fn: (x) => at(fe.iin, x) },
+        { tp: "I2", label: "Cap I", unit: "A", color: "cyan", fn: (x) => Math.abs(at(fe.iin, x)) - at(fe.vout, x) / fe.r },
+      ],
+    };
   },
 });

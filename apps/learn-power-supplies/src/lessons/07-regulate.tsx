@@ -1,6 +1,6 @@
-import { defineLesson, Scope } from "@primer/kit";
+import { defineLesson } from "@primer/kit";
 import { chargerBoard, chargerLabels } from "../boards";
-import { LOOP, loopAt, SLOW, type Phase } from "../circuits";
+import { flyback, frontEnd, LOOP, loopAt, MAINS, SLOW, type Phase } from "../circuits";
 import { opto } from "../parts";
 
 const WINDOW = 6000; // ms of history on the scope
@@ -52,11 +52,14 @@ while (true) {
   },
   scene: ({ sim, t, running, cycle }) => {
     const light = running && sim.closed ? Math.max(0.15, Math.min(1, 0.5 + (sim.vout - sim.vset) * 1.5)) : 0;
+    // currents in the power stage follow the controller's duty and the load right now
+    const fly = flyback(325, sim.duty, 1e-3, 16, sim.vset / sim.i);
+    const fe = frontEnd(MAINS["230 V 50 Hz"], true, 22e-6, sim.vset * sim.i);
     const prims = [
       ...chargerBoard({
-        bridge: true, bulk: true, testLoad: false, flyback: true, feedback: true,
-        half: 0, rectI: 0, capCharge: 0.75, loadP: 0, sw: sim.sw, energy: running ? sim.duty * 2 : 0, optoLight: light,
-        charging: running ? sim.i / LOOP.heavy : 0, t, capText: "22µ", loadText: "",
+        bridge: true, bulk: true, testLoad: false, flyback: true, feedback: true, fe, fly, iout: sim.i, t, running,
+        tps: { TP4: `${sim.vout.toFixed(2)} V`, I5: running ? `${sim.i.toFixed(1)} A` : undefined },
+        optoLight: light, capText: "22µ", loadText: "",
       }),
       chargerLabels.opto, chargerLabels.ref, chargerLabels.pwm, chargerLabels.t1, chargerLabels.usb,
     ];
@@ -64,20 +67,19 @@ while (true) {
     return { prims };
   },
   thumb: { prims: opto(0, 0, 0.8) },
-  widget: ({ sim, running }) => {
+  scope: ({ sim, running }) => {
     const tau = (x: number) => sim.now - WINDOW + x * WINDOW;
     const vset = sim.vset;
-    return (
-      <Scope
-        title={`Load step · ${sim.closed ? `closed loop, ${sim.speed}` : "open loop"}`}
-        cursor={running ? 1 : undefined}
-        axis={["← last 6 s (slowed down)", "now"]}
-        traces={[
-          { label: "Load I", unit: "A", color: "amber", fn: (x) => loopAt(tau(x), vset, sim.closed, sim.speed).i, min: 0, max: 2.4, digits: 1 },
-          { label: "Vout", unit: "V", color: "green", fn: (x) => loopAt(tau(x), vset, sim.closed, sim.speed).vout, min: vset - 1, max: vset + 0.5 },
-          { label: "Duty", unit: "%", color: "cyan", fn: (x) => loopAt(tau(x), vset, sim.closed, sim.speed).duty * 100, min: 0, max: 60, digits: 0 },
-        ]}
-      />
-    );
+    return {
+      title: `Load step · ${sim.closed ? `closed loop, ${sim.speed}` : "open loop"}`,
+      cursor: running ? 1 : undefined,
+      sweep: false,
+      axis: ["← last 6 s, slowed down", "now"],
+      traces: [
+        { tp: "I5", label: "Load", unit: "A", color: "amber", fn: (x) => loopAt(tau(x), vset, sim.closed, sim.speed).i, min: 0, max: 2.4, digits: 1 },
+        { tp: "TP4", label: "Vout", unit: "V", color: "green", fn: (x) => loopAt(tau(x), vset, sim.closed, sim.speed).vout, min: vset - 1, max: vset + 0.5 },
+        { tp: "U1", label: "Duty", unit: "%", color: "cyan", fn: (x) => loopAt(tau(x), vset, sim.closed, sim.speed).duty * 100, min: 0, max: 60, digits: 0 },
+      ],
+    };
   },
 });

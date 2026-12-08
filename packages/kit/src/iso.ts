@@ -120,6 +120,10 @@ export interface Label extends Base {
   /** offset of the tag from the anchor dot, in screen px */
   dx?: number;
   dy?: number;
+  /** colour of the anchor dot and the tag's edge stripe, e.g. to match a scope channel */
+  tone?: string;
+  /** a live reading shown in the tag after the text, e.g. "12.0 V" */
+  value?: string;
 }
 
 export type Prim = Box | Cyl | Line3 | Glow | Label;
@@ -252,6 +256,12 @@ export function aabb(p: Prim, k: number, pv: [number, number]): AABB | null {
   }
 }
 
+/** The plan direction the viewer looks from, in unrotated world axes, after k quarter turns. */
+export function viewDir(k: number): [number, number] {
+  const a = (k * Math.PI) / 2, c = Math.cos(a), s = Math.sin(a);
+  return [c + s, c - s];
+}
+
 export function defaultPivot(prims: Prim[]): [number, number] {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (const p of prims) {
@@ -268,7 +278,7 @@ export function defaultPivot(prims: Prim[]): [number, number] {
  * separating plane puts A further from the viewer (viewer sits at +x +y +z).
  * Falls back to a depth key when the relation is ambiguous or cyclic.
  */
-export function sortSolids<T>(items: { item: T; b: AABB }[]): T[] {
+export function sortSolids<T>(items: { item: T; b: AABB; w?: AABB }[], view: [number, number] = [1, 1]): T[] {
   const n = items.length;
   const key = (b: AABB) => (b.x0 + b.x1) / 2 + (b.y0 + b.y1) / 2 + (b.z0 + b.z1) / 2;
   const screen = items.map(({ b }) => {
@@ -277,14 +287,21 @@ export function sortSolids<T>(items: { item: T; b: AABB }[]): T[] {
     return { l: Math.min(...xs), r: Math.max(...xs), t: Math.min(...ys), btm: Math.max(...ys) };
   });
   const eps = 1e-3;
-  const behind = (a: AABB, b: AABB): number => {
-    if (a.x1 <= b.x0 + eps) return -1;
-    if (b.x1 <= a.x0 + eps) return 1;
-    if (a.y1 <= b.y0 + eps) return -1;
-    if (b.y1 <= a.y0 + eps) return 1;
+  // Separating planes are tested on the unrotated boxes (\`w\`, axis-aligned in the
+  // world) against the direction the viewer sits in, so the order stays exact at
+  // any angle, not only at quarter turns. An axis the view is square to can't
+  // decide anything: boxes split along it sit side by side on screen.
+  const [vx, vy] = view;
+  const sx = Math.abs(vx) < 1e-6 ? 0 : Math.sign(vx), sy = Math.abs(vy) < 1e-6 ? 0 : Math.sign(vy);
+  const behind = (i: number, j: number): number => {
+    const a = items[i].w ?? items[i].b, b = items[j].w ?? items[j].b;
+    if (sx && a.x1 <= b.x0 + eps) return -sx;
+    if (sx && b.x1 <= a.x0 + eps) return sx;
+    if (sy && a.y1 <= b.y0 + eps) return -sy;
+    if (sy && b.y1 <= a.y0 + eps) return sy;
     if (a.z1 <= b.z0 + eps) return -1;
     if (b.z1 <= a.z0 + eps) return 1;
-    return Math.sign(key(a) - key(b));
+    return Math.sign(key(items[i].b) - key(items[j].b));
   };
   const edges: number[][] = Array.from({ length: n }, () => []);
   const indeg = new Array(n).fill(0);
@@ -292,7 +309,7 @@ export function sortSolids<T>(items: { item: T; b: AABB }[]): T[] {
     for (let j = i + 1; j < n; j++) {
       const si = screen[i], sj = screen[j];
       if (si.r < sj.l || sj.r < si.l || si.btm < sj.t || sj.btm < si.t) continue;
-      const c = behind(items[i].b, items[j].b);
+      const c = behind(i, j);
       if (c < 0) { edges[i].push(j); indeg[j]++; }
       else if (c > 0) { edges[j].push(i); indeg[i]++; }
     }

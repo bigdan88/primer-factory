@@ -65,7 +65,8 @@ Motion is what makes a primer feel alive, and it is also how a change gets expla
 
 - **Lesson change.** Parts shared by both scenes stay put. Old wires retract and old parts lift away. New parts drop in with a small hop, sweeping across the table back to front. Wires and long lines then draw themselves from their first point, and the callouts fade in last.
 - **Within a lesson.** A part with a `key` glides to its new place. Examples are a commit disc, a branch tag moving to a new commit, a file card, or a label following the newest commit. New parts drop in and removed parts lift away. Changes that arrive in quick succession, such as a running simulation or a slider being dragged, apply instantly, so simulations are never smeared.
-- **Camera.** Zoom, pan, reset, fly-to and Q/E rotation ease into place. Rotation passes through real in-between angles.
+- **Camera.** Zoom, pan, reset, fly-to and Q/E rotation ease into place. Q/E turn 45°, so every other stop is a straight-on orthogonal view. Rotation passes through real in-between angles.
+- **Live scope overlay.** A lesson's `scope` draws over the stage's top-right corner and the camera fits the scene into the space beside or below it. Traces use `SCOPE_COLORS` and carry a `tp` tag; the matching test point in the scene (`Label.tone`, `Label.value`) uses the same colour and shows the live value. Voltage traces are green/coral, currents amber/cyan.
 - **Interface.** Tab content rises in, bullets stagger, editable code values flash when they change, and a lesson card hops when it is first completed.
 - **Reduce motion** (a setting, which defaults to the OS preference) turns all of it into instant changes.
 
