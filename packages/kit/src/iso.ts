@@ -3,8 +3,13 @@
  *
  * World space: x runs down-right, y runs down-left, z runs up. Units are
  * arbitrary (the Arduino primer uses millimetres). A scene is a flat list of
- * primitives; the renderer rotates them in 90° steps, sorts them back to
+ * primitives; the renderer rotates them around a vertical axis (quarter
+ * turns, with smooth in-between angles while animating), sorts them back to
  * front and projects them to SVG.
+ *
+ * Give a primitive a `key` when it should keep its identity as it moves
+ * (a commit disc, a branch tag, a file card). The stage then glides it to its
+ * new place instead of dropping in a new one.
  */
 
 export type V3 = [number, number, number];
@@ -32,8 +37,23 @@ export type Decal =
       opacity?: number;
     };
 
-interface Interactive {
-  id?: string;
+/** Transient animation state, written by the motion engine. */
+export interface Fx {
+  /** opacity multiplier */
+  alpha?: number;
+  /** fraction of a line that is drawn, 0..1 */
+  reveal?: number;
+  /** screen-space vertical offset (labels) */
+  lift?: number;
+}
+
+interface Base {
+  /** stable identity for animation; see the file comment */
+  key?: string;
+  fx?: Fx;
+}
+
+interface Interactive extends Base {
   onClick?: () => void;
   /** pointer down/up, for buttons that should be held */
   onPress?: (down: boolean) => void;
@@ -84,7 +104,7 @@ export interface Line3 extends Interactive {
   dash?: string;
 }
 
-export interface Glow {
+export interface Glow extends Base {
   type: "glow";
   at: V3;
   r: number;
@@ -92,7 +112,7 @@ export interface Glow {
   intensity: number;
 }
 
-export interface Label {
+export interface Label extends Base {
   type: "label";
   at: V3;
   text: string;
@@ -120,6 +140,7 @@ export function project([x, y, z]: V3, s = SCALE): [number, number] {
   return [(x - y) * C * s, (x + y) * S * s - z * s];
 }
 
+/** Rotate a plan point by k quarter turns around (cx, cy). k may be fractional. */
 export function rotatePlan(
   x: number,
   y: number,
@@ -128,8 +149,18 @@ export function rotatePlan(
 ): [number, number] {
   let dx = x - cx;
   let dy = y - cy;
-  for (let i = 0; i < ((k % 4) + 4) % 4; i++) [dx, dy] = [-dy, dx];
-  return [cx + dx, cy + dy];
+  if (Number.isInteger(k)) {
+    for (let i = 0; i < ((k % 4) + 4) % 4; i++) [dx, dy] = [-dy, dx];
+    return [cx + dx, cy + dy];
+  }
+  const a = (k * Math.PI) / 2;
+  const c = Math.cos(a), s = Math.sin(a);
+  return [cx + dx * c - dy * s, cy + dx * s + dy * c];
+}
+
+/** The four plan corners of a footprint, rotated, in winding order. */
+export function footprint(x0: number, y0: number, x1: number, y1: number, k: number, pv: [number, number]): [number, number][] {
+  return [[x0, y0], [x1, y0], [x1, y1], [x0, y1]].map(([x, y]) => rotatePlan(x, y, k, pv));
 }
 
 /* ---------- colour helpers ---------- */
@@ -194,17 +225,19 @@ export function arcWire(a: V3, b: V3, color: string, lift = 12, steps = 14): Lin
 export interface AABB { x0: number; x1: number; y0: number; y1: number; z0: number; z1: number }
 
 function rotBox(x0: number, y0: number, x1: number, y1: number, k: number, pv: [number, number]) {
-  const a = rotatePlan(x0, y0, k, pv);
-  const b = rotatePlan(x1, y1, k, pv);
-  return { x0: Math.min(a[0], b[0]), x1: Math.max(a[0], b[0]), y0: Math.min(a[1], b[1]), y1: Math.max(a[1], b[1]) };
+  const c = footprint(x0, y0, x1, y1, k, pv);
+  const xs = c.map((p) => p[0]), ys = c.map((p) => p[1]);
+  return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
 }
 
 export function aabb(p: Prim, k: number, pv: [number, number]): AABB | null {
   switch (p.type) {
     case "box":
       return { ...rotBox(p.x, p.y, p.x + p.w, p.y + p.d, k, pv), z0: p.z, z1: p.z + p.h };
-    case "cyl":
-      return { ...rotBox(p.x - p.r, p.y - p.r, p.x + p.r, p.y + p.r, k, pv), z0: p.z, z1: p.z + p.h };
+    case "cyl": {
+      const [cx, cy] = rotatePlan(p.x, p.y, k, pv);
+      return { x0: cx - p.r, x1: cx + p.r, y0: cy - p.r, y1: cy + p.r, z0: p.z, z1: p.z + p.h };
+    }
     case "line": {
       const r = p.pts.map(([x, y, z]) => [...rotatePlan(x, y, k, pv), z]);
       const e = 0.05;
@@ -271,8 +304,9 @@ export function sortSolids<T>(items: { item: T; b: AABB }[]): T[] {
   const done = new Array(n).fill(false);
   while (order.length < n) {
     if (!ready.length) {
-      // cycle: take the remaining item with the smallest depth key
-      const rest = items.map((_, i) => i).filter((i) => !done[i]).sort(byKey);
+      // cycle: release the item with the fewest unresolved predecessors (then the nearest-back one),
+      // so a floor everything else rests on is never pushed in front of what sits on it
+      const rest = items.map((_, i) => i).filter((i) => !done[i]).sort((a, b) => indeg[a] - indeg[b] || byKey(a, b));
       ready.push(rest[0]);
       indeg[rest[0]] = 0;
     }

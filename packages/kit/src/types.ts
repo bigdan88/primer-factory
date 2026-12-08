@@ -86,6 +86,8 @@ export interface Primer {
   tabs?: Tab[];
   glossary?: { term: string; def: string }[];
   credit?: { label: string; href: string };
+  /** floor grid cell size in world units (default 10) */
+  grid?: number;
 }
 
 export type IconName =

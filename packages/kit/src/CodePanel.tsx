@@ -91,7 +91,7 @@ export function CodePanel({ code, params, defs = [], cycle, running, onRun, sim,
           const key = m[1];
           const def = defs.find((d) => d.key === key);
           parts.push(
-            <button key={`${i}-t${m.index}`} className="tk-param" title={def?.options ? `Click to change ${def.label}` : def?.label} onClick={() => cycle(key)} disabled={!def?.options}>
+            <button key={`${i}-t${m.index}-${params[key]}`} className="tk-param flash" title={def?.options ? `Click to change ${def.label}` : def?.label} onClick={() => cycle(key)} disabled={!def?.options}>
               {fmt(def, params[key])}
             </button>,
           );

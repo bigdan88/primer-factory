@@ -138,18 +138,18 @@ export function drawGraph(g: Graph, opts: GraphOpts = {}): Prim[] {
       // branching out bends right after the parent; merging back bends just before the child
       const bend: V3 = c.lane > p.lane ? [px + GAP_X * 0.55, cy, z] : [cx - GAP_X * 0.55, py, z];
       const pts: V3[] = py === cy ? [[px, py, z], [cx, cy, z]] : [[px, py, z], bend, [cx, cy, z]];
-      out.push(line(pts, c.ghost || p.ghost ? "#b9b2a0" : "#1e2744", { width: 1.5, dash: c.ghost ? "2 2" : undefined }));
+      out.push(line(pts, c.ghost || p.ghost ? "#b9b2a0" : "#1e2744", { width: 1.5, dash: c.ghost ? "2 2" : undefined, key: `e:${pid}>${c.id}` }));
     }
   }
   // tags grouped by commit
-  const tags = new Map<string, { text: string; fill: string; color?: string }[]>();
-  const push = (id: string, t: { text: string; fill: string; color?: string }) => tags.set(id, [...(tags.get(id) ?? []), t]);
+  const tags = new Map<string, { text: string; fill: string; color?: string; key: string }[]>();
+  const push = (id: string, t: { text: string; fill: string; color?: string; key: string }) => tags.set(id, [...(tags.get(id) ?? []), t]);
   for (const [name, id] of Object.entries(g.branches)) {
     const isHead = !opts.hideHead && !isDetached(g) && g.head === name;
-    push(id, { text: isHead ? `HEAD → ${name}` : name, fill: isHead ? COLORS.head : find(g, id).color === COLORS.team ? COLORS.team : name === "main" ? COLORS.main : COLORS.feature });
+    push(id, { key: `t:${name}`, text: isHead ? `HEAD → ${name}` : name, fill: isHead ? COLORS.head : find(g, id).color === COLORS.team ? COLORS.team : name === "main" ? COLORS.main : COLORS.feature });
   }
-  for (const [name, id] of Object.entries(g.remotes ?? {})) push(id, { text: name, fill: "#d9d0bd", color: "#4b5270" });
-  if (!opts.hideHead && isDetached(g)) push(g.head, { text: "HEAD (detached)", fill: COLORS.head });
+  for (const [name, id] of Object.entries(g.remotes ?? {})) push(id, { key: `t:${name}`, text: name, fill: "#d9d0bd", color: "#4b5270" });
+  if (!opts.hideHead && isDetached(g)) push(g.head, { key: "t:HEAD", text: "HEAD (detached)", fill: COLORS.head });
 
   for (const c of g.commits) {
     const [x, y, z] = commitPos(c, o);
@@ -157,15 +157,16 @@ export function drawGraph(g: Graph, opts: GraphOpts = {}): Prim[] {
     out.push(
       cyl(x, y, z + 0.3, 6.2, 3, c.ghost ? "#d9d3c4" : c.color, {
         ...click,
+        key: `c:${c.id}`,
         opacity: c.ghost ? 0.6 : 1,
         decals: [{ kind: "text", at: [x, y], text: c.id, size: 2.15, color: c.ghost ? "#8a8676" : "#ffffff", font: "mono", weight: 600 }],
       }),
     );
-    if (opts.focus === c.id) out.push(cyl(x, y, z, 8.4, 0.3, COLORS.head, { opacity: 0.9 }));
+    if (opts.focus === c.id) out.push(cyl(x, y, z, 8.4, 0.3, COLORS.head, { opacity: 0.9, key: "focus" }));
     const ts = tags.get(c.id) ?? [];
     ts.forEach((t, i) => {
       const ty = c.lane === 0 ? y + 8 + i * 7.4 : y - 14.5 - i * 7.4;
-      out.push(tag(x, ty, z, t.text, t.fill, t.color));
+      out.push(tag(x, ty, z, t.text, t.fill, t.color, { key: t.key }));
     });
   }
   return out;
@@ -185,11 +186,12 @@ export function slab(x: number, y: number, w: number, d: number, title: string, 
 }
 
 /** A file, drawn as a card with a coloured header for its status. */
-export function fileCard(x: number, y: number, name: string, status: FileStatus, opts: { ghost?: boolean; z?: number } = {}): Prim {
+export function fileCard(x: number, y: number, name: string, status: FileStatus, opts: { ghost?: boolean; z?: number; key?: string } = {}): Prim {
   const st = STATUS[status];
   const w = 15, d = 20;
   return box(x, y, opts.z ?? 0, w, d, 0.9, COLORS.card, {
     opacity: opts.ghost ? 0.35 : 1,
+    key: opts.key ?? `f:${name}`,
     title: `${name}: ${st.label.toLowerCase()}`,
     top: [
       { kind: "rect", at: [x, y], w, d: 4.4, fill: st.color },
@@ -225,8 +227,8 @@ export function drawAreas(s: AreaState, extra: { onCommit?: (id: string) => void
   ];
   s.files.forEach((f, i) => {
     const x = 5 + i * 20;
-    if (f.work) out.push(fileCard(AREA.work + x, 5, f.name, f.work, { ghost: f.gone }));
-    if (f.staged) out.push(fileCard(AREA.stage + x, 5, f.name, "staged"));
+    if (f.work) out.push(fileCard(AREA.work + x, 5, f.name, f.work, { ghost: f.gone, key: `f:${f.name}:work` }));
+    if (f.staged) out.push(fileCard(AREA.stage + x, 5, f.name, "staged", { key: `f:${f.name}:stage` }));
   });
   if (s.repo && s.graph.commits.length) {
     out.push(...drawGraph(s.graph, { origin: [AREA.repo + 10, 13, 0], onCommit: extra.onCommit }));

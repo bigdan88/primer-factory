@@ -2,7 +2,8 @@ import "./styles.css";
 
 export * from "./iso";
 export * from "./types";
-export { IsoView, IsoStage } from "./IsoView";
+export { IsoView, IsoStage, frameOf, type Frame, type StageProps } from "./IsoView";
+export { Motion } from "./motion";
 export { PrimerApp } from "./PrimerApp";
 export { CodePanel, renderCode } from "./CodePanel";
 export { Icon } from "./Icon";
