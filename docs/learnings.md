@@ -1,0 +1,40 @@
+# Learnings log
+
+Mistakes already made, and what fixed them. Add to this when something bites.
+
+## Rendering and motion
+
+| Symptom | Cause | Fix / rule |
+|---|---|---|
+| Git commit discs vanished mid-animation | The drop's bounce overshot *below* the slab. The parts interpenetrated, which made a depth-sort cycle, and the slab was drawn over the discs. | `dropHeight` now lands, then hops *up*, and never goes below rest. The sort's cycle fallback picks the node with the fewest dependencies. **Rule: nothing goes below the floor.** |
+| Everything rebuilt on every lesson change | Prims were matched by order across lessons | Across epochs, match by exact geometry; inside a lesson, match by order; `key` overrides both. |
+| Running simulation stuttered | Every tick started a new 520 ms tween | Burst rule: a change within 140 ms of the last one snaps. |
+| Hot label looked washed out | A CSS fill transition fought the motion engine's fade | Don't put CSS transitions on SVG that the engine animates. |
+| The grid didn't line up with the models | The grid was drawn in screen space | Draw the grid in world space at the floor z, so it rotates with the scene. |
+
+## Shell and UI
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| A flyout scrolled the whole page | It sat in normal flow | `.flyout { position: fixed }` |
+| The lesson strip scrolled the page on change | `scrollIntoView` scrolls every ancestor | Scroll the strip's own `scrollLeft` instead. |
+| `e.target.closest is not a function` | A synthetic event on `window` has a non-Element target | Guard with `e.target instanceof Element`. |
+| Code highlighting broke | A regex lookbehind in the highlighter | Avoid lookbehind; tokenise left to right. |
+
+## Tooling
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| Animations froze while testing | The hidden browser pane throttles rAF | Patch rAF with `setTimeout`; see [recipes/verifying.md](recipes/verifying.md). |
+| Edits written by a Python script turned `\n` into real newlines inside TS strings | Escaping through two layers | Edit TS with a proper editor tool, not shell or Python string replacement. |
+| Backticks in summaries or commit messages broke the shell | The shell interpreted them | Use a heredoc or a message file for commit messages. |
+| Ended up in detached HEAD | Reset a branch while it was checked out | Check `git status` first; use `git switch` and not `checkout <sha>`. |
+| `git gc`/repack: "Filename too long" (Windows) | Deep `node_modules` paths | `git config core.longpaths true` (still to do; see the backlog). The commits themselves were fine. |
+
+## Deploy
+
+| Symptom | Cause | Fix |
+|---|---|---|
+| The script printed the one-off deployment URL | It parsed the first URL printed | Prefer the `Aliased` line, then Production, then Preview. |
+| The project name was taken on vercel.app | `learn-git.vercel.app` was already used globally | Vercel picked `learn-git-pi-six`. Rename it or add a domain in the dashboard. |
+| Vercel couldn't resolve `@primer/kit` | Built from the app folder alone | Upload the prebuilt `dist/` instead (that's what the script does). |

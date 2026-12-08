@@ -1,0 +1,40 @@
+# Knowledge base
+
+Everything learned while building this primer factory, organised so you can go from *"I want to teach X"* to a live, presentable tutorial.
+
+A **primer** is an interactive, illustrated tutorial. It has isometric drawings that build themselves, code you can click to change, and a simulation that runs. The same app works as a self-paced tutorial (people click through it) and as a presentation (you drive it with a clicker in front of a room).
+
+## Start here
+
+| I want to… | Read |
+|---|---|
+| Build a new tutorial or talk | [playbook/new-tutorial.md](playbook/new-tutorial.md) |
+| Present one live | [playbook/presenting.md](playbook/presenting.md) |
+| Publish it | [playbook/deploying.md](playbook/deploying.md) |
+| Plan lessons that teach well | [playbook/lesson-design.md](playbook/lesson-design.md) |
+| Draw things with the iso engine | [engine/iso-engine.md](engine/iso-engine.md) |
+| Understand or tune the animations | [engine/motion.md](engine/motion.md) |
+| Check my work in the browser | [recipes/verifying.md](recipes/verifying.md) |
+| Avoid mistakes we already made | [learnings.md](learnings.md) |
+| See where the look came from | [reference/design-origins.md](reference/design-origins.md) |
+| Pick what to build next | [backlog.md](backlog.md) |
+
+The visual rules live in [../DESIGN.md](../DESIGN.md) and the build checklist lives in [../CLAUDE.md](../CLAUDE.md). This folder explains the *why* and the *how* behind them.
+
+## What exists today
+
+| Primer | Lessons | Live |
+|---|---|---|
+| Learn Arduino | the board · blink · button · knob · PWM fade · Serial | not deployed yet |
+| Learn Git | three areas · history · branch · merge · undo · remotes | https://learn-git-pi-six.vercel.app |
+
+## The short version
+
+1. `npm run new -- learn-<topic> "Learn <Topic>"`, then `npm install`.
+2. Plan 5–8 lessons, each a verb phrase that builds on the last ([lesson design](playbook/lesson-design.md)).
+3. Draw the subject's objects once in `src/parts.ts`, and reuse them in every lesson.
+4. Each lesson returns *the state of the scene*. The kit animates every change for you; give moving things a `key`.
+5. Check it in the browser in light and dark, including the transitions between lessons.
+6. `npm run deploy -- learn-<topic>` (or ask Claude to "deploy learn-topic").
+
+With Claude Code you can just say *"build a primer on X"*. The `new-tutorial` skill walks the same steps.

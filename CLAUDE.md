@@ -1,6 +1,6 @@
 # Primer factory
 
-This repo produces **primers**: interactive, illustrated learning apps that all share one design language. Read [DESIGN.md](DESIGN.md) before building or restyling anything.
+This repo produces **primers**: interactive, illustrated learning apps that all share one design language. Read [DESIGN.md](DESIGN.md) before building or restyling anything. The knowledge base in [docs/](docs/README.md) has the playbooks, engine guides and [learnings](docs/learnings.md). Read the learnings before touching the kit, and add to them when something bites. Ideas you set aside go in [docs/backlog.md](docs/backlog.md). To build a new primer, follow the `new-tutorial` skill.
 
 ## Layout
 

@@ -1,0 +1,23 @@
+# Backlog
+
+Roughly in priority order. Move items to done (or delete them) as they ship.
+
+## Platform
+
+- [ ] **Mobile rail.** Under 900px the rail hides, so Components and Settings can't be reached. Add a bottom bar or a menu button.
+- [ ] **Presenter notes.** A per-lesson `notes` field shown in a second window (`?presenter`), synced via `BroadcastChannel`.
+- [ ] **Slide mode.** Hide the code and tabs and make the stage fill the screen; `F` toggles it.
+- [ ] **Step-level deep links.** `/#merge/3` opens the merge lesson at step 3.
+- [ ] **Enter-from animations.** Let a keyed prim appear *from* another prim's position (`git add` moving a file card from working dir to staging).
+- [ ] **Thumbnail export.** Render each lesson's scene to PNG for social cards and slide decks.
+
+## Content
+
+- [ ] Deploy **Learn Arduino** (`npm run deploy -- learn-arduino`).
+- [ ] Next primer ideas: HTTP request lifecycle, how DNS works, Docker containers, SQL joins, a CI pipeline.
+
+## Housekeeping
+
+- [ ] `git config core.longpaths true` (Windows repack error).
+- [ ] Push to a GitHub remote, and optionally connect Vercel Git deploys (one project per app, Root Directory `apps/<slug>`).
+- [ ] Enable 2FA on the Vercel account (Vercel showed a notice about it).
