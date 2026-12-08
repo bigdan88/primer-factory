@@ -22,6 +22,7 @@ This repo produces **primers**: interactive, illustrated learning apps that all 
    - Optional `tabs` (lesson-specific) and `widget` (meters, scopes, hold buttons under the overview).
 5. Register lessons in `src/primer.tsx`. Add primer-wide reference `tabs` and a `glossary`. Set `grid` (the floor-grid cell size in world units, default 10) if your units differ a lot from millimetres.
 6. Run with `npm run dev -w apps/<slug>`, check every lesson in the browser (light and dark, and with transitions between lessons), then `npm run build -w apps/<slug>`.
+7. Deploy it with the `deploy-primer` skill (see Deploy).
 
 ## Rules
 
@@ -33,4 +34,15 @@ This repo produces **primers**: interactive, illustrated learning apps that all 
 
 ## Deploy
 
-Each app is a static Vite build (`apps/<slug>/dist`). On Vercel, create one project per app with Root Directory `apps/<slug>`. The npm workspace install at the repo root resolves `@primer/kit`.
+Each app is a static Vite build (`apps/<slug>/dist`). Deploy with the `deploy-primer` skill (`.claude/skills/deploy-primer`), which wraps:
+
+```sh
+npm run deploy -- <slug>             # production, Vercel project named <slug>
+npm run deploy -- <slug> --preview   # preview URL
+npm run deploy -- <slug> --temporary # no Vercel account needed
+npm run deploy -- --all
+```
+
+The script uploads the built `dist/` folder, so Vercel never has to resolve the workspace. Sign in once with `npx vercel login` (the user does this, never Claude). Always confirm before a deploy, because it publishes to a public URL.
+
+For automatic deploys from GitHub instead, create one Vercel project per app with Root Directory `apps/<slug>`. The npm workspace install at the repo root resolves `@primer/kit`.

@@ -23,3 +23,15 @@ npm run dev -w apps/learn-git
 ```
 
 Then follow the checklist in [CLAUDE.md](CLAUDE.md).
+
+## Deploy to Vercel
+
+```bash
+npx vercel login                       # once
+npm run deploy -- learn-git            # build + publish to production
+npm run deploy -- learn-git --preview  # a preview URL instead
+npm run deploy -- learn-git --temporary  # no account needed; claim it later
+npm run deploy -- --all
+```
+
+Each app becomes its own Vercel project, named after its folder. In Claude Code, just ask to "deploy learn-git": the `deploy-primer` skill runs the checks, asks before publishing, deploys, and opens the live site to verify it.
