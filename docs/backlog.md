@@ -18,6 +18,7 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 
 ## Housekeeping
 
-- [ ] `git config core.longpaths true` (Windows repack error).
-- [ ] Push to a GitHub remote, and optionally connect Vercel Git deploys (one project per app, Root Directory `apps/<slug>`).
+- [x] `git config core.longpaths true` (Windows repack error). Set per clone; run it again after cloning on Windows.
+- [x] Pushed to GitHub: https://github.com/bigdan88/primer-factory (private).
+- [ ] Optionally connect Vercel Git deploys (one project per app, Root Directory `apps/<slug>`).
 - [ ] Enable 2FA on the Vercel account (Vercel showed a notice about it).
