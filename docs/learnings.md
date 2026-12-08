@@ -11,6 +11,7 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Running simulation stuttered | Every tick started a new 520 ms tween | Burst rule: a change within 140 ms of the last one snaps. |
 | Hot label looked washed out | A CSS fill transition fought the motion engine's fade | Don't put CSS transitions on SVG that the engine animates. |
 | The grid didn't line up with the models | The grid was drawn in screen space | Draw the grid in world space at the floor z, so it rotates with the scene. |
+| Moving "current" dots were invisible on bright traces | Glows use `mix-blend-mode: screen`, so amber on amber vanishes (and any glow fades on the light paper) | Draw dots near-white over coloured traces, and keep them on a dark surface such as the PCB. |
 
 ## Shell and UI
 
@@ -18,6 +19,7 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 |---|---|---|
 | A flyout scrolled the whole page | It sat in normal flow | `.flyout { position: fixed }` |
 | The lesson strip scrolled the page on change | `scrollIntoView` scrolls every ancestor | Scroll the strip's own `scrollLeft` instead. |
+| The side panel grew wider than the window | A widget SVG with `width: 100%` inside a `1fr` grid column has a large min-content width | Use `minmax(0, 1fr)` columns (now on `.side` and in `Scope`). |
 | `e.target.closest is not a function` | A synthetic event on `window` has a non-Element target | Guard with `e.target instanceof Element`. |
 | Code highlighting broke | A regex lookbehind in the highlighter | Avoid lookbehind; tokenise left to right. |
 

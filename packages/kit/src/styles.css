@@ -187,7 +187,7 @@ kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 1px 5p
 @keyframes pulse { from { transform: scale(0.6); opacity: 0.8; } to { transform: scale(1.6); opacity: 0; } }
 
 /* side */
-.side { grid-area: side; display: grid; grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
+.side { grid-area: side; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; min-height: 0; }
 
 .panel { position: relative; background: var(--panel); border: 1px solid var(--line-2); border-radius: var(--radius); box-shadow: var(--shadow); min-height: 0; display: flex; flex-direction: column; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 8px 16px; border-bottom: 1px solid var(--line); }
@@ -307,3 +307,23 @@ kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 1px 5p
 
 /* ============ Reduced motion ============ */
 .reduce-motion *, .reduce-motion *::before, .reduce-motion *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+
+/* ---------- multi-channel scope (lesson widgets) ---------- */
+.kscope { margin-top: 14px; background: var(--iso-ink); border-radius: var(--radius); padding: 8px 10px; color: #c7d3ee; }
+.kscope-head, .kscope-axis { display: flex; justify-content: space-between; font: 500 11px var(--font-mono); }
+.kscope-axis { color: #7d8aa8; font-size: 10px; }
+.kscope-body { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin: 6px 0 2px; }
+.kscope svg { width: 100%; min-width: 0; display: block; }
+.kscope-grid, .kscope-sep { stroke: #2b3558; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.kscope-sep { stroke: #3a4670; }
+.kscope-zero { stroke: #4a5682; stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.kscope-cursor { stroke: #ffffff; stroke-opacity: 0.55; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.kscope-trace { fill: none; stroke: var(--ch); stroke-width: 1.8; vector-effect: non-scaling-stroke; filter: drop-shadow(0 0 2.5px var(--ch)); }
+.kscope-legend { display: grid; min-width: 88px; }
+.kscope-legend > div { display: flex; flex-direction: column; justify-content: center; font: 500 10px var(--font-mono); color: var(--ch); line-height: 1.35; }
+.kscope-legend b { font-size: 12px; color: #eef2ff; font-weight: 600; white-space: nowrap; }
+.kscope-ch.green { --ch: #5dffa0; }
+.kscope-ch.amber { --ch: #ffc857; }
+.kscope-ch.coral { --ch: #ff8063; }
+.kscope-ch.cyan { --ch: #6fd3ff; }
+.kscope-ch.violet { --ch: #c39bff; }

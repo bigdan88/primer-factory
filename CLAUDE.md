@@ -4,7 +4,7 @@ This repo produces **primers**: interactive, illustrated learning apps that all 
 
 ## Layout
 
-- `packages/kit`: the shared system. Holds the design tokens, the app shell (`PrimerApp`: rail, flyouts, settings), the iso engine (`iso.ts`, `IsoView.tsx`), the scene motion engine (`motion.ts`), the code panel and icons. Apps import everything from `@primer/kit`.
+- `packages/kit`: the shared system. Holds the design tokens, the app shell (`PrimerApp`: rail, flyouts, settings), the iso engine (`iso.ts`, `IsoView.tsx`), the scene motion engine (`motion.ts`), the code panel, a multi-channel `Scope` for waveform widgets, and icons. Apps import everything from `@primer/kit`.
 - `apps/<slug>`: one Vite + React app per primer. `apps/learn-arduino` is the reference for hardware-style scenes; `apps/learn-git` shows the step-through-commands pattern (`record` + `play` in its `parts.ts`).
 - `templates/primer`: the starter copied by `npm run new`.
 

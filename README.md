@@ -6,6 +6,7 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 |---|---|
 | [apps/learn-arduino](apps/learn-arduino) | Arduino basics in 6 lessons: the board, blink, buttons, knobs, PWM fades, Serial |
 | [apps/learn-git](apps/learn-git) | Git basics in 6 lessons: the three areas, history, branches, merging, undoing, remotes |
+| [apps/learn-power-supplies](apps/learn-power-supplies) | AC to DC in 7 lessons: rectifiers, smoothing, buck, boost, flyback and feedback, with live scope waveforms |
 
 ## Knowledge base
 

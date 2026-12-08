@@ -7,4 +7,5 @@ export { Motion } from "./motion";
 export { PrimerApp } from "./PrimerApp";
 export { CodePanel, renderCode } from "./CodePanel";
 export { Icon } from "./Icon";
+export { Scope, type Trace, type ScopeProps } from "./Scope";
 export { mountPrimer } from "./mount";

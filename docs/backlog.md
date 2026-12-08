@@ -13,6 +13,9 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 
 ## Content
 
+- [ ] Learn Arduino: swap its hand-made PWM scope for the kit `Scope`.
+- [ ] Learn Power Supplies, next lessons: power-factor correction (why the mains current spikes), losses and efficiency, the forward converter and LLC, a linear regulator for comparison.
+
 - [ ] Deploy **Learn Arduino** (`npm run deploy -- learn-arduino`).
 - [ ] Next primer ideas: HTTP request lifecycle, how DNS works, Docker containers, SQL joins, a CI pipeline.
 

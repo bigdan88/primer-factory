@@ -60,6 +60,8 @@ Rules:
 - Step-through command lessons use `record(init, [[line, cmd, mutate], ...])` + `play(init, steps, t, running)`. Each step is 1.3 s, which is enough time for an animation plus a read.
 - 3–8 callout `label`s per scene. They are also the Components menu, so name them as things ("Pull-down resistor"), not actions.
 - Make something clickable in every lesson (`onClick` → `cycle(param)`). People learn by poking.
+- **Signals over time?** Use the kit's `Scope` in the lesson's `widget`: one lane per trace, a cursor that follows `t`, and a live readout per channel. Traces are functions of x in [0, 1], so they stay pure. `apps/learn-power-supplies` shows two patterns: a repeating window (switching periods) and a rolling window (the last 6 s).
+- **Flow along a path?** Draw the conducting path brighter (board decals) and move glowing dots along it with positions computed from `t` (see `flow()` in `apps/learn-power-supplies/src/parts.ts`).
 
 ## 5. Primer-wide extras (`src/primer.tsx`)
 
