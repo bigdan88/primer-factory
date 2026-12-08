@@ -14,6 +14,7 @@ A **primer** is an interactive, illustrated tutorial. It has isometric drawings 
 | Plan lessons that teach well | [playbook/lesson-design.md](playbook/lesson-design.md) |
 | Draw things with the iso engine | [engine/iso-engine.md](engine/iso-engine.md) |
 | Understand or tune the animations | [engine/motion.md](engine/motion.md) |
+| Show signals: live scope, test points, current flow | [engine/signals.md](engine/signals.md) |
 | Check my work in the browser | [recipes/verifying.md](recipes/verifying.md) |
 | Avoid mistakes we already made | [learnings.md](learnings.md) |
 | See where the look came from | [reference/design-origins.md](reference/design-origins.md) |

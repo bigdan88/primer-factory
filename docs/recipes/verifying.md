@@ -4,7 +4,7 @@ Use this checklist after any change to the kit or a lesson. It works with Claude
 
 ## Start it
 
-Each app has an entry in `.claude/launch.json` (arduino on 5173, git on 5174), so Claude can open it with `preview_start`. By hand:
+Each app has an entry in `.claude/launch.json` (arduino on 5173, git on 5174, power supplies on 5175), so Claude can open it with `preview_start`. By hand:
 
 ```sh
 npm run dev -w apps/learn-git
@@ -18,6 +18,9 @@ npm run dev -w apps/learn-git
 - [ ] Every clickable chip changes both the scene and the code.
 - [ ] The Components flyout flies to each part.
 - [ ] Dark mode, Reduce motion (everything snaps), and Callout labels off.
+- [ ] Rotate with `Q`/`E` through 45° and 90°: parts still draw in the right order, and the straight-on view reads well.
+- [ ] Lessons with a live scope: the scene isn't hidden behind it, readouts show `–` when stopped, test-point values match the scope readouts, and hiding the scope re-centres the stage.
+- [ ] Signal lessons, running: every path that should conduct is lit at the same time, not one after another.
 - [ ] A desktop width of 1280px or more. Under 900px the rail hides; see the backlog.
 - [ ] `npm run typecheck` and `npm run build -w apps/<slug>` both pass.
 
@@ -51,5 +54,9 @@ const iv = setInterval(() => {
 **Clicks miss when the viewport is scaled.** Use `find` to get a `ref_N` and click by ref, not by coordinates.
 
 **Stale settings.** Settings persist in `localStorage` under `<primer-id>:settings`. If something is "missing" (the grid, labels), check that a previous test didn't turn it off.
+
+**Console errors "from an earlier page load".** The console reader keeps errors from before a reload, which are often stale HMR errors from a half-saved edit (a missing export, an undefined argument). Reload, act, and only trust errors without that suffix.
+
+**Run a lesson from a script.** `window.dispatchEvent(new KeyboardEvent("keydown", {key: "r"}))` starts it; set `location.hash = "#lesson-id"` to switch lessons.
 
 **Synthetic key events.** `window.dispatchEvent(new KeyboardEvent("keydown", {key: "]"}))` works, because key handlers guard against non-Element targets.

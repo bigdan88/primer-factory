@@ -15,6 +15,7 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 
 | Parts drew in the wrong order at 45° | Rotated plan AABBs grow and overlap at non-quarter angles | Sort with world AABBs plus `viewDir(k)` (`sortSolids(items, view)`). |
 | An overlay hid part of the scene | The camera fitted the whole stage | Pass `reserve` to `IsoStage`; `place()` fits beside or below it. |
+| The scene still sat under the scope at the default angle | `place()` required a clear region to keep 70% of the full zoom, so it always fell back | Threshold is 55%. Check the default view *and* the 45° view. |
 | Only one part of a circuit animated at a time | Flow was one dot stream that hopped between paths | One `Branch` per path, all integrated from `t`; give each dot a per-branch, per-path `key`. |
 | Current dots vanished on amber traces | `screen` blend on a bright colour | Near-white dots, no blend. |
 
@@ -32,6 +33,8 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 
 | Symptom | Cause | Fix |
 |---|---|---|
+| Console showed errors that no longer happen | Errors kept "from an earlier page load" (stale HMR mid-edit) | Reload and only trust errors without that suffix. |
+| A deploy was blocked by Claude Code's permission check | Deploys publish publicly, so auto mode refuses them | The user runs `npm run deploy -- <slug>` themselves, or allows it in their permission settings. |
 | Animations froze while testing | The hidden browser pane throttles rAF | Patch rAF with `setTimeout`; see [recipes/verifying.md](recipes/verifying.md). |
 | Edits written by a Python script turned `\n` into real newlines inside TS strings | Escaping through two layers | Edit TS with a proper editor tool, not shell or Python string replacement. |
 | Backticks in summaries or commit messages broke the shell | The shell interpreted them | Use a heredoc or a message file for commit messages. |
