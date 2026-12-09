@@ -30,6 +30,14 @@ ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
 
 **Board.** Press **Take the tour**. Each stop lights up one block: the parts glow (or get an outline and coral pads if the file has no 3D body for them), its nets light up in their own colours with a legend, and the camera eases onto it. If most of a stop's parts sit on the underside, the camera goes under the board. Keys: `→` or `Space` next, `←` back, `Esc` ends the tour. Outside the tour, click any part to see its nets, or pick a rail chip.
 
+**Trace a net.** Pick a rail chip (or search, or click a part and pick one of its nets). Trace view turns on:
+- The board goes x-ray: the mask and parts hide, and other copper fades.
+- The net glows in its layer's colour (top coral, ground amber, power violet, bottom blue). White rings mark the vias where it changes layer.
+- Every part it reaches gets a tag with the pin numbers. Dashed tags mean the part is on the underside.
+- **Where it goes** lists those parts with their descriptions. Click one, or its tag, to zoom onto it.
+
+Press ▢ for a straight-down view when you want to scrutinise routing. Turn the switch off to get the normal view with the net highlighted.
+
 **Device.** Press **Take it apart** (or `P`): parts come off one at a time, outermost first, and labels with leader lines name each one. Click a label to isolate that part. Press `P` again to put it back. Then show **section** and drag the cut.
 
 ## Writing a board tour

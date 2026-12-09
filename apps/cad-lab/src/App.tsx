@@ -23,12 +23,14 @@ export function BoardLab({ dark }: { dark: boolean }) {
   const [query, setQuery] = useState("");
   const [show, setShow] = useState({ top: true, bottom: true, copper: true, mask: true });
   const [stop, setStop] = useState<number | null>(null);
+  const [trace, setTrace] = useState(true);
   const tour = useMemo(() => tourFor(pcb), [pcb]);
   const stopRef = useRef(stop); stopRef.current = stop;
 
   useEffect(() => {
     const v = new BoardView(host.current!);
     view.current = v;
+    v.onPin = (c) => { setComp(c); v.frame([c]); };
     if (import.meta.env.DEV) (window as unknown as { boardView: BoardView }).boardView = v;
     let down: [number, number] | null = null;
     const el = v.renderer.domElement;
@@ -93,9 +95,9 @@ export function BoardLab({ dark }: { dark: boolean }) {
     view.current?.set({ spot,
       explode: mode === "exploded" ? explode : mode === "section" ? explode * 0.25 : 0,
       section: mode === "section" ? cut : null,
-      netIx: net, show,
+      netIx: net, show, trace: trace && net != null && stop == null,
     });
-  }, [mode, explode, cut, net, show, pcb, spot]);
+  }, [mode, explode, cut, net, show, pcb, spot, trace]);
 
   const stats = useMemo(() => {
     if (!pcb) return null;
@@ -121,8 +123,30 @@ export function BoardLab({ dark }: { dark: boolean }) {
     const tracks = pcb.tracks.filter((t) => t.net === net);
     const length = tracks.reduce((a, t) => a + Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]), 0);
     const layers = [...new Set(tracks.map((t) => t.layer))].map((l) => pcb.layerNames.get(l) ?? `L${l}`);
-    return { pads: pads.length, comps, length, layers, vias: pcb.vias.filter((v) => v.net === net).length };
+    // every part the net reaches, with the pins it lands on
+    const byComp = new Map<number, typeof pads>();
+    pads.forEach((p) => p.comp >= 0 && pcb.components[p.comp] && byComp.set(p.comp, [...(byComp.get(p.comp) ?? []), p]));
+    const reach = [...byComp.entries()].map(([ci, ps]) => {
+      const c = pcb.components[ci];
+      const pins = ps.map((p) => p.name).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+      const at: [number, number] = [ps.reduce((a, p) => a + p.at[0], 0) / ps.length, ps.reduce((a, p) => a + p.at[1], 0) / ps.length];
+      return { ci, c, pins, at };
+    }).sort((a, b) => a.c.designator.localeCompare(b.c.designator, undefined, { numeric: true }));
+    const layerIds = [...new Set([...tracks.map((t) => t.layer), ...pcb.regions.filter((r) => r.net === net).map((r) => r.layer)])];
+    return { pads: pads.length, comps, length, layers, layerIds, reach, vias: pcb.vias.filter((v) => v.net === net).length };
   }, [pcb, net]);
+
+  // trace view: tag every part the net reaches and frame them
+  const tracing = trace && net != null && stop == null;
+  useEffect(() => {
+    const v = view.current; if (!v) return;
+    if (!tracing || !netInfo) { v.setPins([]); return; }
+    const pinText = (p: string[]) => (p.length > 3 ? `${p.slice(0, 3).join(", ")} +${p.length - 3}` : p.join(", "));
+    v.setPins(netInfo.reach.map((r) => ({ comp: r.ci, title: r.c.designator, detail: `pin ${pinText(r.pins)}`, at: r.at, bottom: r.c.bottom })));
+  }, [tracing, netInfo]);
+  useEffect(() => {
+    if (tracing && netInfo) view.current?.frame(netInfo.reach.map((r) => r.ci));
+  }, [tracing, net]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const compInfo = useMemo(() => {
     if (!pcb || comp == null) return null;
@@ -266,7 +290,23 @@ export function BoardLab({ dark }: { dark: boolean }) {
               <div className="lab-net">
                 <b>{pcb.nets[net]}</b>
                 <p>{netInfo.pads} pads on {netInfo.comps.length} parts · {netInfo.vias} vias · {netInfo.length.toFixed(0)} mm of track{netInfo.layers.length ? ` on ${netInfo.layers.join(", ")}` : ""}</p>
-                <p className="lab-parts">{netInfo.comps.join(" ")}</p>
+                <button className="switch-row" onClick={() => setTrace(!trace)}><span>Trace view (x-ray, tag every part)</span><span className={`switch ${trace ? "on" : ""}`}><i /></span></button>
+                {tracing && view.current && (
+                  <div className="lab-legend">
+                    {view.current.traceLegend().filter((l) => netInfo.layerIds.includes(l.id) || netInfo.vias > 0).map((l) => (
+                      <span key={l.id} style={{ opacity: netInfo.layerIds.includes(l.id) ? 1 : 0.4 }}><i style={{ background: l.color }} />{l.name}</span>
+                    ))}
+                    {netInfo.vias > 0 && <span><i style={{ background: "#fff", outline: "1px solid var(--ink-3)" }} />via</span>}
+                  </div>
+                )}
+                <b className="lab-where-head">Where it goes · {netInfo.reach.length} parts</b>
+                <ul className="lab-where">
+                  {netInfo.reach.map((r) => (
+                    <li key={r.ci} className={comp === r.ci ? "on" : ""} onClick={() => { setComp(r.ci); view.current?.frame([r.ci]); }} title={r.c.comment}>
+                      <b>{r.c.designator}</b><span>{r.c.comment || r.c.pattern}{r.c.bottom ? " · underside" : ""}</span><em>{r.pins.length > 4 ? `${r.pins.length} pins` : `pin ${r.pins.join(", ")}`}</em>
+                    </li>
+                  ))}
+                </ul>
               </div>
             )}
             <p className="lab-hint">Click a part to see its nets. Drag to orbit, scroll to zoom, Q/E turn 45°. Drop your own .PcbDoc anywhere; it is read in the browser and never uploaded.</p>

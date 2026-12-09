@@ -113,3 +113,25 @@
 .tour-dots i.on { background: var(--accent-2); }
 .lab-side .lab-play { margin-top: 10px; width: 100%; }
 .tour-below { font-style: normal; color: var(--accent-2); }
+
+/* trace view: a tag on every part the net reaches */
+.lab-pins { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lab-pin { position: absolute; left: 0; top: 0; pointer-events: auto; cursor: pointer; padding: 1px 6px 2px; white-space: nowrap;
+  background: var(--panel); border: 1px solid #ff4f2b; border-radius: 4px; box-shadow: var(--shadow); }
+.lab-pin::after { content: ""; position: absolute; left: 50%; top: 100%; width: 1px; height: var(--lead, 9px); background: #ff4f2b; }
+.lab-pin::before { content: ""; position: absolute; left: calc(50% - 2.5px); top: calc(100% + var(--lead, 9px) - 2px); width: 5px; height: 5px; border-radius: 50%; background: #ff4f2b; }
+.lab-pin.under { border-style: dashed; }
+.lab-pin b { font: 600 11.5px var(--font-display); letter-spacing: 0.03em; margin-right: 5px; }
+.lab-pin small { font: 500 10px var(--font-mono); color: var(--ink-3); }
+.lab-pin.crowded { opacity: 0; pointer-events: none; }
+.lab-pin:hover { z-index: 2; background: color-mix(in srgb, #ff4f2b 14%, var(--panel)); }
+.lab-where { list-style: none; margin: 6px 0 0; padding: 0; max-height: 260px; overflow: auto; border-top: 1px solid var(--line-2); }
+.lab-where li { display: grid; grid-template-columns: 52px 1fr auto; gap: 6px; align-items: baseline; padding: 4px 2px; border-bottom: 1px solid var(--line-2); cursor: pointer; font: 400 11.5px var(--font-body); }
+.lab-where li:hover, .lab-where li.on { background: color-mix(in srgb, #ff4f2b 10%, transparent); }
+.lab-where b { font: 600 12px var(--font-display); }
+.lab-where span { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lab-where em { font: 500 10.5px var(--font-mono); font-style: normal; }
+.lab-legend { display: flex; flex-wrap: wrap; gap: 3px 10px; margin: 6px 0; font: 500 10.5px var(--font-mono); }
+.lab-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.lab-legend i { width: 14px; height: 5px; border-radius: 2px; }
+.lab-where-head { display: block; margin-top: 8px; font: 600 11px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }

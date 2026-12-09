@@ -15,7 +15,13 @@ export interface ViewOpts {
   /** a guided-tour stop: these parts glow, these nets light up in their own colours */
   spot?: { comps: number[]; nets: [number, string][]; layers?: LayerId[] } | null;
   show: { top: boolean; bottom: boolean; copper: boolean; mask: boolean };
+  /** trace view: x-ray the board (no mask, no parts) and colour the net by layer */
+  trace?: boolean;
 }
+
+/** Trace-view colours for copper layers, top to bottom. */
+export const LAYER_HOT = ["#ff4f2b", "#e0a526", "#8b5cf6", "#2f80ed", "#19a59a", "#d6457a"];
+const alpha = (hex: string, a: number) => `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`;
 
 const COPPER = "#c8803a", COPPER_DIM = "rgba(70,60,52,0.30)";
 const MASK = "#1d6a48", MASK_COPPER = "#2c8a5c", GOLD = "#d9b04c", SILK = "#f4efe2", HOLE = "#0d1222";
@@ -65,11 +71,62 @@ export class BoardView {
     this.cutPlane.visible = false;
     this.scene.add(this.cutPlane);
     new ResizeObserver(() => this.resize()).observe(host);
-    const loop = () => { this.raf = requestAnimationFrame(loop); this.ease(); this.controls.update(); this.renderer.render(this.scene, this.camera); };
+    this.overlay = document.createElement("div");
+    this.overlay.className = "lab-pins";
+    host.append(this.overlay);
+    const loop = () => { this.raf = requestAnimationFrame(loop); this.ease(); this.controls.update(); this.renderer.render(this.scene, this.camera); this.drawPins(); };
     loop();
   }
 
-  dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose(); this.renderer.domElement.remove(); this.overlay.remove(); }
+
+  /* ---------------- pin labels ---------------- */
+
+  private overlay!: HTMLDivElement;
+  private pins: { comp: number; at: Pt; bottom: boolean; el: HTMLDivElement }[] = [];
+  onPin: (comp: number) => void = () => {};
+
+  /** Tag every part a net reaches, at the middle of its pads on that net. */
+  setPins(items: { comp: number; title: string; detail: string; at: Pt; bottom: boolean }[]) {
+    this.pins.forEach((p) => p.el.remove());
+    this.pins = items.map((it) => {
+      const el = document.createElement("div");
+      el.className = "lab-pin" + (it.bottom ? " under" : "");
+      el.innerHTML = "<b></b><small></small>";
+      el.querySelector("b")!.textContent = it.title;
+      el.querySelector("small")!.textContent = it.detail;
+      el.onclick = () => this.onPin(it.comp);
+      this.overlay.append(el);
+      return { comp: it.comp, at: it.at, bottom: it.bottom, el };
+    });
+  }
+
+  private drawPins() {
+    if (!this.pins.length || !this.pcb) return;
+    const W = this.host.clientWidth, H = this.host.clientHeight;
+    this.root.updateMatrixWorld();
+    const taken: [number, number, number, number][] = [];
+    // nearest the viewer first, so the visible ones win the space
+    const placed = this.pins.map((p) => {
+      const v = new THREE.Vector3(p.at[0], p.at[1], p.bottom ? 0 : this.pcb.thickness).applyMatrix4(this.root.matrixWorld).project(this.camera);
+      return { p, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H, z: v.z };
+    }).sort((a, b) => a.z - b.z);
+    for (const { p, x, y } of placed) {
+      const w = p.el.offsetWidth || 60, h = p.el.offsetHeight || 22;
+      const off = x < 0 || x > W || y < 0 || y > H;
+      // lift the tag on a longer leader until it finds free space
+      let lead = 10, box: [number, number, number, number] = [0, 0, 0, 0], clash = true;
+      for (let k = 0; k < 7 && clash; k++, lead += h + 3) {
+        box = [x - w / 2 - 2, y - h - lead, x + w / 2 + 2, y - lead];
+        clash = taken.some((t) => box[0] < t[2] && box[2] > t[0] && box[1] < t[3] && box[3] > t[1]);
+      }
+      lead -= h + 3;
+      p.el.style.transform = `translate(${x - w / 2}px, ${y - h - lead}px)`;
+      p.el.style.setProperty("--lead", `${lead - 1}px`);
+      p.el.classList.toggle("crowded", clash || off);
+      if (!clash && !off) taken.push(box);
+    }
+  }
 
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
@@ -174,7 +231,7 @@ export class BoardView {
 
   private onLayer(l: LayerId, target: LayerId) { return l === target || l === L.MULTI; }
 
-  private strokeCopper(c: CanvasRenderingContext2D, layer: LayerId, color: (net: number) => string | null) {
+  private strokeCopper(c: CanvasRenderingContext2D, layer: LayerId, color: (net: number) => string | null, grow = 0) {
     const p = this.pcb;
     c.lineCap = "round";
     for (const r of p.regions) {
@@ -188,23 +245,23 @@ export class BoardView {
     for (const t of p.tracks) {
       if (t.layer !== layer) continue;
       const col = color(t.net); if (!col) continue;
-      c.strokeStyle = col; c.lineWidth = t.w;
+      c.strokeStyle = col; c.lineWidth = t.w + grow;
       c.beginPath(); c.moveTo(...t.a); c.lineTo(...t.b); c.stroke();
     }
     for (const a of p.arcs) {
       if (a.layer !== layer) continue;
       const col = color(a.net); if (!col) continue;
-      c.strokeStyle = col; c.lineWidth = a.w;
+      c.strokeStyle = col; c.lineWidth = a.w + grow;
       c.beginPath(); c.arc(a.c[0], a.c[1], a.r, a.sa * Math.PI / 180, a.ea * Math.PI / 180); c.stroke();
     }
     for (const d of p.pads) {
       if (!this.onLayer(d.layer, layer)) continue;
       const col = color(d.net); if (!col) continue;
-      c.fillStyle = col; this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill();
+      c.fillStyle = col; this.padPath(c, d.at, [d.size[0] + grow, d.size[1] + grow], d.shape, d.rot); c.fill();
     }
     for (const v of p.vias) {
       const col = color(v.net); if (!col) continue;
-      c.fillStyle = col; c.beginPath(); c.arc(v.at[0], v.at[1], v.d / 2, 0, 7); c.fill();
+      c.fillStyle = col; c.beginPath(); c.arc(v.at[0], v.at[1], (v.d + grow) / 2, 0, 7); c.fill();
     }
   }
 
@@ -225,8 +282,16 @@ export class BoardView {
   }
 
   private paintCopper(c: CanvasRenderingContext2D, layer: LayerId, hot: Hot) {
-    this.strokeCopper(c, layer, (n) => (hot == null ? COPPER : hot.get(n) ?? COPPER_DIM));
+    if (!hot) { this.strokeCopper(c, layer, () => COPPER); this.holes(c); return; }
+    // in trace view the net takes its layer's colour, so a change of layer reads at a glance
+    const col = (n: number) => (this.opts.trace && hot.has(n) ? this.layerColor(layer) : hot.get(n) ?? null);
+    this.strokeCopper(c, layer, (n) => (hot.has(n) ? null : this.opts.trace ? "rgba(120,110,100,0.16)" : COPPER_DIM));
+    this.strokeCopper(c, layer, (n) => { const k = col(n); return k ? alpha(k, 0.3) : null; }, 0.9); // glow
+    this.strokeCopper(c, layer, col);
     this.holes(c);
+    // vias of the lit nets: a white ring, where the net changes layer
+    c.strokeStyle = "#fff"; c.lineWidth = 0.12;
+    for (const v of this.pcb.vias) if (hot.has(v.net)) { c.beginPath(); c.arc(v.at[0], v.at[1], v.d / 2 + 0.1, 0, 7); c.stroke(); }
   }
 
   private paintMask(c: CanvasRenderingContext2D, side: "top" | "bottom", hot: Hot) {
@@ -329,12 +394,16 @@ export class BoardView {
     this.opts = { ...this.opts, ...next, show: { ...this.opts.show, ...(next.show ?? {}) } };
     const hot = this.hot();
     this.spotComps = new Set(this.opts.spot?.comps ?? []);
-    const key = JSON.stringify([hot && [...hot], [...this.spotComps]]);
+    const key = JSON.stringify([hot && [...hot], [...this.spotComps], !!this.opts.trace]);
     if (key !== this.hotKey) { this.hotKey = key; this.canvases.forEach((c) => c.paint(hot)); }
     this.apply();
   }
 
   /** The nets lit up now: a tour stop's, else the one selected net. */
+  layerColor(l: LayerId) { const i = this.copperIds.indexOf(l); return LAYER_HOT[Math.max(0, i) % LAYER_HOT.length]; }
+  /** The copper layers top to bottom with their trace-view colours, for a legend. */
+  traceLegend() { return this.copperIds.map((l) => ({ id: l, name: this.pcb.layerNames.get(l) ?? `L${l}`, color: this.layerColor(l) })); }
+
   private hot(): Hot {
     const { spot, netIx } = this.opts;
     if (spot) return spot.nets.length ? new Map(spot.nets) : null;
@@ -386,14 +455,16 @@ export class BoardView {
       // sheets fan out from the middle of the stack
       s.mesh.position.z = s.z + (n / 2 - s.order) * gap;
       const only = this.opts.spot?.layers;
+      const xray = !!this.opts.trace;
       const vis = only ? s.kind === "copper" && only.includes(s.layer!)
+        : xray ? s.kind !== "mask" && (s.kind !== "copper" || show.copper)
         : s.kind === "mask" ? show.mask : s.kind === "copper" ? show.copper && (e > 0.02 || !show.mask) : true;
       s.mesh.visible = vis;
       if (s.kind === "slab") {
         // the dielectric turns see-through once the stack opens, so every copper layer reads
         const m = s.mesh.material as THREE.MeshStandardMaterial;
-        m.opacity = e > 0.02 ? 0.35 : 1;
-        m.depthWrite = e <= 0.02;
+        m.opacity = this.opts.trace ? 0.07 : e > 0.02 ? 0.35 : 1;
+        m.depthWrite = e <= 0.02 && !this.opts.trace;
       }
     }
     const lift = (n / 2 + 1.5) * gap + e * this.size * 0.12;
@@ -402,7 +473,7 @@ export class BoardView {
     for (const p of this.parts) {
       p.obj.position.copy(p.base);
       p.obj.position.z += p.bottom ? -lift : lift;
-      p.obj.visible = p.bottom ? show.bottom : show.top;
+      p.obj.visible = !this.opts.trace && (p.bottom ? show.bottom : show.top);
       p.obj.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
         o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m: THREE.Material) => this.variant(m, netComps == null ? "normal" : netComps.has(p.comp) ? "hot" : "dim"));

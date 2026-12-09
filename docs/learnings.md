@@ -33,6 +33,7 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | A tour stop lit up nothing | Most small parts in a PcbDoc have no 3D body, so there was nothing to make glow | Mark the stop's parts on the board surface too: coral pads plus an outline. |
 | Tour stops on underside parts showed nothing | The camera looks at the top side | Go under the board when most of the stop's parts are on the bottom (`from: "below"` to force it). |
 | The plane islands were invisible on the exploded stack | The other layers' dimmed copper and the slabs drew over them | For that stop, show only the layers in question (`layers: [...]`). |
+| Most part tags on a net vanished | Pads of one net sit close together, so the tags collided and the losers were hidden | Lift a colliding tag on a longer leader until it finds space; hide it only after several tries. |
 
 ## Shell and UI
 

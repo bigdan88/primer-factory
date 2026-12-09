@@ -26,6 +26,8 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 - [ ] Its samples are gitignored: the board (Elk Pi, CC-BY-SA) and the device (Pocket Lab Power Supply, CERN-OHL-S, converted with `scripts/step-to-mesh.mjs`). A fresh clone or a deploy needs them in `apps/cad-lab/public/samples/`. Decide whether to ship them, with attribution.
 - [x] Device: labels with leader lines in the exploded view, and a one-click animated take-apart / reassemble (`P`).
 - [x] Board: a guided tour (`src/tour.ts`) that lights up each block (parts, nets, inner layers) with a takeaway per stop. Written for the Elk Pi sample.
+- [x] Board: trace view for a net (x-ray, colour by layer, vias, a tag on every pin it reaches, a clickable where-it-goes list).
+- [ ] Board: trace from a pin outward ("what does U25 pin 4 connect to"), and show track widths against the current a rail carries.
 - [ ] Board: load tours from a sidecar file next to the PcbDoc, so a team can write one for its own board without touching code; and a "draft a tour" helper that groups parts by shared nets.
 - [ ] Device: saved camera shots for presentations, and presenter notes per part loaded from a sidecar file (today the sample's names live in `DeviceLab.tsx`).
 - [ ] Device: open the Altium board inside the device (STEP export of the board, or place the PcbDoc's 3D view into the assembly).
