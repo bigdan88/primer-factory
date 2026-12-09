@@ -23,6 +23,11 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Altium pads parsed as zero records | `Pads6` has no outer record length: the type byte is followed directly by six length-prefixed subrecords | Read pads with their own loop (see `apps/cad-lab/src/altium.ts`). |
 | A section showed only the back of the cut | The kept half faced away from the default iso camera | Keep the half beyond the plane (normal +x), so the cut faces the camera. Back faces draw coral, so the cut looks filled. |
 
+| A 30 MB STEP assembly took ~32 s to open | OpenCascade tessellates every face in the browser | Convert samples once with `apps/cad-lab/scripts/step-to-mesh.mjs` (opens instantly); read user files in a Web Worker so the page stays live. |
+| Exploding along the axis of widest spread picked x | Four corner screws spread far sideways | Count identical parts once at their mean centre; let the user override the axis. |
+| Parts inside a case exploded through its floor | Parts were split above/below the case's centre | Parts contained in the biggest part leave through its open side (where the other parts sit), stacked so each clears the last. |
+| The first camera fit was too tight | OrbitControls orients the camera on the next frame, so the fit used the old orientation | Call `camera.lookAt(target)` before measuring. |
+
 ## Shell and UI
 
 | Symptom | Cause | Fix |

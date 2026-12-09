@@ -28,7 +28,7 @@ The visual rules live in [../DESIGN.md](../DESIGN.md) and the build checklist li
 |---|---|---|
 | Learn Arduino | the board · blink · button · knob · PWM fade · Serial | not deployed yet |
 | Learn Git | three areas · history · branch · merge · undo · remotes | https://learn-git-pi-six.vercel.app |
-| CAD Lab (experiment) | open an Altium `.PcbDoc`, explode the layer stack, cut a section, light up a net | local only, `npm run dev -w apps/cad-lab` |
+| CAD Lab (experiment) | **Board**: open an Altium `.PcbDoc`, explode the layer stack, cut a section, light up a net. **Device**: open a STEP assembly, explode it, cut it on x/y/z, isolate a part | local only, `npm run dev -w apps/cad-lab` |
 | Learn Power Supplies | meet · rectify · smooth · buck · boost · flyback · feedback | https://learn-power-supplies.vercel.app |
 
 ## The short version

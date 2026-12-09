@@ -8,7 +8,7 @@ type Mode = "assembled" | "exploded" | "section";
 /** Nets worth a one-click chip: power rails and ground, by name. */
 const isRail = (n: string) => /^(\+?\d+V\d*\w*|\d+V\d+\w*|V(CC|DD|IN|BAT|BUS|SYS)\w*|\w*GND\w*|3V3\w*|1V8\w*|5V\w*)$/i.test(n);
 
-export function App() {
+export function BoardLab({ dark }: { dark: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<BoardView | null>(null);
   const [pcb, setPcb] = useState<Pcb | null>(null);
@@ -21,9 +21,6 @@ export function App() {
   const [comp, setComp] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [show, setShow] = useState({ top: true, bottom: true, copper: true, mask: true });
-  const [dark, setDark] = useState(false);
-
-  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
 
   useEffect(() => {
     const v = new BoardView(host.current!);
@@ -106,30 +103,11 @@ export function App() {
   }, [pcb, comp]);
 
   return (
-    <div className={`lab mode-${mode}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
+    <div className={`lab-body-grid mode-${mode}`} data-dark={dark} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
       e.preventDefault();
       const f = e.dataTransfer.files[0];
       if (f) f.arrayBuffer().then((b) => open(new Uint8Array(b), f.name));
     }}>
-      <header className="lab-head">
-        <svg className="lab-logo" viewBox="0 0 40 40" aria-hidden>
-          <rect x="6" y="20" width="28" height="12" rx="2" transform="skewY(-12)" fill="var(--accent)" opacity=".25" />
-          <rect x="6" y="13" width="28" height="12" rx="2" transform="skewY(-12)" fill="none" stroke="var(--ink)" strokeWidth="2" />
-          <rect x="12" y="6" width="10" height="7" rx="1.5" transform="skewY(-12)" fill="var(--accent-2)" />
-        </svg>
-        <div>
-          <h1>CAD Lab</h1>
-          <p>Altium PCB → explodable 3D, in the browser</p>
-        </div>
-        <label className="lab-open">
-          <input type="file" accept=".pcbdoc,.PcbDoc" onChange={(e) => {
-            const f = e.target.files?.[0];
-            if (f) f.arrayBuffer().then((b) => open(new Uint8Array(b), f.name));
-          }} />
-          Open .PcbDoc
-        </label>
-        <button className="lab-theme" onClick={() => setDark(!dark)} title="Light / dark">{dark ? "☀" : "☾"}</button>
-      </header>
 
       <main className="lab-stage">
         <div ref={host} className="lab-canvas" />
@@ -162,7 +140,16 @@ export function App() {
 
       <aside className="lab-side">
         <section className="panel">
-          <div className="panel-head"><h3>Board</h3><span className="lab-file">{pcb?.name ?? "–"}</span></div>
+          <div className="panel-head"><h3>Board</h3>
+            <label className="lab-open small">
+              <input type="file" accept=".pcbdoc,.PcbDoc" onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) f.arrayBuffer().then((b) => open(new Uint8Array(b), f.name));
+              }} />
+              Open .PcbDoc
+            </label>
+          </div>
+          <div className="lab-file">{pcb?.name ?? "–"}</div>
           {pcb && stats && (
             <dl className="lab-stats">
               <div><dt>Size</dt><dd>{stats.w.toFixed(1)} × {stats.h.toFixed(1)} mm</dd></div>

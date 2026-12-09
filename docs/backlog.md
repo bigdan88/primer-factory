@@ -23,10 +23,12 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 
 ## CAD Lab (`apps/cad-lab`)
 
-- [ ] Its sample board (Elk Pi, CC-BY-SA) is gitignored, so a fresh clone or a deploy needs it copied into `apps/cad-lab/public/samples/`. Decide whether to ship it, with attribution.
+- [ ] Its samples are gitignored: the board (Elk Pi, CC-BY-SA) and the device (Pocket Lab Power Supply, CERN-OHL-S, converted with `scripts/step-to-mesh.mjs`). A fresh clone or a deploy needs them in `apps/cad-lab/public/samples/`. Decide whether to ship them, with attribution.
+- [ ] Device: labels with leader lines for each part in the exploded view, an animated assemble/disassemble sequence, and saved camera shots for presentations.
+- [ ] Device: open the Altium board inside the device (STEP export of the board, or place the PcbDoc's 3D view into the assembly).
 - [ ] Altium: silkscreen text (`Texts6`), board cut-outs, plane-layer antipads, ASCII PcbDocs (EasyEDA exports these).
 - [ ] Turn a board into primer scenes: pick a net, then show current flowing along its tracks with the `Branch` pattern from learn-power-supplies.
-- [ ] Mechanical 3D: open STEP files (the enclosure, or Altium's own 3D export) with the same occt-import-js reader, and explode them by assembly level. DWG needs a converter (see the AutoCAD note in the session report); DXF meshes are possible.
+- [ ] AutoCAD: DWG needs a converter (ODA File Converter or Autodesk's cloud translation); ask for STEP exports instead. DXF meshes (3DFACE, POLYFACE) could be read directly.
 - [ ] Move the STEP models' tessellation into a Web Worker, so the page stays live while a big board loads.
 
 ## Housekeeping
