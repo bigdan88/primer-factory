@@ -224,6 +224,9 @@ export function BoardLab({ dark }: { dark: boolean }) {
             </label>
           </div>
           <div className="lab-file">{pcb?.name ?? "–"}</div>
+          {pcb?.name === "ElkPi.PcbDoc" && (
+            <p className="lab-credit">Sample: <a href="https://github.com/elk-audio/elk-pi-hardware" target="_blank" rel="noreferrer">Elk Pi hardware</a> by Elk Audio, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Shown unmodified; the tour is our annotation.</p>
+          )}
           {tour && (
             <button className="lab-play" onClick={() => setStop(stop == null ? 0 : null)}>
               <span>{stop == null ? "▶" : "■"}</span>{stop == null ? `Take the tour · ${tour.length} stops` : "End the tour"}

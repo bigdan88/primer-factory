@@ -60,6 +60,21 @@
         "--strictPort"
       ],
       "port": 5176
+    },
+    {
+      "name": "primer-hub",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "apps/primer-hub",
+        "--",
+        "--port",
+        "5177",
+        "--strictPort"
+      ],
+      "port": 5177
     }
   ]
 }

@@ -137,3 +137,6 @@
 .lab-where-head { display: block; margin-top: 8px; font: 600 11px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
 .lab-tag { transition: opacity 0.25s; }
 .lab-tag.off { opacity: 0; pointer-events: none; }
+.lab-credit { margin: 6px 0 0; font: 400 11px/1.45 var(--font-body); color: var(--ink-3); }
+.lab-credit a { color: inherit; text-decoration: underline; text-decoration-color: var(--line-2); }
+.lab-head .hub-link { padding: 6px 11px; }

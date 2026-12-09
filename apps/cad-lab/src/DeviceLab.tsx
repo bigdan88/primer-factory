@@ -167,6 +167,9 @@ export function DeviceLab() {
             </label>
           </div>
           <div className="lab-file">{name || "–"}</div>
+          {name === "Full-Model.step" && (
+            <p className="lab-credit">Sample: the enclosure model of the <a href="https://github.com/BenMakesEverything/Pocket-Lab-Power-Supply" target="_blank" rel="noreferrer">Pocket Lab Power Supply</a> by BenMakesEverything, <a href="https://ohwr.org/cern_ohl_s_v2.txt" target="_blank" rel="noreferrer">CERN-OHL-S-2.0</a>. Converted from STEP to a mesh for the browser; part names and notes are ours.</p>
+          )}
           <dl className="lab-stats">
             <div><dt>Parts</dt><dd>{parts.length}</dd></div>
             <div><dt>Triangles</dt><dd>{parts.reduce((a, p) => a + (p.geometry.index?.count ?? 0) / 3, 0).toLocaleString()}</dd></div>

@@ -9,3 +9,4 @@ export { CodePanel, renderCode } from "./CodePanel";
 export { Icon } from "./Icon";
 export { Scope, SCOPE_COLORS, type Trace, type ScopeProps, type ScopeColor } from "./Scope";
 export { mountPrimer } from "./mount";
+export { HUB_URL } from "./hub";

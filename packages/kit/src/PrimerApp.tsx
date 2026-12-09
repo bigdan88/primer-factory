@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { HUB_URL } from "./hub";
 import { CodePanel } from "./CodePanel";
 import { Icon, type AnyIcon } from "./Icon";
 import type { Label, V3 } from "./iso";
@@ -305,6 +306,11 @@ export function PrimerApp({ primer }: { primer: Primer }) {
           </div>
         </div>
         <div className="top-right">
+          {HUB_URL && (
+            <a className="hub-link" href={HUB_URL} title="Every demo in one place">
+              <Icon name="home" size={18} /><span>All demos</span>
+            </a>
+          )}
           <div className="progress-card" onClick={openFly("lessons")}>
             <Icon name="book" size={22} />
             <div>

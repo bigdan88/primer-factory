@@ -154,6 +154,8 @@ kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 1px 5p
 .brand h1 { margin: 0; font: 700 32px/1 var(--font-display); letter-spacing: 0.12em; text-transform: uppercase; }
 .tagline { margin-top: 6px; font: 600 13px var(--font-display); letter-spacing: 0.32em; text-transform: uppercase; color: var(--ink-3); }
 .top-right { display: flex; gap: 18px; align-items: center; }
+.hub-link { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--panel); color: var(--ink-2); text-decoration: none; font: 600 12px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; box-shadow: var(--shadow); }
+.hub-link:hover { color: var(--ink); border-color: var(--accent); }
 .progress-card { display: flex; align-items: center; gap: 12px; padding: 9px 16px; border: 1px solid var(--line-2); border-radius: var(--radius); background: var(--panel); cursor: pointer; box-shadow: var(--shadow); }
 .pc-label { font: 700 11px var(--font-display); letter-spacing: 0.14em; text-transform: uppercase; }
 .pc-row { display: flex; align-items: center; gap: 10px; }

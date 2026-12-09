@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HUB_URL } from "@primer/kit";
 import { BoardLab } from "./App";
 import { DeviceLab } from "./DeviceLab";
 
@@ -26,6 +27,7 @@ export function Lab() {
           <button className={tab === "board" ? "on" : ""} onClick={() => setTab("board")}>Board · Altium</button>
           <button className={tab === "device" ? "on" : ""} onClick={() => setTab("device")}>Device · STEP</button>
         </nav>
+        <a className="hub-link" href={HUB_URL} title="Every demo in one place">All demos</a>
         <button className="lab-theme" onClick={() => setDark(!dark)} title="Light / dark">{dark ? "☀" : "☾"}</button>
       </header>
       {tab === "board" ? <BoardLab dark={dark} /> : <DeviceLab />}
