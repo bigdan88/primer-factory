@@ -135,3 +135,5 @@
 .lab-legend span { display: inline-flex; align-items: center; gap: 4px; }
 .lab-legend i { width: 14px; height: 5px; border-radius: 2px; }
 .lab-where-head { display: block; margin-top: 8px; font: 600 11px var(--font-display); letter-spacing: 0.1em; text-transform: uppercase; color: var(--ink-3); }
+.lab-tag { transition: opacity 0.25s; }
+.lab-tag.off { opacity: 0; pointer-events: none; }

@@ -109,6 +109,8 @@ export class DeviceView {
   private tags: HTMLDivElement[] = [];
   private labels: { ix: number[]; title: string; detail?: string }[] = [];
   private labelsOn = false;
+  /** each label's column (true = left), kept between frames */
+  private sides: (boolean | undefined)[] = [];
   onPick: (i: number) => void = () => {};
 
   constructor(private host: HTMLElement) {
@@ -167,7 +169,7 @@ export class DeviceView {
     this.camera.updateProjectionMatrix();
     this.fit(true);
   }
-  turn(dir: 1 | -1) { this.yaw += dir * Math.PI / 4; this.home(); }
+  turn(dir: 1 | -1) { this.yaw += dir * Math.PI / 4; this.sides = []; this.home(); }
   top() { const c = this.box.getCenter(new THREE.Vector3()); this.controls.target.copy(c); this.camera.position.set(c.x, c.y - 0.001, c.z + this.size * 4); this.camera.zoom = 1; this.fit(true); }
 
   /**
@@ -364,6 +366,7 @@ export class DeviceView {
     const changed = on !== this.labelsOn;
     this.labels = items;
     this.labelsOn = on;
+    this.sides = [];
     this.tags.forEach((t) => t.remove());
     this.tags = items.map((it) => {
       const t = document.createElement("div");
@@ -379,6 +382,12 @@ export class DeviceView {
     if (changed) this.fit(false, this.seq ? 1 : undefined);
   }
 
+  /**
+   * Labels are laid out from where the parts END UP (fully apart), not where they are
+   * now: each label keeps its side and its slot while the parts move, so nothing swaps
+   * or jumps during the take-apart. The leader line follows the part as it travels, and
+   * during the animation a label fades in once its part is halfway out.
+   */
   private drawLabels() {
     const W = this.host.clientWidth, H = this.host.clientHeight;
     const show = this.labelsOn && this.labels.length > 0;
@@ -386,23 +395,50 @@ export class DeviceView {
     if (!show) return;
     this.root.updateMatrixWorld(true);
     const proj = (v: THREE.Vector3) => { const p = v.clone().project(this.camera); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H] as const; };
-    // the model's screen extent, to place the two label columns just outside it
-    let x0 = Infinity, x1 = -Infinity;
-    const anchors = this.labels.map((it) => {
+    const boxOf = (it: { ix: number[] }, end: boolean) => {
       const b = new THREE.Box3();
-      it.ix.forEach((k) => { const m = this.meshes[k]; if (m?.mesh.visible) b.union(m.mesh.geometry.boundingBox!.clone().applyMatrix4(m.mesh.matrixWorld)); });
-      if (b.isEmpty()) return null;
-      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+      it.ix.forEach((k) => {
+        const m = this.meshes[k]; if (!m?.mesh.visible) return;
+        const local = m.mesh.geometry.boundingBox!.clone().translate(end ? m.dir : m.mesh.position);
+        b.union(local.applyMatrix4(this.root.matrixWorld));
+      });
+      return b;
+    };
+    let x0 = Infinity, x1 = -Infinity;
+    const slots = this.labels.map((it) => {
+      const end = boxOf(it, true), now = boxOf(it, false);
+      if (end.isEmpty()) return null;
+      for (const x of [end.min.x, end.max.x]) for (const y of [end.min.y, end.max.y]) for (const z of [end.min.z, end.max.z]) {
         const [sx] = proj(new THREE.Vector3(x, y, z)); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx);
       }
-      return proj(b.getCenter(new THREE.Vector3()));
+      // how far along its path the part is (parts that don't move count as out)
+      const k = it.ix[0], len = this.meshes[k].dir.length();
+      const out = len < 1e-6 ? 1 : this.meshes[k].mesh.position.length() / len;
+      return { end: proj(end.getCenter(new THREE.Vector3())), now: proj(now.getCenter(new THREE.Vector3())), out };
     });
-    const mid = (x0 + x1) / 2;
+    const mid = (x0 + x1) / 2, span = Math.max(1, x1 - x0);
+    // Which column: parts clearly left or right of the middle go that way. Parts near
+    // the middle (a stacked device puts most of them there) keep the side they had,
+    // or are dealt alternately top to bottom, so camera jitter never flips them.
     const rows: { i: number; y: number; left: boolean }[] = [];
-    anchors.forEach((a, i) => { if (a) rows.push({ i, y: a[1], left: a[0] < mid }); });
+    const undecided: { i: number; y: number }[] = [];
+    slots.forEach((a, i) => {
+      if (!a) return;
+      const dx = (a.end[0] - mid) / span, had = this.sides[i];
+      let left: boolean | undefined;
+      if (had !== undefined && (had ? dx < 0.2 : dx > -0.2)) left = had;
+      else if (Math.abs(dx) > 0.12) left = dx < 0;
+      if (left === undefined) undecided.push({ i, y: a.end[1] });
+      else rows.push({ i, y: a.end[1], left });
+    });
+    undecided.sort((a, b) => a.y - b.y).forEach((u) => {
+      const nl = rows.filter((r) => r.left).length, nr = rows.length - nl;
+      rows.push({ ...u, left: nl <= nr });
+    });
+    rows.forEach((r) => (this.sides[r.i] = r.left));
     const lines: string[] = [];
     for (const left of [true, false]) {
-      const col = rows.filter((r) => r.left === left).sort((a, b) => a.y - b.y);
+      const col = rows.filter((r) => r.left === left).sort((a, b) => a.y - b.y || a.i - b.i);
       // push apart, then pull the column back on screen
       const gap = 34;
       col.forEach((r, k) => { if (k) r.y = Math.max(r.y, col[k - 1].y + gap); });
@@ -410,17 +446,19 @@ export class DeviceView {
       if (over > 0) col.forEach((r) => (r.y -= over));
       col.forEach((r, k) => { if (k === 0) r.y = Math.max(r.y, 20); else r.y = Math.max(r.y, col[k - 1].y + gap); });
       for (const r of col) {
-        const tag = this.tags[r.i], a = anchors[r.i]!;
+        const tag = this.tags[r.i], a = slots[r.i]!;
         const w = tag.offsetWidth || 120;
         const edge = left ? Math.max(12 + w, x0 - 36) : Math.min(W - 12 - w, x1 + 36);
         tag.style.transform = `translate(${left ? edge - w : edge}px, ${r.y - 12}px)`;
         tag.classList.toggle("left", left);
-        const ex = left ? edge + 6 : edge - 6;
-        lines.push(`<polyline points="${a[0]},${a[1]} ${(a[0] + ex) / 2 + (left ? -10 : 10)},${r.y} ${ex},${r.y}" /><circle cx="${a[0]}" cy="${a[1]}" r="3" />`);
+        const visible = !this.seq || a.out > 0.5;
+        tag.classList.toggle("off", !visible);
+        if (!visible) continue;
+        const ex = left ? edge + 6 : edge - 6, [ax, ay] = a.now;
+        lines.push(`<polyline points="${ax},${ay} ${(ax + ex) / 2 + (left ? -10 : 10)},${r.y} ${ex},${r.y}" /><circle cx="${ax}" cy="${ay}" r="3" />`);
       }
-      // labels of hidden parts
     }
-    this.labels.forEach((_, i) => { this.tags[i].style.display = anchors[i] ? "" : "none"; this.tags[i].classList.toggle("on", this.labels[i].ix.includes(this.opts.focus ?? -1)); });
+    this.labels.forEach((_, i) => { this.tags[i].style.display = slots[i] ? "" : "none"; this.tags[i].classList.toggle("on", this.labels[i].ix.includes(this.opts.focus ?? -1)); });
     this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
     this.svg.innerHTML = lines.join("");
   }

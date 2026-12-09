@@ -34,6 +34,10 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Tour stops on underside parts showed nothing | The camera looks at the top side | Go under the board when most of the stop's parts are on the bottom (`from: "below"` to force it). |
 | The plane islands were invisible on the exploded stack | The other layers' dimmed copper and the slabs drew over them | For that stop, show only the layers in question (`layers: [...]`). |
 | Most part tags on a net vanished | Pads of one net sit close together, so the tags collided and the losers were hidden | Lift a colliding tag on a longer leader until it finds space; hide it only after several tries. |
+| Board layers and faded parts flickered, or hid each other | three.js sorts transparent objects by their centres; big flat sheets 0.1 mm apart sort unpredictably, and sheets that wrote depth hid the layers behind | Sheets don't write depth; set `renderOrder` each frame from the view side: far parts, then layers far to near, then near parts. |
+| Seen from below, the layers vanished | Copper and top-mask sheets were `FrontSide` | All sheets `DoubleSide`. |
+| See-through parts showed coral patches | The section-cap shader paints every back face, cut or not | Only under `#if NUM_CLIPPING_PLANES > 0`. |
+| Exploded-view labels blinked and swapped sides during the take-apart | Each frame re-chose sides and order from the parts' current positions; in a straight stack most parts sit within a pixel of the middle, so camera damping flipped them | Lay labels out from the parts' end positions, keep each label's side between frames (deal near-middle ones alternately), and fade each in once its part is halfway out. |
 
 ## Shell and UI
 

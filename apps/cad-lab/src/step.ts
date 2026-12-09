@@ -50,7 +50,9 @@ export function sectionCaps(m: THREE.Material) {
     sh.uniforms.uCap = { value: SECTION };
     sh.fragmentShader = "uniform vec3 uCap;\n" + sh.fragmentShader.replace(
       "#include <color_fragment>",
-      "#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = uCap;",
+      // only while a section plane is on; otherwise back faces seen through a
+      // see-through part would turn coral
+      "#include <color_fragment>\n#if NUM_CLIPPING_PLANES > 0\n  if (!gl_FrontFacing) diffuseColor.rgb = uCap;\n#endif",
     );
   };
   m.customProgramCacheKey = () => "cap";

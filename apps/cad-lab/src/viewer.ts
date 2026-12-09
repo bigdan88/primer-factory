@@ -74,11 +74,34 @@ export class BoardView {
     this.overlay = document.createElement("div");
     this.overlay.className = "lab-pins";
     host.append(this.overlay);
-    const loop = () => { this.raf = requestAnimationFrame(loop); this.ease(); this.controls.update(); this.renderer.render(this.scene, this.camera); this.drawPins(); };
+    const loop = () => { this.raf = requestAnimationFrame(loop); this.ease(); this.controls.update(); this.order(); this.renderer.render(this.scene, this.camera); this.drawPins(); };
     loop();
   }
 
   dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose(); this.renderer.domElement.remove(); this.overlay.remove(); }
+
+  /**
+   * Transparent things are drawn far to near. three.js sorts them by their centres, which
+   * is unreliable for big flat sheets 0.1 mm apart (they flicker), so set the order
+   * explicitly: the parts on the far side, the layers from the far one in, then the
+   * parts on the near side.
+   */
+  private lastSide = 0;
+  private order() {
+    const side = this.camera.position.z >= this.controls.target.z ? 1 : -1; // looking from above?
+    if (side === this.lastSide) return;
+    this.lastSide = side;
+    const n = this.sheets.length;
+    // sheet.order counts from the top surface (0) down
+    for (const sh of this.sheets) sh.mesh.renderOrder = 10 + (side > 0 ? n - sh.order : sh.order);
+    for (const p of this.parts) {
+      const far = (p.bottom ? 1 : -1) === side; // bottom parts are far when looking from above
+      const ro = far ? 1 : 20 + n;
+      p.obj.renderOrder = ro;
+      p.obj.traverse((o) => (o.renderOrder = ro));
+    }
+    this.cutPlane.renderOrder = 100 + n;
+  }
 
   /* ---------------- pin labels ---------------- */
 
@@ -162,6 +185,7 @@ export class BoardView {
     progress("Drawing copper layers", 0.05);
     this.buildStack();
     await this.buildParts(progress);
+    this.lastSide = 0;
     this.apply();
     progress("Ready", 1);
   }
@@ -194,7 +218,10 @@ export class BoardView {
     const uv = new Float32Array(pos.count * 2);
     for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pos.getX(i) - x0) / (x1 - x0); uv[i * 2 + 1] = (pos.getY(i) - y0) / (y1 - y0); }
     geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
-    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, side: flip ? THREE.BackSide : THREE.FrontSide, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, alphaTest: 0.02 });
+    // both faces, so the layer reads from underneath too; no depth writes, so a see-through
+    // sheet never hides the layers behind it (draw order is set per frame in order())
+    void flip;
+    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, alphaTest: 0.02 });
     return new THREE.Mesh(geo, mat);
   }
 
