@@ -28,6 +28,8 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Parts inside a case exploded through its floor | Parts were split above/below the case's centre | Parts contained in the biggest part leave through its open side (where the other parts sit), stacked so each clears the last. |
 | The first camera fit was too tight | OrbitControls orients the camera on the next frame, so the fit used the old orientation | Call `camera.lookAt(target)` before measuring. |
 
+| Starting an animation zoomed in instead of out | Turning the labels on refitted the camera to the current (assembled) pose and replaced the animation's goal | While a sequence runs, every refit frames its end state (`fit(false, 1)`). |
+
 ## Shell and UI
 
 | Symptom | Cause | Fix |

@@ -24,7 +24,8 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 ## CAD Lab (`apps/cad-lab`)
 
 - [ ] Its samples are gitignored: the board (Elk Pi, CC-BY-SA) and the device (Pocket Lab Power Supply, CERN-OHL-S, converted with `scripts/step-to-mesh.mjs`). A fresh clone or a deploy needs them in `apps/cad-lab/public/samples/`. Decide whether to ship them, with attribution.
-- [ ] Device: labels with leader lines for each part in the exploded view, an animated assemble/disassemble sequence, and saved camera shots for presentations.
+- [x] Device: labels with leader lines in the exploded view, and a one-click animated take-apart / reassemble (`P`).
+- [ ] Device: saved camera shots for presentations, and presenter notes per part loaded from a sidecar file (today the sample's names live in `DeviceLab.tsx`).
 - [ ] Device: open the Altium board inside the device (STEP export of the board, or place the PcbDoc's 3D view into the assembly).
 - [ ] Altium: silkscreen text (`Texts6`), board cut-outs, plane-layer antipads, ASCII PcbDocs (EasyEDA exports these).
 - [ ] Turn a board into primer scenes: pick a net, then show current flowing along its tracks with the `Branch` pattern from learn-power-supplies.

@@ -2,6 +2,28 @@ import { useEffect, useRef, useState } from "react";
 import { DeviceView, readMesh, readStep, type Part } from "./device";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/PocketLab.mesh`;
+
+/**
+ * Presenter names for the sample's parts (Pocket Lab Power Supply, CERN-OHL-S).
+ * Other files fall back to a tidied version of the CAD name.
+ */
+const NOTES: Record<string, { title: string; detail: string }> = {
+  "Faceplate": { title: "Faceplate", detail: "Front panel with the display window" },
+  "EncoderKnob": { title: "Encoder knob", detail: "Sets output voltage and current limit" },
+  "21700-battery-pack": { title: "4S Li-ion battery", detail: "Four 21700 cells in series, with BMS" },
+  "Case": { title: "Case", detail: "3D-printed body" },
+  "90751A112_18-8 Stainless Steel Socket Head Screws": { title: "M3 screws", detail: "Into threaded inserts in the case" },
+  "HCMS-297X-Backpack-v1": { title: "Display board", detail: "8-character LED matrix (HCMS-297x)" },
+  "Button-cap": { title: "Button cap", detail: "Over the push button" },
+  "battery-charger-pcb-v4": { title: "Main board", detail: "USB-C PD charging and the adjustable output" },
+  "spacer-plate": { title: "Spacer plate", detail: "Holds the main board above the battery" },
+};
+
+/** "battery-charger-pcb-v4" → "Battery charger PCB"; drops vendor part numbers like "90751A112_". */
+export function tidy(name: string) {
+  const s = name.replace(/^[A-Z0-9]*\d[A-Z0-9]*_/i, "").replace(/[-_]+v?\d+$/i, "").replace(/[-_]+/g, " ").trim();
+  return (s.charAt(0).toUpperCase() + s.slice(1)).replace(/\b(pcb|usb|led|bms)\b/gi, (m) => m.toUpperCase());
+}
 type Mode = "assembled" | "exploded" | "section";
 
 export function DeviceLab() {
@@ -19,10 +41,13 @@ export function DeviceLab() {
   const [hidden, setHidden] = useState<Set<number>>(new Set());
   const [flip, setFlip] = useState(true);
   const [boom, setBoom] = useState<0 | 1 | 2>(2);
+  const [labels, setLabels] = useState(true);
+  const [playing, setPlaying] = useState<null | "apart" | "together">(null);
 
   useEffect(() => {
     const v = new DeviceView(host.current!);
     view.current = v;
+    v.onPick = (i) => setFocus((f) => (f === i ? null : i));
     let down: [number, number] | null = null;
     const el = v.renderer.domElement;
     const pd = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
@@ -36,6 +61,7 @@ export function DeviceLab() {
       if (e.key === "q" || e.key === "Q") v.turn(-1);
       if (e.key === "e" || e.key === "E") v.turn(1);
       if (e.key === "0") v.home();
+      if (e.key === "p" || e.key === "P") document.querySelector<HTMLButtonElement>(".lab-play")?.click();
     };
     window.addEventListener("keydown", key);
     fetch(SAMPLE).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
@@ -74,6 +100,31 @@ export function DeviceLab() {
     });
   }, [mode, explode, axis, cut, focus, hidden, parts]);
 
+  // labels follow the parts whenever the device is apart
+  useEffect(() => {
+    const seen = new Map<string, number[]>();
+    parts.forEach((p, i) => seen.set(p.name, [...(seen.get(p.name) ?? []), i]));
+    const items = [...seen.entries()].map(([n, ix]) => {
+      const note = NOTES[n];
+      const title = (note?.title ?? tidy(n)) + (ix.length > 1 ? ` ×${ix.length}` : "");
+      return { ix, title, detail: note?.detail };
+    });
+    view.current?.setLabels(items, labels && mode === "exploded");
+  }, [parts, labels, mode]);
+
+  function play() {
+    const v = view.current;
+    if (!v || v.playing) return;
+    const apart = mode !== "exploded" || explode < 0.5;
+    setPlaying(apart ? "apart" : "together");
+    if (apart) { setMode("exploded"); }
+    v.play(apart ? 1 : -1, () => {
+      setPlaying(null);
+      if (apart) setExplode(1); else { setMode("assembled"); setExplode(1); }
+    });
+  }
+  const apart = mode === "exploded" && explode >= 0.5;
+
   const toggle = (i: number) => { const h = new Set(hidden); h.has(i) ? h.delete(i) : h.add(i); setHidden(h); };
   // group identical parts (four screws) in the list
   const groups = parts.reduce<{ name: string; ix: number[] }[]>((acc, p, i) => {
@@ -100,7 +151,8 @@ export function DeviceLab() {
         {error && <div className="lab-error">{error}</div>}
         {focus != null && parts[focus] && (
           <div className="lab-pop">
-            <b>{parts[focus].name}</b>
+            <b>{NOTES[parts[focus].name]?.title ?? tidy(parts[focus].name)}</b>
+            {NOTES[parts[focus].name] && <em>{NOTES[parts[focus].name].detail}</em>}
             <small>{(parts[focus].geometry.index!.count / 3).toLocaleString()} triangles · click empty space to clear</small>
           </div>
         )}
@@ -125,14 +177,17 @@ export function DeviceLab() {
         <section className="panel">
           <div className="panel-head"><h3>View</h3></div>
           <div className="lab-body">
+            <button className="lab-play" onClick={play} disabled={!!playing || parts.length === 0}>
+              <span>{playing ? "…" : apart ? "⏮" : "▶"}</span>{playing === "apart" ? "Taking it apart" : playing === "together" ? "Putting it back" : apart ? "Reassemble" : "Take it apart"}<kbd>P</kbd>
+            </button>
             <div className="seg">
               {(["assembled", "exploded", "section"] as Mode[]).map((m) => (
-                <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m}</button>
+                <button key={m} className={mode === m ? "on" : ""} disabled={!!playing} onClick={() => setMode(m)}>{m}</button>
               ))}
             </div>
             {mode === "exploded" && (
               <>
-                <label className="lab-range">Explode <input type="range" min={0} max={1} step={0.01} value={explode} onChange={(e) => setExplode(+e.target.value)} /></label>
+                <label className="lab-range">Explode <input type="range" min={0} max={1} step={0.01} value={explode} disabled={!!playing} onChange={(e) => setExplode(+e.target.value)} /></label>
                 <div className="seg">
                   {(["x", "y", "z"] as const).map((a, i) => (
                     <button key={a} className={boom === i ? "on" : ""} onClick={() => { setBoom(i as 0 | 1 | 2); view.current?.layout(i as 0 | 1 | 2); }}>along {a}</button>
@@ -140,6 +195,7 @@ export function DeviceLab() {
                 </div>
               </>
             )}
+            <button className="switch-row" onClick={() => setLabels(!labels)}><span>Labels (when apart)</span><span className={`switch ${labels ? "on" : ""}`}><i /></span></button>
             <button className="switch-row" onClick={reflip}><span>Turn the model over</span><span className={`switch ${flip ? "on" : ""}`}><i /></span></button>
             {mode === "section" && (
               <>
@@ -161,7 +217,7 @@ export function DeviceLab() {
               {groups.map((g) => (
                 <li key={g.name} className={g.ix.includes(focus ?? -1) ? "on" : ""}>
                   <button className="name" onClick={() => setFocus(g.ix.includes(focus ?? -1) ? null : g.ix[0])}>
-                    {g.name}{g.ix.length > 1 && <em> ×{g.ix.length}</em>}
+                    {NOTES[g.name]?.title ?? tidy(g.name)}{g.ix.length > 1 && <em> ×{g.ix.length}</em>}
                   </button>
                   <button className={`switch ${g.ix.every((i) => !hidden.has(i)) ? "on" : ""}`} onClick={() => g.ix.forEach(toggle)} title="Show / hide"><i /></button>
                 </li>

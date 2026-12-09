@@ -99,6 +99,17 @@ export class DeviceView {
   private raf = 0;
   private opts: DeviceOpts = { explode: 0, section: null, focus: null, hidden: new Set() };
   axisName = "z";
+  /** disassembly order per part: 0 comes off first; the case (anchor) is -1 */
+  private order: number[] = [];
+  private seq: { t0: number; dir: 1 | -1; dur: number; done: () => void } | null = null;
+  /** where the camera is easing to */
+  private goal: { target: THREE.Vector3; view: number } | null = null;
+  private overlay: HTMLDivElement;
+  private svg: SVGSVGElement;
+  private tags: HTMLDivElement[] = [];
+  private labels: { ix: number[]; title: string; detail?: string }[] = [];
+  private labelsOn = false;
+  onPick: (i: number) => void = () => {};
 
   constructor(private host: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -121,11 +132,22 @@ export class DeviceView {
     this.cut = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xe4573d, transparent: true, opacity: 0.1, side: THREE.DoubleSide, depthWrite: false }));
     this.cut.visible = false;
     this.scene.add(this.cut);
+    this.overlay = document.createElement("div");
+    this.overlay.className = "lab-labels";
+    this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    this.overlay.append(this.svg);
+    host.append(this.overlay);
     new ResizeObserver(() => this.resize()).observe(host);
-    const loop = () => { this.raf = requestAnimationFrame(loop); this.controls.update(); this.renderer.render(this.scene, this.camera); };
-    loop();
+    const loop = (now: number) => {
+      this.raf = requestAnimationFrame(loop);
+      this.tick(now);
+      this.controls.update();
+      this.renderer.render(this.scene, this.camera);
+      this.drawLabels();
+    };
+    this.raf = requestAnimationFrame(loop);
   }
-  dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose(); this.renderer.domElement.remove(); }
+  dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose(); this.renderer.domElement.remove(); this.overlay.remove(); }
 
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
@@ -143,10 +165,10 @@ export class DeviceView {
     this.camera.position.set(c.x - d * Math.cos(el) * Math.sin(this.yaw), c.y - d * Math.cos(el) * Math.cos(this.yaw), c.z + d * Math.sin(el));
     this.camera.zoom = 1;
     this.camera.updateProjectionMatrix();
-    this.fit();
+    this.fit(true);
   }
   turn(dir: 1 | -1) { this.yaw += dir * Math.PI / 4; this.home(); }
-  top() { const c = this.box.getCenter(new THREE.Vector3()); this.controls.target.copy(c); this.camera.position.set(c.x, c.y - 0.001, c.z + this.size * 4); this.camera.zoom = 1; this.fit(); }
+  top() { const c = this.box.getCenter(new THREE.Vector3()); this.controls.target.copy(c); this.camera.position.set(c.x, c.y - 0.001, c.z + this.size * 4); this.camera.zoom = 1; this.fit(true); }
 
   /**
    * Show an assembly. The explode axis is the one along which the parts' centres spread
@@ -229,15 +251,16 @@ export class DeviceView {
     });
     const gap = this.size * 0.06;
     const shift = new Map<number, number>();
+    this.order = infos.map(() => -1);
     for (const side of [1, -1]) {
       // nearest the case first: inner parts first, then outward
       const list = items.filter((it) => it.side === side).sort((a, b) => side > 0 ? lo(a.b) - lo(b.b) : hi(b.b) - hi(a.b));
       let edge = side > 0 ? hi(A) : lo(A);
-      for (const it of list) {
+      list.forEach((it, j) => {
         const d = side > 0 ? Math.max(0, edge + gap - lo(it.b)) : Math.min(0, edge - gap - hi(it.b));
-        it.ix.forEach((k) => shift.set(k, d));
+        it.ix.forEach((k) => { shift.set(k, d); this.order[k] = list.length - 1 - j; }); // outermost comes off first
         edge = side > 0 ? hi(it.b) + d : lo(it.b) + d;
-      }
+      });
     }
     const toLocal = this.root.matrixWorld.clone().invert();
     infos.forEach((_, k) => {
@@ -246,46 +269,176 @@ export class DeviceView {
       this.meshes[k].dir.copy(len ? v.transformDirection(toLocal).multiplyScalar(len) : v);
     });
     this.apply();
-    this.fit();
+    this.fit(true);
   }
 
-  /** Frame everything that's visible now (exploded or not), keeping the view direction. */
-  fit() {
+  /**
+   * Frame every visible part, keeping the view direction. `at` frames the parts as they
+   * will be at that explode amount (so an animation can frame its end state up front).
+   * The camera eases there unless `instant`.
+   */
+  fit(instant = false, at?: number) {
     this.root.updateMatrixWorld(true);
     const b = new THREE.Box3();
-    this.meshes.forEach((m) => { if (m.mesh.visible) b.union(m.mesh.geometry.boundingBox!.clone().applyMatrix4(m.mesh.matrixWorld)); });
+    this.meshes.forEach((m) => {
+      if (!m.mesh.visible) return;
+      const local = m.mesh.geometry.boundingBox!.clone();
+      local.translate(at == null ? m.mesh.position : m.dir.clone().multiplyScalar(at));
+      b.union(local.applyMatrix4(this.root.matrixWorld));
+    });
     if (b.isEmpty()) return;
     const c = b.getCenter(new THREE.Vector3());
-    const dir = this.camera.position.clone().sub(this.controls.target);
-    this.controls.target.copy(c);
-    this.camera.position.copy(c).add(dir);
-    // fit the box's projected size (orient the camera first: OrbitControls only does it next frame)
-    this.camera.lookAt(c);
-    this.camera.updateMatrixWorld();
-    const inv = this.camera.matrixWorldInverse;
+    // measure in the camera's frame (orient it first: OrbitControls only does it next frame)
+    const probe = this.camera.clone();
+    probe.position.copy(c).add(this.camera.position.clone().sub(this.controls.target));
+    probe.lookAt(c);
+    probe.updateMatrixWorld();
+    const inv = probe.matrixWorldInverse, cc = c.clone().applyMatrix4(inv);
     let w = 0, h = 0;
     for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
-      const p = new THREE.Vector3(x, y, z).applyMatrix4(inv).sub(c.clone().applyMatrix4(inv));
+      const p = new THREE.Vector3(x, y, z).applyMatrix4(inv).sub(cc);
       w = Math.max(w, Math.abs(p.x)); h = Math.max(h, Math.abs(p.y));
     }
     const el = this.host, a = el.clientWidth / Math.max(1, el.clientHeight);
-    this.view = Math.max(h, w / a) * 1.12;
-    this.resize();
+    // room for the labels either side when they're on
+    const view = Math.max(h, (w * (this.labelsOn ? 1.9 : 1)) / a) * 1.12;
+    if (instant) {
+      const d = c.clone().sub(this.controls.target);
+      this.controls.target.add(d); this.camera.position.add(d);
+      this.camera.zoom = 1;
+      this.view = view; this.goal = null; this.resize();
+    } else {
+      this.goal = { target: c, view };
+    }
   }
+
+  /** Per-frame work: camera easing and the take-apart sequence. */
+  private tick(now: number) {
+    if (this.goal) {
+      const k = 0.14;
+      const d = this.goal.target.clone().sub(this.controls.target).multiplyScalar(k);
+      this.controls.target.add(d); this.camera.position.add(d);
+      this.camera.zoom += (1 - this.camera.zoom) * k;
+      this.view += (this.goal.view - this.view) * k;
+      this.resize();
+      if (d.length() < 1e-3 && Math.abs(this.goal.view - this.view) < 1e-3 * this.goal.view) this.goal = null;
+    }
+    if (this.seq) {
+      const q = this.seq, s = Math.min(1, (now - q.t0) / q.dur);
+      this.applyPositions(q.dir > 0 ? s : 1 - s, true);
+      if (s >= 1) { this.seq = null; q.done(); }
+    }
+  }
+
+  /**
+   * Take the device apart (dir 1) or put it back together (dir -1), one part after
+   * another: the outermost part comes off first and goes back last.
+   */
+  play(dir: 1 | -1, done: () => void, seconds = 4.5) {
+    this.fit(false, 1);
+    this.seq = { t0: performance.now(), dir, dur: seconds * 1000, done: () => {
+      this.opts.explode = dir > 0 ? 1 : 0;
+      this.applyPositions(this.opts.explode, false);
+      if (dir < 0) this.fit();
+      done();
+    } };
+  }
+  get playing() { return !!this.seq; }
+
+  private applyPositions(e: number, staggered: boolean) {
+    const movers = Math.max(1, ...this.order.map((o) => o + 1));
+    const ease = (x: number) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+    this.meshes.forEach((m, i) => {
+      let f = e;
+      if (staggered && this.order[i] >= 0) {
+        const span = 0.45, start = (this.order[i] / movers) * (1 - span) * (movers > 1 ? movers / (movers - 1) : 0);
+        f = ease(Math.min(1, Math.max(0, (e - Math.min(start, 1 - span)) / span)));
+      }
+      m.mesh.position.copy(m.dir).multiplyScalar(f);
+    });
+  }
+
+  /* ---------- labels with leader lines ---------- */
+
+  setLabels(items: { ix: number[]; title: string; detail?: string }[], on: boolean) {
+    const changed = on !== this.labelsOn;
+    this.labels = items;
+    this.labelsOn = on;
+    this.tags.forEach((t) => t.remove());
+    this.tags = items.map((it) => {
+      const t = document.createElement("div");
+      t.className = "lab-tag";
+      t.innerHTML = `<b></b>${it.detail ? "<small></small>" : ""}`;
+      t.querySelector("b")!.textContent = it.title;
+      if (it.detail) t.querySelector("small")!.textContent = it.detail;
+      t.onclick = () => this.onPick(it.ix[0]);
+      this.overlay.append(t);
+      return t;
+    });
+    // during a take-apart, keep framing its end state
+    if (changed) this.fit(false, this.seq ? 1 : undefined);
+  }
+
+  private drawLabels() {
+    const W = this.host.clientWidth, H = this.host.clientHeight;
+    const show = this.labelsOn && this.labels.length > 0;
+    this.overlay.style.display = show ? "" : "none";
+    if (!show) return;
+    this.root.updateMatrixWorld(true);
+    const proj = (v: THREE.Vector3) => { const p = v.clone().project(this.camera); return [(p.x + 1) / 2 * W, (1 - p.y) / 2 * H] as const; };
+    // the model's screen extent, to place the two label columns just outside it
+    let x0 = Infinity, x1 = -Infinity;
+    const anchors = this.labels.map((it) => {
+      const b = new THREE.Box3();
+      it.ix.forEach((k) => { const m = this.meshes[k]; if (m?.mesh.visible) b.union(m.mesh.geometry.boundingBox!.clone().applyMatrix4(m.mesh.matrixWorld)); });
+      if (b.isEmpty()) return null;
+      for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+        const [sx] = proj(new THREE.Vector3(x, y, z)); x0 = Math.min(x0, sx); x1 = Math.max(x1, sx);
+      }
+      return proj(b.getCenter(new THREE.Vector3()));
+    });
+    const mid = (x0 + x1) / 2;
+    const rows: { i: number; y: number; left: boolean }[] = [];
+    anchors.forEach((a, i) => { if (a) rows.push({ i, y: a[1], left: a[0] < mid }); });
+    const lines: string[] = [];
+    for (const left of [true, false]) {
+      const col = rows.filter((r) => r.left === left).sort((a, b) => a.y - b.y);
+      // push apart, then pull the column back on screen
+      const gap = 34;
+      col.forEach((r, k) => { if (k) r.y = Math.max(r.y, col[k - 1].y + gap); });
+      const over = col.length ? col[col.length - 1].y - (H - 24) : 0;
+      if (over > 0) col.forEach((r) => (r.y -= over));
+      col.forEach((r, k) => { if (k === 0) r.y = Math.max(r.y, 20); else r.y = Math.max(r.y, col[k - 1].y + gap); });
+      for (const r of col) {
+        const tag = this.tags[r.i], a = anchors[r.i]!;
+        const w = tag.offsetWidth || 120;
+        const edge = left ? Math.max(12 + w, x0 - 36) : Math.min(W - 12 - w, x1 + 36);
+        tag.style.transform = `translate(${left ? edge - w : edge}px, ${r.y - 12}px)`;
+        tag.classList.toggle("left", left);
+        const ex = left ? edge + 6 : edge - 6;
+        lines.push(`<polyline points="${a[0]},${a[1]} ${(a[0] + ex) / 2 + (left ? -10 : 10)},${r.y} ${ex},${r.y}" /><circle cx="${a[0]}" cy="${a[1]}" r="3" />`);
+      }
+      // labels of hidden parts
+    }
+    this.labels.forEach((_, i) => { this.tags[i].style.display = anchors[i] ? "" : "none"; this.tags[i].classList.toggle("on", this.labels[i].ix.includes(this.opts.focus ?? -1)); });
+    this.svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+    this.svg.innerHTML = lines.join("");
+  }
+
   private view = 60;
 
   set(next: Partial<DeviceOpts>) {
+    if (this.seq) { this.opts = { ...this.opts, ...next, explode: this.opts.explode }; this.apply(true); return; }
     const refit = next.explode !== undefined && next.explode !== this.opts.explode;
     this.opts = { ...this.opts, ...next };
     this.apply();
-    if (refit) { this.root.updateMatrixWorld(true); this.fit(); }
+    if (refit) this.fit();
   }
 
-  private apply() {
+  private apply(keepPositions = false) {
     const { explode, section, focus, hidden } = this.opts;
-    const step = explode; // dir holds the full-explode offset in mm
+    if (!keepPositions && !this.seq) this.applyPositions(explode, false); // dir holds the full-explode offset in mm
     this.meshes.forEach((m, i) => {
-      m.mesh.position.copy(m.dir).multiplyScalar(step);
       m.mesh.visible = !hidden.has(i);
       m.mesh.material = focus == null ? this.mats.normal : focus === i ? this.mats.hot : this.mats.ghost;
     });
