@@ -48,6 +48,7 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | The side panel grew wider than the window | A widget SVG with `width: 100%` inside a `1fr` grid column has a large min-content width | Use `minmax(0, 1fr)` columns (now on `.side` and in `Scope`). |
 | `e.target.closest is not a function` | A synthetic event on `window` has a non-Element target | Guard with `e.target instanceof Element`. |
 | Code highlighting broke | A regex lookbehind in the highlighter | Avoid lookbehind; tokenise left to right. |
+| The CAD Lab mode buttons vanished | Side panels were flex items with `min-height: 0` and scrolling bodies; when a panel below grew, the View panel shrank and scrolled its own top out of sight | Panels in a scrolling column get `flex: none` and no inner scroll; the column scrolls as a whole. |
 
 ## Tooling
 

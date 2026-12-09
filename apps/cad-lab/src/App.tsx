@@ -24,6 +24,8 @@ export function BoardLab({ dark }: { dark: boolean }) {
   const [show, setShow] = useState({ top: true, bottom: true, copper: true, mask: true });
   const [stop, setStop] = useState<number | null>(null);
   const [trace, setTrace] = useState(true);
+  const [hidden, setHidden] = useState<string[]>([]);
+  const [find, setFind] = useState("");
   const tour = useMemo(() => tourFor(pcb), [pcb]);
   const stopRef = useRef(stop); stopRef.current = stop;
 
@@ -59,7 +61,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
   }, []);
 
   async function open(bytes: Uint8Array, name: string) {
-    setError(null); setNet(null); setComp(null); setStop(null);
+    setError(null); setNet(null); setComp(null); setStop(null); setHidden([]); setFind("");
     try {
       setStatus({ msg: `Reading ${name}`, f: 0.02 });
       await new Promise((r) => setTimeout(r, 0));
@@ -92,12 +94,14 @@ export function BoardLab({ dark }: { dark: boolean }) {
   }, [stop, tour, pcb, spot]);
 
   useEffect(() => {
-    view.current?.set({ spot,
+    // a picked part (no net, no tour) is highlighted on its own
+    const pickSpot = !spot && comp != null && net == null ? { comps: [comp], nets: [] } : null;
+    view.current?.set({ spot: spot ?? pickSpot, hidden,
       explode: mode === "exploded" ? explode : mode === "section" ? explode * 0.25 : 0,
       section: mode === "section" ? cut : null,
       netIx: net, show, trace: trace && net != null && stop == null,
     });
-  }, [mode, explode, cut, net, show, pcb, spot, trace]);
+  }, [mode, explode, cut, net, show, pcb, spot, trace, comp, hidden]);
 
   const stats = useMemo(() => {
     if (!pcb) return null;
@@ -142,11 +146,31 @@ export function BoardLab({ dark }: { dark: boolean }) {
     const v = view.current; if (!v) return;
     if (!tracing || !netInfo) { v.setPins([]); return; }
     const pinText = (p: string[]) => (p.length > 3 ? `${p.slice(0, 3).join(", ")} +${p.length - 3}` : p.join(", "));
-    v.setPins(netInfo.reach.map((r) => ({ comp: r.ci, title: r.c.designator, detail: `pin ${pinText(r.pins)}`, at: r.at, bottom: r.c.bottom })));
+    // a big net (ground, a main rail) would bury the board in tags: tag only the chips and connectors
+    const passive = /^(R|C|L|FB|TP|FID|D)\d/i;
+    const tagged = netInfo.reach.length > 40 ? netInfo.reach.filter((r) => !passive.test(r.c.designator)) : netInfo.reach;
+    v.setPins(tagged.map((r) => ({ comp: r.ci, title: r.c.designator, detail: `pin ${pinText(r.pins)}`, at: r.at, bottom: r.c.bottom })));
   }, [tracing, netInfo]);
   useEffect(() => {
     if (tracing && netInfo) view.current?.frame(netInfo.reach.map((r) => r.ci));
   }, [tracing, net]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // part search: designator first ("U2" finds U2, U20…), then descriptions and footprints
+  const parts = useMemo(() => {
+    if (!pcb || find.trim().length < 1) return [];
+    const q = find.trim().toLowerCase();
+    const score = (c: Pcb["components"][number]) => {
+      const d = c.designator.toLowerCase();
+      if (d === q) return 0;
+      if (d.startsWith(q)) return 1;
+      if (q.length >= 2 && (c.comment.toLowerCase().includes(q) || c.pattern.toLowerCase().includes(q))) return 2;
+      return -1;
+    };
+    return pcb.components.map((c) => ({ c, s: score(c) })).filter((x) => x.s >= 0)
+      .sort((a, b) => a.s - b.s || a.c.designator.localeCompare(b.c.designator, undefined, { numeric: true }))
+      .slice(0, 40).map((x) => x.c);
+  }, [pcb, find]);
+  const goTo = (i: number) => { setNet(null); setStop(null); setComp(i); view.current?.frame([i]); };
 
   const compInfo = useMemo(() => {
     if (!pcb || comp == null) return null;
@@ -238,7 +262,8 @@ export function BoardLab({ dark }: { dark: boolean }) {
               <div><dt>Thickness</dt><dd>{pcb.thickness.toFixed(2)} mm · {stats.copper} copper</dd></div>
               <div><dt>Parts</dt><dd>{pcb.components.length} · {pcb.models.size} STEP models</dd></div>
               <div><dt>Nets</dt><dd>{pcb.nets.length}</dd></div>
-              <div><dt>Copper</dt><dd>{pcb.tracks.length.toLocaleString()} tracks · {pcb.vias.length} vias · {pcb.pads.length} pads</dd></div>
+              <div><dt>Tracks</dt><dd>{pcb.tracks.length.toLocaleString()}</dd></div>
+              <div><dt>Vias · pads</dt><dd>{pcb.vias.length.toLocaleString()} · {pcb.pads.length.toLocaleString()}</dd></div>
             </dl>
           )}
         </section>
@@ -265,12 +290,37 @@ export function BoardLab({ dark }: { dark: boolean }) {
                 </button>
               ))}
             </div>
+            {pcb && <div className="lab-stack-head"><span>Layers · click to hide</span>{hidden.length > 0 && <button className="lab-clear" onClick={() => setHidden([])}>show all</button>}</div>}
             {pcb && (
               <ol className="lab-stack">
-                {pcb.stack.filter((s) => s.kind !== "paste").map((s, i) => (
-                  <li key={i} className={s.kind}><span>{s.name}</span><em>{s.thick > 0 ? `${(s.thick * 1000).toFixed(0)} µm` : ""}</em></li>
-                ))}
+                {pcb.stack.map((s, i) => ({ s, i, key: view.current?.stackKey(i) })).filter(({ s }) => s.kind !== "paste").map(({ s, i, key }) => {
+                  const off = !!key && hidden.includes(key);
+                  return (
+                    <li key={i} className={`${s.kind}${off ? " off" : ""}${key ? " can" : ""}`} title={key ? (off ? "Show this layer" : "Hide this layer") : undefined}
+                      onClick={() => key && setHidden(off ? hidden.filter((h) => h !== key) : [...hidden, key])}>
+                      <span>{key && <i className="eye">{off ? "○" : "●"}</i>}{s.name}</span><em>{s.thick > 0 ? `${(s.thick * 1000).toFixed(0)} µm` : ""}</em>
+                    </li>
+                  );
+                })}
               </ol>
+            )}
+          </div>
+        </section>
+
+        <section className="panel">
+          <div className="panel-head"><h3>Parts</h3>{find && <button className="lab-clear" onClick={() => { setFind(""); setComp(null); }}>clear</button>}</div>
+          <div className="lab-body">
+            <input className="lab-search" placeholder="Find a part: U25, LED, regulator…" value={find} onChange={(e) => setFind(e.target.value)} />
+            {find.trim() && (
+              parts.length ? (
+                <ul className="lab-where">
+                  {parts.map((c) => (
+                    <li key={c.index} className={comp === c.index ? "on" : ""} onClick={() => goTo(c.index)} title={c.comment}>
+                      <b>{c.designator}</b><span>{c.comment || c.pattern}</span><em>{c.bottom ? "under" : "top"}</em>
+                    </li>
+                  ))}
+                </ul>
+              ) : <p className="lab-hint">No part matches “{find}”.</p>
             )}
           </div>
         </section>

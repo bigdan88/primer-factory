@@ -17,6 +17,8 @@ export interface ViewOpts {
   show: { top: boolean; bottom: boolean; copper: boolean; mask: boolean };
   /** trace view: x-ray the board (no mask, no parts) and colour the net by layer */
   trace?: boolean;
+  /** layers the user switched off, by the keys stackKey() gives */
+  hidden?: string[];
 }
 
 /** Trace-view colours for copper layers, top to bottom. */
@@ -30,7 +32,7 @@ const HOT = "#ff4f2b";
 /** nets to light up, with their colour; null = normal copper */
 type Hot = Map<number, string> | null;
 
-interface Sheet { mesh: THREE.Mesh; z: number; order: number; layer?: LayerId; kind: "copper" | "mask" | "slab" }
+interface Sheet { mesh: THREE.Mesh; z: number; order: number; layer?: LayerId; kind: "copper" | "mask" | "silk" | "slab"; key: string }
 
 export class BoardView {
   readonly renderer: THREE.WebGLRenderer;
@@ -225,30 +227,47 @@ export class BoardView {
     return new THREE.Mesh(geo, mat);
   }
 
+  /** stack row index → the sheet that draws it (silk, mask, copper or dielectric) */
+  private stackKeys = new Map<number, string>();
+  stackKey(i: number) { return this.stackKeys.get(i); }
+
   private buildStack() {
     const pcb = this.pcb;
     // walk the stack from the top surface down, assigning a z to every layer
     let z = pcb.thickness, order = 0;
     const copperIds: LayerId[] = [];
+    this.stackKeys.clear();
+    const firstCu = pcb.stack.findIndex((s) => s.kind === "copper" || s.kind === "plane");
+    pcb.stack.forEach((s, i) => {
+      const side = i < firstCu ? "top" : "bottom";
+      if (s.kind === "overlay") this.stackKeys.set(i, `silk-${side}`);
+      if (s.kind === "mask") this.stackKeys.set(i, `mask-${side}`);
+    });
+    const topSilk = this.sheet("silk-top", (c) => this.paintSilk(c, L.TOP_OVERLAY));
+    this.sheets.push({ mesh: topSilk, z: z + 0.02, order: order++, kind: "silk", key: "silk-top" });
     const topMask = this.sheet("mask-top", (c, n) => this.paintMask(c, "top", n));
-    this.sheets.push({ mesh: topMask, z: z + 0.01, order: order++, kind: "mask" });
-    for (const s of pcb.stack) {
+    this.sheets.push({ mesh: topMask, z: z + 0.01, order: order++, kind: "mask", key: "mask-top" });
+    pcb.stack.forEach((s, i) => {
       if (s.kind === "copper" || s.kind === "plane") {
-        if (s.id == null) continue;
+        if (s.id == null) return;
         copperIds.push(s.id);
-        const id = s.id;
-        const m = this.sheet(`cu-${id}`, (c, n) => this.paintCopper(c, id, n));
-        this.sheets.push({ mesh: m, z, order: order++, layer: id, kind: "copper" });
+        const id = s.id, key = `cu-${id}`;
+        const m = this.sheet(key, (c, n) => this.paintCopper(c, id, n));
+        this.sheets.push({ mesh: m, z, order: order++, layer: id, kind: "copper", key });
+        this.stackKeys.set(i, key);
       } else if (s.kind === "dielectric" && s.thick > 0) {
         const geo = new THREE.ExtrudeGeometry(this.shape(), { depth: s.thick, bevelEnabled: false, curveSegments: 24 });
         const mat = new THREE.MeshStandardMaterial({ color: 0xd9d3a8, roughness: 0.8, transparent: true, opacity: 1, side: THREE.DoubleSide }); sectionCaps(mat);
-        const m = new THREE.Mesh(geo, mat);
-        this.sheets.push({ mesh: m, z: z - s.thick, order: order++, kind: "slab" });
+        const m = new THREE.Mesh(geo, mat), key = `slab-${i}`;
+        this.sheets.push({ mesh: m, z: z - s.thick, order: order++, kind: "slab", key });
+        this.stackKeys.set(i, key);
         z -= s.thick;
       }
-    }
+    });
     const botMask = this.sheet("mask-bottom", (c, n) => this.paintMask(c, "bottom", n), true);
-    this.sheets.push({ mesh: botMask, z: -0.01, order: order++, kind: "mask" });
+    this.sheets.push({ mesh: botMask, z: -0.01, order: order++, kind: "mask", key: "mask-bottom" });
+    const botSilk = this.sheet("silk-bottom", (c) => this.paintSilk(c, L.BOTTOM_OVERLAY), true);
+    this.sheets.push({ mesh: botSilk, z: -0.02, order: order++, kind: "silk", key: "silk-bottom" });
     for (const s of this.sheets) this.root.add(s.mesh);
     this.copperIds = copperIds;
   }
@@ -321,8 +340,15 @@ export class BoardView {
     for (const v of this.pcb.vias) if (hot.has(v.net)) { c.beginPath(); c.arc(v.at[0], v.at[1], v.d / 2 + 0.1, 0, 7); c.stroke(); }
   }
 
+  private paintSilk(c: CanvasRenderingContext2D, silk: LayerId) {
+    const p = this.pcb;
+    c.strokeStyle = SILK; c.lineCap = "round";
+    for (const t of p.tracks) if (t.layer === silk) { c.lineWidth = Math.max(0.12, t.w); c.beginPath(); c.moveTo(...t.a); c.lineTo(...t.b); c.stroke(); }
+    for (const a of p.arcs) if (a.layer === silk) { c.lineWidth = Math.max(0.12, a.w); c.beginPath(); c.arc(a.c[0], a.c[1], a.r, a.sa * Math.PI / 180, a.ea * Math.PI / 180); c.stroke(); }
+  }
+
   private paintMask(c: CanvasRenderingContext2D, side: "top" | "bottom", hot: Hot) {
-    const p = this.pcb, cu = side === "top" ? L.TOP : L.BOTTOM, silk = side === "top" ? L.TOP_OVERLAY : L.BOTTOM_OVERLAY;
+    const p = this.pcb, cu = side === "top" ? L.TOP : L.BOTTOM;
     c.fillStyle = MASK;
     c.beginPath(); p.outline.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.fill();
     // copper under the mask shows as lighter green; the selected net glows through
@@ -346,9 +372,6 @@ export class BoardView {
       c.strokeStyle = HOT; c.lineWidth = 0.45; c.setLineDash([]);
       for (const [x0, y0, x1, y1] of box.values()) { c.beginPath(); c.roundRect(x0 - 0.8, y0 - 0.8, x1 - x0 + 1.6, y1 - y0 + 1.6, 0.8); c.stroke(); }
     }
-    c.strokeStyle = SILK; c.lineCap = "round";
-    for (const t of p.tracks) if (t.layer === silk) { c.lineWidth = Math.max(0.12, t.w); c.beginPath(); c.moveTo(...t.a); c.lineTo(...t.b); c.stroke(); }
-    for (const a of p.arcs) if (a.layer === silk) { c.lineWidth = Math.max(0.12, a.w); c.beginPath(); c.arc(a.c[0], a.c[1], a.r, a.sa * Math.PI / 180, a.ea * Math.PI / 180); c.stroke(); }
     this.holes(c);
   }
 
@@ -484,9 +507,10 @@ export class BoardView {
       const only = this.opts.spot?.layers;
       const xray = !!this.opts.trace;
       const vis = only ? s.kind === "copper" && only.includes(s.layer!)
-        : xray ? s.kind !== "mask" && (s.kind !== "copper" || show.copper)
-        : s.kind === "mask" ? show.mask : s.kind === "copper" ? show.copper && (e > 0.02 || !show.mask) : true;
-      s.mesh.visible = vis;
+        : xray ? s.kind !== "mask" && s.kind !== "silk" && (s.kind !== "copper" || show.copper)
+        : s.kind === "mask" || s.kind === "silk" ? show.mask
+        : s.kind === "copper" ? show.copper : true; // the mask draws over copper (see order())
+      s.mesh.visible = vis && !this.opts.hidden?.includes(s.key);
       if (s.kind === "slab") {
         // the dielectric turns see-through once the stack opens, so every copper layer reads
         const m = s.mesh.material as THREE.MeshStandardMaterial;

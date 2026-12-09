@@ -30,6 +30,10 @@ ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
 
 **Board.** Press **Take the tour**. Each stop lights up one block: the parts glow (or get an outline and coral pads if the file has no 3D body for them), its nets light up in their own colours with a legend, and the camera eases onto it. If most of a stop's parts sit on the underside, the camera goes under the board. Keys: `→` or `Space` next, `←` back, `Esc` ends the tour. Outside the tour, click any part to see its nets, or pick a rail chip.
 
+**Hide layers.** Click any row in the layer stack (overlay, solder mask, a copper layer, a dielectric) to hide it; **show all** brings everything back. Hiding the top overlay and top solder mask shows the bare top copper.
+
+**Find a part.** Type in the Parts search: a designator (`U25`, or `U2` for U2, U20…), or words from the part's description or footprint (`regulator`, `LED`, `SOT23`). Click a result to zoom to it, outline it and open its details.
+
 **Trace a net.** Pick a rail chip (or search, or click a part and pick one of its nets). Trace view turns on:
 - The board goes x-ray: the mask and parts hide, and other copper fades.
 - The net glows in its layer's colour (top coral, ground amber, power violet, bottom blue). White rings mark the vias where it changes layer.
