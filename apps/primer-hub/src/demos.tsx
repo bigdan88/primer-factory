@@ -55,7 +55,7 @@ export const DEMOS: Demo[] = [
     kind: "Primer",
     blurb: "Write a sketch, wire the board and watch it run: LEDs, buttons, knobs, PWM and the serial monitor.",
     items: ["The board", "Blink", "Button", "Knob", "PWM fade", "Serial"],
-    url: "https://learn-arduino.vercel.app",
+    url: "https://learn-arduino-delta.vercel.app",
     logo: mark(<>
       <rect x="16" y="6" width="32" height="28" rx="5" fill="currentColor" />
       {[12, 20, 28].map((y) => <path key={y} d={`M6 ${y}h8M50 ${y}h8`} />)}
