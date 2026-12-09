@@ -25,11 +25,13 @@ The visual rules live in [../DESIGN.md](../DESIGN.md) and the build checklist li
 
 ## What exists today
 
+Every demo is listed on the hub, **https://primer-hub-wine.vercel.app** (`apps/primer-hub`), and every primer's header links back to it ("All demos").
+
 | Primer | Lessons | Live |
 |---|---|---|
-| Learn Arduino | the board · blink · button · knob · PWM fade · Serial | not deployed yet |
+| Learn Arduino | the board · blink · button · knob · PWM fade · Serial | https://learn-arduino-delta.vercel.app |
 | Learn Git | three areas · history · branch · merge · undo · remotes | https://learn-git-pi-six.vercel.app |
-| CAD Lab (experiment) | **Board**: open an Altium `.PcbDoc`, explode the layer stack, cut a section, light up a net, take a guided tour of its blocks. **Device**: open a STEP assembly, explode it, cut it on x/y/z, isolate a part, animated take-apart with labels | local only, `npm run dev -w apps/cad-lab` |
+| CAD Lab (experiment) | **Board**: open an Altium `.PcbDoc`, explode the layer stack, cut a section, light up a net, take a guided tour of its blocks. **Device**: open a STEP assembly, explode it, cut it on x/y/z, isolate a part, animated take-apart with labels | https://cad-lab.vercel.app |
 | Learn Power Supplies | meet · rectify · smooth · buck · boost · flyback · feedback | https://learn-power-supplies.vercel.app |
 
 ## The short version

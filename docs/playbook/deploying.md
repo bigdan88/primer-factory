@@ -18,6 +18,18 @@ In Claude Code, say *"deploy learn-git"*. The `deploy-primer` skill does the fol
 4. Deploys.
 5. Opens the live site to verify it.
 
+## The hub
+
+`apps/primer-hub` is the central page that links to every demo. It's live at https://primer-hub-wine.vercel.app. When you deploy a **new** primer:
+
+1. Add a card for it to `apps/primer-hub/src/demos.tsx`: the title, a one-line description, the lesson titles, the live URL, and its logo mark (copy it from the primer's `primer.tsx`).
+2. Use the URL the deploy script printed. Vercel adds a suffix when a project name is already taken (`learn-arduino-delta`, `primer-hub-wine`), so the URL isn't always `<slug>.vercel.app`.
+3. Deploy the hub: `npm run deploy -- primer-hub`.
+
+The "All demos" link in every primer's header comes from `HUB_URL` in `packages/kit/src/hub.ts`. If the hub's domain ever changes, update that and redeploy everything (`npm run deploy -- --all`).
+
+CAD Lab's sample files are gitignored, but they're in `apps/cad-lab/public/samples/` on the machine that deploys, so the build includes them. Deploy CAD Lab from a machine that has them, or the demo opens empty.
+
 ## Why upload `dist/` instead of letting Vercel build
 
 The apps import `@primer/kit` from the npm workspace. If Vercel built from `apps/<slug>` alone it couldn't see `packages/kit`. Uploading the finished build avoids the problem and makes deploys fast.

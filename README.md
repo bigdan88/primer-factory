@@ -2,11 +2,15 @@
 
 A factory for **primers**: interactive apps for learning a subject from scratch by doing it. Every primer shares one design language (see [DESIGN.md](DESIGN.md)): drafting-paper backgrounds, ink-outlined isometric drawings, live code you can tweak, and a lesson strip.
 
-| App | What it teaches |
-|---|---|
-| [apps/learn-arduino](apps/learn-arduino) | Arduino basics in 6 lessons: the board, blink, buttons, knobs, PWM fades, Serial |
-| [apps/learn-git](apps/learn-git) | Git basics in 6 lessons: the three areas, history, branches, merging, undoing, remotes |
-| [apps/learn-power-supplies](apps/learn-power-supplies) | AC to DC in 7 lessons: rectifiers, smoothing, buck, boost, flyback and feedback, with live scope waveforms |
+**Every demo: https://primer-hub-wine.vercel.app**
+
+| App | What it teaches | Live |
+|---|---|---|
+| [apps/learn-arduino](apps/learn-arduino) | Arduino basics in 6 lessons: the board, blink, buttons, knobs, PWM fades, Serial | https://learn-arduino-delta.vercel.app |
+| [apps/learn-git](apps/learn-git) | Git basics in 6 lessons: the three areas, history, branches, merging, undoing, remotes | https://learn-git-pi-six.vercel.app |
+| [apps/learn-power-supplies](apps/learn-power-supplies) | AC to DC in 7 lessons: rectifiers, smoothing, buck, boost, flyback and feedback, with live scope waveforms | https://learn-power-supplies.vercel.app |
+| [apps/cad-lab](apps/cad-lab) | Real CAD files in the browser: tour and trace an Altium board, take a STEP device apart | https://cad-lab.vercel.app |
+| [apps/primer-hub](apps/primer-hub) | The central page linking every demo | https://primer-hub-wine.vercel.app |
 
 ## Knowledge base
 

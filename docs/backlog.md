@@ -23,7 +23,8 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 
 ## CAD Lab (`apps/cad-lab`)
 
-- [ ] Its samples are gitignored: the board (Elk Pi, CC-BY-SA) and the device (Pocket Lab Power Supply, CERN-OHL-S, converted with `scripts/step-to-mesh.mjs`). A fresh clone or a deploy needs them in `apps/cad-lab/public/samples/`. Decide whether to ship them, with attribution.
+- [x] Published at https://cad-lab.vercel.app, with credits for the samples (Elk Pi, CC BY-SA 4.0; Pocket Lab Power Supply, CERN-OHL-S-2.0) in the app and on the hub.
+- [ ] The samples are still gitignored, so only a machine that has them in `apps/cad-lab/public/samples/` can deploy CAD Lab. Consider a `scripts/fetch-samples.mjs` that downloads them from their source repos.
 - [x] Device: labels with leader lines in the exploded view, and a one-click animated take-apart / reassemble (`P`).
 - [x] Board: a guided tour (`src/tour.ts`) that lights up each block (parts, nets, inner layers) with a takeaway per stop. Written for the Elk Pi sample.
 - [x] Board: trace view for a net (x-ray, colour by layer, vias, a tag on every pin it reaches, a clickable where-it-goes list).
