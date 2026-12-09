@@ -19,6 +19,10 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Only one part of a circuit animated at a time | Flow was one dot stream that hopped between paths | One `Branch` per path, all integrated from `t`; give each dot a per-branch, per-path `key`. |
 | Current dots vanished on amber traces | `screen` blend on a bright colour | Near-white dots, no blend. |
 
+| `CFB.find(cfb, "Board6/Data")` returned nothing | cfb's paths start at the root entry | Use a leading slash: `CFB.find(cfb, "/Board6/Data")`. |
+| Altium pads parsed as zero records | `Pads6` has no outer record length: the type byte is followed directly by six length-prefixed subrecords | Read pads with their own loop (see `apps/cad-lab/src/altium.ts`). |
+| A section showed only the back of the cut | The kept half faced away from the default iso camera | Keep the half beyond the plane (normal +x), so the cut faces the camera. Back faces draw coral, so the cut looks filled. |
+
 ## Shell and UI
 
 | Symptom | Cause | Fix |

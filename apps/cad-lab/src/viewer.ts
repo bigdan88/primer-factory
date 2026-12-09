@@ -1,0 +1,381 @@
+/**
+ * A three.js scene for a parsed PcbDoc: the layer stack as separate sheets (so it can
+ * explode), the parts' embedded STEP models, a section plane, and net highlighting.
+ * World frame = Altium's: x right, y up the board, z out of the top side, in mm.
+ */
+import * as THREE from "three";
+import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { L, isPlane, inflate, type Pcb, type Pt, type LayerId, type Body } from "./altium";
+import { stepToGroup, material, sectionCaps } from "./step";
+
+export interface ViewOpts {
+  explode: number;          // 0..1
+  section: number | null;   // 0..1 across the board in x, or null for no cut
+  netIx: number | null;
+  show: { top: boolean; bottom: boolean; copper: boolean; mask: boolean };
+}
+
+const COPPER = "#c8803a", COPPER_DIM = "rgba(70,60,52,0.30)";
+const MASK = "#1d6a48", MASK_COPPER = "#2c8a5c", GOLD = "#d9b04c", SILK = "#f4efe2", HOLE = "#0d1222";
+const HOT = "#ff4f2b";
+
+interface Sheet { mesh: THREE.Mesh; z: number; order: number; layer?: LayerId; kind: "copper" | "mask" | "slab" }
+
+export class BoardView {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -2000, 2000);
+  readonly controls: OrbitControls;
+  private root = new THREE.Group();
+  private sheets: Sheet[] = [];
+  private parts: { obj: THREE.Object3D; bottom: boolean; comp: number; base: THREE.Vector3 }[] = [];
+  private canvases = new Map<string, { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; paint: (net: number | null) => void }>();
+  private clip = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+  private cutPlane: THREE.Mesh;
+  private pcb!: Pcb;
+  private center = new THREE.Vector3();
+  private size = 100;
+  private opts: ViewOpts = { explode: 0, section: null, netIx: null, show: { top: true, bottom: true, copper: true, mask: true } };
+  private yaw = Math.PI / 4; // camera turns in 45° steps
+  private raf = 0;
+
+  constructor(private host: HTMLElement) {
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+    this.renderer.localClippingEnabled = true;
+    host.append(this.renderer.domElement);
+    this.camera.up.set(0, 0, 1);
+    this.controls = new OrbitControls(this.camera, this.renderer.domElement);
+    this.controls.enableDamping = true;
+    this.scene.add(this.root);
+    this.scene.add(new THREE.HemisphereLight(0xfff7e8, 0x3a3f55, 1.6));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
+    sun.position.set(-60, -40, 120);
+    this.scene.add(sun);
+    this.cutPlane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: 0xe4573d, transparent: true, opacity: 0.12, side: THREE.DoubleSide, depthWrite: false }));
+    this.cutPlane.visible = false;
+    this.scene.add(this.cutPlane);
+    new ResizeObserver(() => this.resize()).observe(host);
+    const loop = () => { this.raf = requestAnimationFrame(loop); this.controls.update(); this.renderer.render(this.scene, this.camera); };
+    loop();
+  }
+
+  dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose(); this.renderer.domElement.remove(); }
+
+  private resize() {
+    const w = this.host.clientWidth, h = this.host.clientHeight;
+    if (!w || !h) return;
+    this.renderer.setSize(w, h);
+    const a = w / h, s = this.size * 0.62;
+    Object.assign(this.camera, { left: -s * a, right: s * a, top: s, bottom: -s });
+    this.camera.updateProjectionMatrix();
+  }
+
+  /** Put the camera at the iso angle, turned `yaw` about the board's centre. */
+  home() {
+    const d = 400, el = Math.atan(1 / Math.SQRT2); // true isometric elevation, 35.26°
+    const t = this.controls.target.copy(this.center);
+    this.camera.position.set(t.x - d * Math.cos(el) * Math.sin(this.yaw), t.y - d * Math.cos(el) * Math.cos(this.yaw), t.z + d * Math.sin(el));
+    this.camera.zoom = 1;
+    this.camera.updateProjectionMatrix();
+  }
+  turn(dir: 1 | -1) { this.yaw += dir * Math.PI / 4; this.home(); }
+  top() { this.camera.position.set(this.center.x, this.center.y - 0.001, this.center.z + 400); this.controls.target.copy(this.center); }
+
+  /* ---------------- build ---------------- */
+
+  async load(pcb: Pcb, progress: (msg: string, f: number) => void) {
+    this.pcb = pcb;
+    this.root.clear(); this.sheets = []; this.parts = []; this.canvases.clear();
+    const [x0, y0] = pcb.bounds.min, [x1, y1] = pcb.bounds.max;
+    this.center.set((x0 + x1) / 2, (y0 + y1) / 2, pcb.thickness / 2);
+    this.size = Math.max(x1 - x0, y1 - y0);
+    this.resize(); this.home();
+    progress("Drawing copper layers", 0.05);
+    this.buildStack();
+    await this.buildParts(progress);
+    this.apply();
+    progress("Ready", 1);
+  }
+
+  private shape(): THREE.Shape {
+    return new THREE.Shape(this.pcb.outline.map(([x, y]) => new THREE.Vector2(x, y)));
+  }
+
+  /** A flat sheet in the board outline, textured from a canvas drawn in board coordinates. */
+  private sheet(key: string, paint: (ctx: CanvasRenderingContext2D, net: number | null) => void, flip = false) {
+    const [x0, y0] = this.pcb.bounds.min, [x1, y1] = this.pcb.bounds.max;
+    const S = Math.min(14, 2400 / Math.max(x1 - x0, y1 - y0));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.ceil((x1 - x0) * S); canvas.height = Math.ceil((y1 - y0) * S);
+    const ctx = canvas.getContext("2d")!;
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
+    const draw = (net: number | null) => {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.setTransform(S, 0, 0, -S, -x0 * S, y1 * S); // board mm → pixels, y up
+      paint(ctx, net);
+      tex.needsUpdate = true;
+    };
+    draw(null);
+    this.canvases.set(key, { canvas, tex, paint: draw });
+    const geo = new THREE.ShapeGeometry(this.shape(), 24);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) { uv[i * 2] = (pos.getX(i) - x0) / (x1 - x0); uv[i * 2 + 1] = (pos.getY(i) - y0) / (y1 - y0); }
+    geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+    const mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, side: flip ? THREE.BackSide : THREE.FrontSide, roughness: 0.6, metalness: 0.1, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1, alphaTest: 0.02 });
+    return new THREE.Mesh(geo, mat);
+  }
+
+  private buildStack() {
+    const pcb = this.pcb;
+    // walk the stack from the top surface down, assigning a z to every layer
+    let z = pcb.thickness, order = 0;
+    const copperIds: LayerId[] = [];
+    const topMask = this.sheet("mask-top", (c, n) => this.paintMask(c, "top", n));
+    this.sheets.push({ mesh: topMask, z: z + 0.01, order: order++, kind: "mask" });
+    for (const s of pcb.stack) {
+      if (s.kind === "copper" || s.kind === "plane") {
+        if (s.id == null) continue;
+        copperIds.push(s.id);
+        const id = s.id;
+        const m = this.sheet(`cu-${id}`, (c, n) => this.paintCopper(c, id, n));
+        this.sheets.push({ mesh: m, z, order: order++, layer: id, kind: "copper" });
+      } else if (s.kind === "dielectric" && s.thick > 0) {
+        const geo = new THREE.ExtrudeGeometry(this.shape(), { depth: s.thick, bevelEnabled: false, curveSegments: 24 });
+        const mat = new THREE.MeshStandardMaterial({ color: 0xd9d3a8, roughness: 0.8, transparent: true, opacity: 1, side: THREE.DoubleSide }); sectionCaps(mat);
+        const m = new THREE.Mesh(geo, mat);
+        this.sheets.push({ mesh: m, z: z - s.thick, order: order++, kind: "slab" });
+        z -= s.thick;
+      }
+    }
+    const botMask = this.sheet("mask-bottom", (c, n) => this.paintMask(c, "bottom", n), true);
+    this.sheets.push({ mesh: botMask, z: -0.01, order: order++, kind: "mask" });
+    for (const s of this.sheets) this.root.add(s.mesh);
+    this.copperIds = copperIds;
+  }
+  private copperIds: LayerId[] = [];
+
+  /* ---------------- painting ---------------- */
+
+  private onLayer(l: LayerId, target: LayerId) { return l === target || l === L.MULTI; }
+
+  private strokeCopper(c: CanvasRenderingContext2D, layer: LayerId, color: (net: number) => string | null) {
+    const p = this.pcb;
+    c.lineCap = "round";
+    for (const r of p.regions) {
+      if (r.layer !== layer) continue;
+      const col = color(r.net); if (!col) continue;
+      c.fillStyle = col;
+      c.beginPath();
+      for (const ring of [r.outline, ...r.holes]) ring.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y)));
+      c.fill("evenodd");
+    }
+    for (const t of p.tracks) {
+      if (t.layer !== layer) continue;
+      const col = color(t.net); if (!col) continue;
+      c.strokeStyle = col; c.lineWidth = t.w;
+      c.beginPath(); c.moveTo(...t.a); c.lineTo(...t.b); c.stroke();
+    }
+    for (const a of p.arcs) {
+      if (a.layer !== layer) continue;
+      const col = color(a.net); if (!col) continue;
+      c.strokeStyle = col; c.lineWidth = a.w;
+      c.beginPath(); c.arc(a.c[0], a.c[1], a.r, a.sa * Math.PI / 180, a.ea * Math.PI / 180); c.stroke();
+    }
+    for (const d of p.pads) {
+      if (!this.onLayer(d.layer, layer)) continue;
+      const col = color(d.net); if (!col) continue;
+      c.fillStyle = col; this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill();
+    }
+    for (const v of p.vias) {
+      const col = color(v.net); if (!col) continue;
+      c.fillStyle = col; c.beginPath(); c.arc(v.at[0], v.at[1], v.d / 2, 0, 7); c.fill();
+    }
+  }
+
+  private padPath(c: CanvasRenderingContext2D, at: Pt, size: Pt, shape: number, rot: number) {
+    c.save(); c.translate(at[0], at[1]); c.rotate(rot * Math.PI / 180);
+    const [w, h] = size;
+    c.beginPath();
+    if (shape === 1) { const r = Math.min(w, h) / 2; c.roundRect(-w / 2, -h / 2, w, h, r); }
+    else if (shape === 3) { const k = Math.min(w, h) * 0.29; c.moveTo(-w / 2 + k, -h / 2); c.lineTo(w / 2 - k, -h / 2); c.lineTo(w / 2, -h / 2 + k); c.lineTo(w / 2, h / 2 - k); c.lineTo(w / 2 - k, h / 2); c.lineTo(-w / 2 + k, h / 2); c.lineTo(-w / 2, h / 2 - k); c.lineTo(-w / 2, -h / 2 + k); c.closePath(); }
+    else c.rect(-w / 2, -h / 2, w, h);
+    c.restore();
+  }
+
+  private holes(c: CanvasRenderingContext2D) {
+    c.fillStyle = HOLE;
+    for (const d of this.pcb.pads) if (d.hole > 0) { c.beginPath(); c.arc(d.at[0], d.at[1], d.hole / 2, 0, 7); c.fill(); }
+    for (const v of this.pcb.vias) { c.beginPath(); c.arc(v.at[0], v.at[1], v.hole / 2, 0, 7); c.fill(); }
+  }
+
+  private paintCopper(c: CanvasRenderingContext2D, layer: LayerId, net: number | null) {
+    this.strokeCopper(c, layer, (n) => (net == null ? COPPER : n === net ? HOT : COPPER_DIM));
+    this.holes(c);
+  }
+
+  private paintMask(c: CanvasRenderingContext2D, side: "top" | "bottom", net: number | null) {
+    const p = this.pcb, cu = side === "top" ? L.TOP : L.BOTTOM, silk = side === "top" ? L.TOP_OVERLAY : L.BOTTOM_OVERLAY;
+    c.fillStyle = MASK;
+    c.beginPath(); p.outline.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.fill();
+    // copper under the mask shows as lighter green; the selected net glows through
+    this.strokeCopper(c, cu, (n) => (net != null && n === net ? HOT : MASK_COPPER));
+    // mask openings over pads
+    for (const d of p.pads) {
+      if (!this.onLayer(d.layer, cu)) continue;
+      c.fillStyle = net != null && d.net === net ? HOT : GOLD;
+      this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill();
+    }
+    c.strokeStyle = SILK; c.lineCap = "round";
+    for (const t of p.tracks) if (t.layer === silk) { c.lineWidth = Math.max(0.12, t.w); c.beginPath(); c.moveTo(...t.a); c.lineTo(...t.b); c.stroke(); }
+    for (const a of p.arcs) if (a.layer === silk) { c.lineWidth = Math.max(0.12, a.w); c.beginPath(); c.arc(a.c[0], a.c[1], a.r, a.sa * Math.PI / 180, a.ea * Math.PI / 180); c.stroke(); }
+    this.holes(c);
+  }
+
+  /* ---------------- parts ---------------- */
+
+  private async buildParts(progress: (msg: string, f: number) => void) {
+    const pcb = this.pcb;
+    const groups = new Map<string, Promise<THREE.Group | null>>();
+    const ids = [...new Set(pcb.bodies.filter((b) => b.embedded && pcb.models.has(b.modelId)).map((b) => b.modelId))];
+    let done = 0;
+    for (const id of ids) {
+      const m = pcb.models.get(id)!;
+      progress(`Reading 3D model ${done + 1}/${ids.length}: ${m.name}`, 0.1 + 0.85 * done / ids.length);
+      await new Promise((r) => setTimeout(r, 0)); // let the progress bar paint
+      try { groups.set(id, Promise.resolve(await stepToGroup(await inflate(m.data)))); }
+      catch { groups.set(id, Promise.resolve(null)); }
+      done++;
+    }
+    for (const b of pcb.bodies) {
+      const comp = pcb.components[b.comp];
+      if (!comp) continue;
+      let obj: THREE.Object3D | null = null;
+      if (b.embedded && groups.has(b.modelId)) {
+        const g = await groups.get(b.modelId)!;
+        if (g) obj = this.placeModel(g.clone(), b, comp.bottom);
+      } else if (b.outline.length >= 3 && b.height > 0) {
+        obj = this.extruded(b, comp.bottom);
+      }
+      if (!obj) continue;
+      obj.userData.comp = b.comp;
+      this.root.add(obj);
+      this.parts.push({ obj, bottom: comp.bottom, comp: b.comp, base: obj.position.clone() });
+    }
+  }
+
+  /**
+   * Place an embedded model: its own rotation (ROTX, ROTY, ROTZ, applied X then Y then Z),
+   * the body's rotation on the board, then lift by DZ off the copper surface. Bottom-side
+   * parts are turned over about the board's y axis.
+   */
+  private placeModel(g: THREE.Group, b: Body, bottom: boolean): THREE.Object3D {
+    const d = Math.PI / 180;
+    const inner = new THREE.Group();
+    g.rotation.set(b.rx * d, b.ry * d, b.rz * d, "ZYX");
+    g.position.z = b.dz;
+    inner.add(g);
+    inner.rotation.z = (bottom ? -b.rot : b.rot) * d;
+    const outer = new THREE.Group();
+    outer.add(inner);
+    if (bottom) outer.rotation.y = Math.PI;
+    outer.position.set(b.at[0], b.at[1], bottom ? 0 : this.pcb.thickness);
+    return outer;
+  }
+
+  private extruded(b: Body, bottom: boolean): THREE.Object3D {
+    const sh = new THREE.Shape(b.outline.map(([x, y]) => new THREE.Vector2(x, y)));
+    const lo = Math.max(0, b.standoff), hi = b.height;
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: Math.max(0.05, hi - lo), bevelEnabled: false });
+    const m = new THREE.Mesh(geo, material(b.color, Math.min(1, b.opacity)));
+    const outer = new THREE.Group();
+    outer.add(m);
+    if (bottom) { m.position.z = -hi; outer.position.z = 0; }
+    else { m.position.z = lo; outer.position.z = this.pcb.thickness; }
+    return outer;
+  }
+
+  /* ---------------- view state ---------------- */
+
+  set(next: Partial<ViewOpts>) {
+    const prevNet = this.opts.netIx;
+    this.opts = { ...this.opts, ...next, show: { ...this.opts.show, ...(next.show ?? {}) } };
+    if (next.netIx !== undefined && next.netIx !== prevNet) this.canvases.forEach((c) => c.paint(this.opts.netIx));
+    this.apply();
+  }
+
+  private apply() {
+    if (!this.pcb) return;
+    const { explode: e, section, show, netIx } = this.opts;
+    const gap = e * this.size * 0.07;
+    const n = this.sheets.length;
+    for (const s of this.sheets) {
+      // sheets fan out from the middle of the stack
+      s.mesh.position.z = s.z + (n / 2 - s.order) * gap;
+      const vis = s.kind === "mask" ? show.mask : s.kind === "copper" ? show.copper && (e > 0.02 || !show.mask) : true;
+      s.mesh.visible = vis;
+      if (s.kind === "slab") {
+        // the dielectric turns see-through once the stack opens, so every copper layer reads
+        const m = s.mesh.material as THREE.MeshStandardMaterial;
+        m.opacity = e > 0.02 ? 0.35 : 1;
+        m.depthWrite = e <= 0.02;
+      }
+    }
+    const lift = (n / 2 + 1.5) * gap + e * this.size * 0.12;
+    const netComps = netIx == null ? null : new Set(this.pcb.pads.filter((p) => p.net === netIx).map((p) => p.comp));
+    for (const p of this.parts) {
+      p.obj.position.copy(p.base);
+      p.obj.position.z += p.bottom ? -lift : lift;
+      p.obj.visible = p.bottom ? show.bottom : show.top;
+      p.obj.traverse((o) => {
+        if (!(o instanceof THREE.Mesh)) return;
+        o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m: THREE.Material) => this.variant(m, netComps == null ? "normal" : netComps.has(p.comp) ? "hot" : "dim"));
+        if (!Array.isArray(o.material) || o.material.length === 1) o.material = Array.isArray(o.material) ? o.material[0] : o.material;
+      });
+    }
+    // section: keep everything past the plane, so the cut faces look back at the default camera
+    const [x0, y0] = this.pcb.bounds.min, [x1, y1] = this.pcb.bounds.max;
+    const on = section != null;
+    if (on) {
+      const x = x0 + (x1 - x0) * section!;
+      this.clip.constant = -x;
+      this.cutPlane.position.set(x, (y0 + y1) / 2, this.pcb.thickness / 2);
+      this.cutPlane.rotation.set(0, Math.PI / 2, 0);
+      this.cutPlane.scale.set(this.size * 0.5 + lift * 2, (y1 - y0) * 1.1, 1);
+    }
+    this.cutPlane.visible = on;
+    this.renderer.clippingPlanes = on ? [this.clip] : [];
+  }
+
+  private variants = new Map<THREE.Material, Record<string, THREE.Material>>();
+  private variant(m: THREE.Material, kind: "normal" | "hot" | "dim"): THREE.Material {
+    const base = (m.userData.base as THREE.Material) ?? m;
+    let v = this.variants.get(base);
+    if (!v) {
+      const hot = (base as THREE.MeshStandardMaterial).clone(); hot.userData.base = base;
+      hot.emissive = new THREE.Color(HOT); hot.emissiveIntensity = 0.55; sectionCaps(hot);
+      const dim = (base as THREE.MeshStandardMaterial).clone(); dim.userData.base = base;
+      dim.transparent = true; dim.opacity = 0.18; dim.depthWrite = false; sectionCaps(dim);
+      v = { normal: base, hot, dim };
+      this.variants.set(base, v);
+    }
+    return v[kind];
+  }
+
+  /** Which component is under a screen point, for click-to-inspect. */
+  pick(x: number, y: number): number | null {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ray = new THREE.Raycaster();
+    ray.setFromCamera(new THREE.Vector2(((x - r.left) / r.width) * 2 - 1, -((y - r.top) / r.height) * 2 + 1), this.camera);
+    const hit = ray.intersectObjects(this.parts.filter((p) => p.obj.visible).map((p) => p.obj), true)[0];
+    let o: THREE.Object3D | null = hit?.object ?? null;
+    while (o && o.userData.comp == null) o = o.parent;
+    return o ? (o.userData.comp as number) : null;
+  }
+}
+
+export { isPlane };

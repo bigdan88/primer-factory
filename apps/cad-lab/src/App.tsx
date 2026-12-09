@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { readPcbDoc, type Pcb } from "./altium";
+import { BoardView } from "./viewer";
+
+const SAMPLE = `${import.meta.env.BASE_URL}samples/ElkPi.PcbDoc`;
+type Mode = "assembled" | "exploded" | "section";
+
+/** Nets worth a one-click chip: power rails and ground, by name. */
+const isRail = (n: string) => /^(\+?\d+V\d*\w*|\d+V\d+\w*|V(CC|DD|IN|BAT|BUS|SYS)\w*|\w*GND\w*|3V3\w*|1V8\w*|5V\w*)$/i.test(n);
+
+export function App() {
+  const host = useRef<HTMLDivElement>(null);
+  const view = useRef<BoardView | null>(null);
+  const [pcb, setPcb] = useState<Pcb | null>(null);
+  const [status, setStatus] = useState<{ msg: string; f: number } | null>({ msg: "Opening the sample board", f: 0 });
+  const [error, setError] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("assembled");
+  const [explode, setExplode] = useState(0.6);
+  const [cut, setCut] = useState(0.5);
+  const [net, setNet] = useState<number | null>(null);
+  const [comp, setComp] = useState<number | null>(null);
+  const [query, setQuery] = useState("");
+  const [show, setShow] = useState({ top: true, bottom: true, copper: true, mask: true });
+  const [dark, setDark] = useState(false);
+
+  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
+
+  useEffect(() => {
+    const v = new BoardView(host.current!);
+    view.current = v;
+    let down: [number, number] | null = null;
+    const el = v.renderer.domElement;
+    const pd = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
+    const pu = (e: PointerEvent) => {
+      if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) setComp(v.pick(e.clientX, e.clientY));
+      down = null;
+    };
+    el.addEventListener("pointerdown", pd); el.addEventListener("pointerup", pu);
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest("input, textarea")) return;
+      if (e.key === "q" || e.key === "Q") v.turn(-1);
+      if (e.key === "e" || e.key === "E") v.turn(1);
+      if (e.key === "0") v.home();
+    };
+    window.addEventListener("keydown", key);
+    fetch(SAMPLE).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
+      .then((b) => open(new Uint8Array(b), "ElkPi.PcbDoc"))
+      .catch((e) => { setError(String(e.message ?? e)); setStatus(null); });
+    return () => { window.removeEventListener("keydown", key); v.dispose(); };
+  }, []);
+
+  async function open(bytes: Uint8Array, name: string) {
+    setError(null); setNet(null); setComp(null);
+    try {
+      setStatus({ msg: `Reading ${name}`, f: 0.02 });
+      await new Promise((r) => setTimeout(r, 0));
+      const p = readPcbDoc(bytes, name);
+      setPcb(p);
+      await view.current!.load(p, (msg, f) => setStatus({ msg, f }));
+      setStatus(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e)); setStatus(null);
+    }
+  }
+
+  useEffect(() => {
+    view.current?.set({
+      explode: mode === "exploded" ? explode : mode === "section" ? explode * 0.25 : 0,
+      section: mode === "section" ? cut : null,
+      netIx: net, show,
+    });
+  }, [mode, explode, cut, net, show, pcb]);
+
+  const stats = useMemo(() => {
+    if (!pcb) return null;
+    const w = pcb.bounds.max[0] - pcb.bounds.min[0], h = pcb.bounds.max[1] - pcb.bounds.min[1];
+    const copper = pcb.stack.filter((s) => s.kind === "copper" || s.kind === "plane").length;
+    const padCount = new Map<number, number>();
+    pcb.pads.forEach((p) => p.net !== 0xffff && padCount.set(p.net, (padCount.get(p.net) ?? 0) + 1));
+    return { w, h, copper, padCount };
+  }, [pcb]);
+
+  const rails = useMemo(() => pcb ? pcb.nets.map((n, i) => ({ n, i })).filter((x) => isRail(x.n))
+    .sort((a, b) => (stats!.padCount.get(b.i) ?? 0) - (stats!.padCount.get(a.i) ?? 0)).slice(0, 10) : [], [pcb, stats]);
+  const found = useMemo(() => {
+    if (!pcb || query.length < 2) return [];
+    const q = query.toLowerCase();
+    return pcb.nets.map((n, i) => ({ n, i })).filter((x) => x.n.toLowerCase().includes(q)).slice(0, 12);
+  }, [pcb, query]);
+
+  const netInfo = useMemo(() => {
+    if (!pcb || net == null) return null;
+    const pads = pcb.pads.filter((p) => p.net === net);
+    const comps = [...new Set(pads.map((p) => p.comp))].map((c) => pcb.components[c]?.designator).filter(Boolean).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+    const tracks = pcb.tracks.filter((t) => t.net === net);
+    const length = tracks.reduce((a, t) => a + Math.hypot(t.b[0] - t.a[0], t.b[1] - t.a[1]), 0);
+    const layers = [...new Set(tracks.map((t) => t.layer))].map((l) => pcb.layerNames.get(l) ?? `L${l}`);
+    return { pads: pads.length, comps, length, layers, vias: pcb.vias.filter((v) => v.net === net).length };
+  }, [pcb, net]);
+
+  const compInfo = useMemo(() => {
+    if (!pcb || comp == null) return null;
+    const c = pcb.components[comp];
+    const nets = [...new Set(pcb.pads.filter((p) => p.comp === comp && p.net !== 0xffff).map((p) => p.net))];
+    return { c, nets };
+  }, [pcb, comp]);
+
+  return (
+    <div className={`lab mode-${mode}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
+      e.preventDefault();
+      const f = e.dataTransfer.files[0];
+      if (f) f.arrayBuffer().then((b) => open(new Uint8Array(b), f.name));
+    }}>
+      <header className="lab-head">
+        <svg className="lab-logo" viewBox="0 0 40 40" aria-hidden>
+          <rect x="6" y="20" width="28" height="12" rx="2" transform="skewY(-12)" fill="var(--accent)" opacity=".25" />
+          <rect x="6" y="13" width="28" height="12" rx="2" transform="skewY(-12)" fill="none" stroke="var(--ink)" strokeWidth="2" />
+          <rect x="12" y="6" width="10" height="7" rx="1.5" transform="skewY(-12)" fill="var(--accent-2)" />
+        </svg>
+        <div>
+          <h1>CAD Lab</h1>
+          <p>Altium PCB → explodable 3D, in the browser</p>
+        </div>
+        <label className="lab-open">
+          <input type="file" accept=".pcbdoc,.PcbDoc" onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (f) f.arrayBuffer().then((b) => open(new Uint8Array(b), f.name));
+          }} />
+          Open .PcbDoc
+        </label>
+        <button className="lab-theme" onClick={() => setDark(!dark)} title="Light / dark">{dark ? "☀" : "☾"}</button>
+      </header>
+
+      <main className="lab-stage">
+        <div ref={host} className="lab-canvas" />
+        <div className="lab-tools">
+          <button onClick={() => view.current?.turn(-1)} title="Rotate left 45° (Q)">⟲</button>
+          <button onClick={() => view.current?.home()} title="Reset view (0)">⌂</button>
+          <button onClick={() => view.current?.top()} title="Top view">▢</button>
+          <button onClick={() => view.current?.turn(1)} title="Rotate right 45° (E)">⟳</button>
+        </div>
+        {status && (
+          <div className="lab-status">
+            <span>{status.msg}</span>
+            <i style={{ width: `${Math.round(status.f * 100)}%` }} />
+          </div>
+        )}
+        {error && <div className="lab-error">{error}</div>}
+        {compInfo && (
+          <div className="lab-pop">
+            <b>{compInfo.c.designator}</b> <span>{compInfo.c.pattern}</span>
+            {compInfo.c.comment && <em>{compInfo.c.comment}</em>}
+            <small>{compInfo.c.bottom ? "bottom side" : "top side"} · {compInfo.nets.length} nets</small>
+            <div className="chips">
+              {compInfo.nets.slice(0, 14).map((n) => (
+                <button key={n} className={net === n ? "on" : ""} onClick={() => setNet(net === n ? null : n)}>{pcb!.nets[n]}</button>
+              ))}
+            </div>
+          </div>
+        )}
+      </main>
+
+      <aside className="lab-side">
+        <section className="panel">
+          <div className="panel-head"><h3>Board</h3><span className="lab-file">{pcb?.name ?? "–"}</span></div>
+          {pcb && stats && (
+            <dl className="lab-stats">
+              <div><dt>Size</dt><dd>{stats.w.toFixed(1)} × {stats.h.toFixed(1)} mm</dd></div>
+              <div><dt>Thickness</dt><dd>{pcb.thickness.toFixed(2)} mm · {stats.copper} copper</dd></div>
+              <div><dt>Parts</dt><dd>{pcb.components.length} · {pcb.models.size} STEP models</dd></div>
+              <div><dt>Nets</dt><dd>{pcb.nets.length}</dd></div>
+              <div><dt>Copper</dt><dd>{pcb.tracks.length.toLocaleString()} tracks · {pcb.vias.length} vias · {pcb.pads.length} pads</dd></div>
+            </dl>
+          )}
+        </section>
+
+        <section className="panel">
+          <div className="panel-head"><h3>View</h3></div>
+          <div className="lab-body">
+            <div className="seg">
+              {(["assembled", "exploded", "section"] as Mode[]).map((m) => (
+                <button key={m} className={mode === m ? "on" : ""} onClick={() => setMode(m)}>{m}</button>
+              ))}
+            </div>
+            {mode !== "assembled" && (
+              <label className="lab-range">Explode <input type="range" min={0} max={1} step={0.01} value={explode} onChange={(e) => setExplode(+e.target.value)} /></label>
+            )}
+            {mode === "section" && (
+              <label className="lab-range">Cut at <input type="range" min={0} max={1} step={0.005} value={cut} onChange={(e) => setCut(+e.target.value)} /></label>
+            )}
+            <div className="lab-toggles">
+              {(["top", "bottom", "mask", "copper"] as const).map((k) => (
+                <button key={k} className="switch-row" onClick={() => setShow({ ...show, [k]: !show[k] })}>
+                  <span>{{ top: "Top parts", bottom: "Bottom parts", mask: "Solder mask + silk", copper: "Copper layers" }[k]}</span>
+                  <span className={`switch ${show[k] ? "on" : ""}`}><i /></span>
+                </button>
+              ))}
+            </div>
+            {pcb && (
+              <ol className="lab-stack">
+                {pcb.stack.filter((s) => s.kind !== "paste").map((s, i) => (
+                  <li key={i} className={s.kind}><span>{s.name}</span><em>{s.thick > 0 ? `${(s.thick * 1000).toFixed(0)} µm` : ""}</em></li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </section>
+
+        <section className="panel grow">
+          <div className="panel-head"><h3>Nets</h3>{net != null && <button className="lab-clear" onClick={() => setNet(null)}>clear</button>}</div>
+          <div className="lab-body">
+            <div className="chips">
+              {rails.map(({ n, i }) => (
+                <button key={i} className={net === i ? "on" : ""} onClick={() => setNet(net === i ? null : i)}>{n}</button>
+              ))}
+            </div>
+            <input className="lab-search" placeholder="Find a net…" value={query} onChange={(e) => setQuery(e.target.value)} />
+            {found.length > 0 && (
+              <div className="chips">
+                {found.map(({ n, i }) => <button key={i} className={net === i ? "on" : ""} onClick={() => setNet(i)}>{n}</button>)}
+              </div>
+            )}
+            {netInfo && pcb && net != null && (
+              <div className="lab-net">
+                <b>{pcb.nets[net]}</b>
+                <p>{netInfo.pads} pads on {netInfo.comps.length} parts · {netInfo.vias} vias · {netInfo.length.toFixed(0)} mm of track{netInfo.layers.length ? ` on ${netInfo.layers.join(", ")}` : ""}</p>
+                <p className="lab-parts">{netInfo.comps.join(" ")}</p>
+              </div>
+            )}
+            <p className="lab-hint">Click a part to see its nets. Drag to orbit, scroll to zoom, Q/E turn 45°. Drop your own .PcbDoc anywhere; it is read in the browser and never uploaded.</p>
+          </div>
+        </section>
+      </aside>
+    </div>
+  );
+}
