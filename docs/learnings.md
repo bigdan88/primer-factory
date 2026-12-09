@@ -29,6 +29,10 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | The first camera fit was too tight | OrbitControls orients the camera on the next frame, so the fit used the old orientation | Call `camera.lookAt(target)` before measuring. |
 
 | Starting an animation zoomed in instead of out | Turning the labels on refitted the camera to the current (assembled) pose and replaced the animation's goal | While a sequence runs, every refit frames its end state (`fit(false, 1)`). |
+| Copper pours drew with no net, so power planes couldn't light up | A pour's pieces (`Regions6`, `ShapeBasedRegions6`) store net 0xFFFF and point at their polygon instead | Look the net up in `Polygons6` by the polygon index. |
+| A tour stop lit up nothing | Most small parts in a PcbDoc have no 3D body, so there was nothing to make glow | Mark the stop's parts on the board surface too: coral pads plus an outline. |
+| Tour stops on underside parts showed nothing | The camera looks at the top side | Go under the board when most of the stop's parts are on the bottom (`from: "below"` to force it). |
+| The plane islands were invisible on the exploded stack | The other layers' dimmed copper and the slabs drew over them | For that stop, show only the layers in question (`layers: [...]`). |
 
 ## Shell and UI
 

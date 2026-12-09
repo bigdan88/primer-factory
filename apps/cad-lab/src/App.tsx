@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPcbDoc, type Pcb } from "./altium";
 import { BoardView } from "./viewer";
+import { tourFor, resolveStop } from "./tour";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/ElkPi.PcbDoc`;
 type Mode = "assembled" | "exploded" | "section";
@@ -21,10 +22,14 @@ export function BoardLab({ dark }: { dark: boolean }) {
   const [comp, setComp] = useState<number | null>(null);
   const [query, setQuery] = useState("");
   const [show, setShow] = useState({ top: true, bottom: true, copper: true, mask: true });
+  const [stop, setStop] = useState<number | null>(null);
+  const tour = useMemo(() => tourFor(pcb), [pcb]);
+  const stopRef = useRef(stop); stopRef.current = stop;
 
   useEffect(() => {
     const v = new BoardView(host.current!);
     view.current = v;
+    if (import.meta.env.DEV) (window as unknown as { boardView: BoardView }).boardView = v;
     let down: [number, number] | null = null;
     const el = v.renderer.domElement;
     const pd = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
@@ -38,6 +43,11 @@ export function BoardLab({ dark }: { dark: boolean }) {
       if (e.key === "q" || e.key === "Q") v.turn(-1);
       if (e.key === "e" || e.key === "E") v.turn(1);
       if (e.key === "0") v.home();
+      if (stopRef.current != null) {
+        if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); document.querySelector<HTMLButtonElement>(".tour-next")?.click(); }
+        if (e.key === "ArrowLeft") document.querySelector<HTMLButtonElement>(".tour-prev")?.click();
+        if (e.key === "Escape") setStop(null);
+      }
     };
     window.addEventListener("keydown", key);
     fetch(SAMPLE).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
@@ -47,7 +57,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
   }, []);
 
   async function open(bytes: Uint8Array, name: string) {
-    setError(null); setNet(null); setComp(null);
+    setError(null); setNet(null); setComp(null); setStop(null);
     try {
       setStatus({ msg: `Reading ${name}`, f: 0.02 });
       await new Promise((r) => setTimeout(r, 0));
@@ -60,13 +70,32 @@ export function BoardLab({ dark }: { dark: boolean }) {
     }
   }
 
+  // a tour stop sets the view, lights its block and moves the camera to it
+  const spot = useMemo(() => (pcb && tour && stop != null ? resolveStop(pcb, tour[stop]) : null), [pcb, tour, stop]);
+  const wasTouring = useRef(false);
   useEffect(() => {
-    view.current?.set({
+    const v = view.current; if (!v || !pcb) return;
+    if (stop == null || !tour) {
+      if (wasTouring.current) { setShow((sh) => ({ ...sh, top: true, bottom: true, mask: true })); setMode("assembled"); v.frame(null, 0, false); }
+      wasTouring.current = false;
+      return;
+    }
+    wasTouring.current = true;
+    const s = tour[stop];
+    setNet(null); setComp(null);
+    setMode(s.view ?? "assembled");
+    if (s.view === "exploded") setExplode(0.8);
+    setShow((sh) => ({ ...sh, top: !s.bare, bottom: !s.bare, copper: true, mask: !s.bare }));
+    v.frame(spot && spot.comps.length && !s.partsLike ? spot.comps : null, 0.3, !!spot?.below);
+  }, [stop, tour, pcb, spot]);
+
+  useEffect(() => {
+    view.current?.set({ spot,
       explode: mode === "exploded" ? explode : mode === "section" ? explode * 0.25 : 0,
       section: mode === "section" ? cut : null,
       netIx: net, show,
     });
-  }, [mode, explode, cut, net, show, pcb]);
+  }, [mode, explode, cut, net, show, pcb, spot]);
 
   const stats = useMemo(() => {
     if (!pcb) return null;
@@ -124,6 +153,27 @@ export function BoardLab({ dark }: { dark: boolean }) {
           </div>
         )}
         {error && <div className="lab-error">{error}</div>}
+        {tour && stop != null && (
+          <div className="tour-card" key={stop}>
+            <div className="tour-head">
+              <span>Tour · {stop + 1} / {tour.length}{spot?.below && <em className="tour-below"> · seen from below</em>}</span>
+              <button className="tour-x" onClick={() => setStop(null)} title="End the tour (Esc)">×</button>
+            </div>
+            <h4>{tour[stop].title}</h4>
+            <p>{tour[stop].body}</p>
+            {tour[stop].teach && <p className="tour-teach"><b>Takeaway</b>{tour[stop].teach}</p>}
+            {tour[stop].nets && (
+              <div className="tour-legend">
+                {tour[stop].nets!.map(([n, col]) => <span key={n}><i style={{ background: col }} />{n}</span>)}
+              </div>
+            )}
+            <div className="tour-nav">
+              <button className="tour-prev" disabled={stop === 0} onClick={() => setStop(stop - 1)}>← Back</button>
+              <div className="tour-dots">{tour.map((_, i) => <i key={i} className={i === stop ? "on" : ""} onClick={() => setStop(i)} />)}</div>
+              <button className="tour-next" onClick={() => setStop(stop + 1 < tour.length ? stop + 1 : null)}>{stop + 1 < tour.length ? "Next →" : "Finish"}</button>
+            </div>
+          </div>
+        )}
         {compInfo && (
           <div className="lab-pop">
             <b>{compInfo.c.designator}</b> <span>{compInfo.c.pattern}</span>
@@ -150,6 +200,11 @@ export function BoardLab({ dark }: { dark: boolean }) {
             </label>
           </div>
           <div className="lab-file">{pcb?.name ?? "–"}</div>
+          {tour && (
+            <button className="lab-play" onClick={() => setStop(stop == null ? 0 : null)}>
+              <span>{stop == null ? "▶" : "■"}</span>{stop == null ? `Take the tour · ${tour.length} stops` : "End the tour"}
+            </button>
+          )}
           {pcb && stats && (
             <dl className="lab-stats">
               <div><dt>Size</dt><dd>{stats.w.toFixed(1)} × {stats.h.toFixed(1)} mm</dd></div>

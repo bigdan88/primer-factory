@@ -1,0 +1,61 @@
+# CAD Lab: real CAD files in the browser
+
+`apps/cad-lab` opens real engineering files and turns them into something you can present: a board you can take apart layer by layer and tour block by block, and a device you can take apart, label and cut open. Everything runs in the browser. Files are never uploaded.
+
+Run it with `npm run dev -w apps/cad-lab` (port 5176). It is local only for now: the sample files are gitignored (see [backlog](../backlog.md)).
+
+## What it reads
+
+| Tab | Format | How |
+|---|---|---|
+| Board · Altium | `.PcbDoc` (binary, Altium 6+) | `src/altium.ts`: an OLE compound file read with `cfb`. Text records are `[u32 len]["\|KEY=VAL…"]`; binary records are `[u8 type][u32 len][body]`. Units are 1/10 000 mil. Embedded STEP models are in `Models/N`, zlib-compressed. |
+| Device · STEP | `.step` / `.stp`, or a pre-converted `.mesh` | `src/device.ts`: OpenCascade compiled to WebAssembly (`occt-import-js`, in `public/occt/`) tessellates the STEP in a Web Worker. Big files take 30 s or more, so convert them once with `node apps/cad-lab/scripts/step-to-mesh.mjs in.step out.mesh`. |
+| AutoCAD | `.dwg` | Not readable in the browser (closed format; needs the ODA converter or Autodesk's cloud service). Ask for a **STEP export** instead. |
+
+ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
+
+## How the code is laid out
+
+| File | Does |
+|---|---|
+| `altium.ts` | `readPcbDoc(bytes, name)`: outline, layer stack, nets, components, tracks, arcs, pads, vias, regions (pours), 3D bodies, embedded models. |
+| `viewer.ts` | `BoardView`: each copper layer and mask is a canvas-textured sheet so the stack can explode; dielectric slabs; parts from the embedded STEP models or extruded bodies; section plane; net and tour highlighting; camera easing. |
+| `tour.ts` | Guided tours, one list of stops per board file. |
+| `App.tsx` | The Board tab UI. |
+| `device.ts` | `DeviceView`: assembly layout (explode axis, stacking order), section caps, labels with leader lines, the animated take-apart. |
+| `DeviceLab.tsx` | The Device tab UI, and presenter names for the sample's parts. |
+| `step.ts` | STEP → three.js, shared materials with coral section caps. |
+
+## Presenting
+
+**Board.** Press **Take the tour**. Each stop lights up one block: the parts glow (or get an outline and coral pads if the file has no 3D body for them), its nets light up in their own colours with a legend, and the camera eases onto it. If most of a stop's parts sit on the underside, the camera goes under the board. Keys: `→` or `Space` next, `←` back, `Esc` ends the tour. Outside the tour, click any part to see its nets, or pick a rail chip.
+
+**Device.** Press **Take it apart** (or `P`): parts come off one at a time, outermost first, and labels with leader lines name each one. Click a label to isolate that part. Press `P` again to put it back. Then show **section** and drag the cut.
+
+## Writing a board tour
+
+A tour is a list of stops in `src/tour.ts`, keyed by the board's file name:
+
+```ts
+{
+  title: "3.3 V from a buck converter",
+  body: "What the audience is looking at.",
+  teach: "The one idea to take away.",
+  parts: ["U25", "L1"],                     // designators; repeated designators light up every copy
+  nets: [["5VRpi", C.coral], ["3V3", C.teal]],
+  // optional: partsLike: "^C\d", view: "exploded", bare: true, layers: ["Power layer"], from: "below"
+}
+```
+
+A good tour follows the power in, then the main chip, then what feeds it and what it drives. End each stop on a general idea (why a ferrite bead, why opto-isolate MIDI, why decouple), not on part numbers.
+
+**Every sentence must be checkable in the file.** Before writing a stop, list each candidate part's nets and description with a short Node script (`readPcbDoc` runs under Node 22+ with `node file.mts`), and only claim connections the nets show. For example, on the Elk Pi it is tempting to say the Pi powers the board. The nets show 5 V entering on J12, through the fuse F1, onto a rail that also reaches the Pi's header, so the board can power the Pi. Then check that every designator and net name resolves (`resolveStop` drops names it can't find, silently).
+
+## Gotchas
+
+See the CAD rows in [learnings](../learnings.md). The big ones:
+- `CFB.find` paths need a leading slash.
+- `Pads6` records have no outer length.
+- Pour pieces carry their net only through their polygon.
+- Many parts have no 3D body.
+- Bottom-side parts need the camera underneath.

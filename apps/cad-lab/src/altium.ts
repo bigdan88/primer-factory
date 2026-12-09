@@ -285,6 +285,8 @@ export function readPcbDoc(bytes: Uint8Array, name = "board.PcbDoc"): Pcb {
 
   /* poured copper and other filled regions */
   const regions: Region[] = [];
+  // a pour's pieces don't carry the net; their polygon (Polygons6) does
+  const polyNet = textRecords(get("Polygons6/Data")).map((q) => (q.NET != null ? parseInt(q.NET, 10) : 0xffff));
   const readRegion = (extended: boolean) => (r: Reader) => {
     const layer = r.u8(); r.skip(2);
     const net = r.u16(); const polygon = r.u16(); r.skip(2); r.skip(5);
@@ -304,7 +306,7 @@ export function readPcbDoc(bytes: Uint8Array, name = "board.PcbDoc"): Pcb {
       for (let k = 0; k < hc; k++) { const x = r.f64(), y = r.f64(); hole.push([iu(x), iu(y)]); }
       holes.push(hole);
     }
-    regions.push({ layer, net, outline, holes, pour: polygon !== 0xffff });
+    regions.push({ layer, net: net === 0xffff && polygon !== 0xffff ? polyNet[polygon] ?? net : net, outline, holes, pour: polygon !== 0xffff });
   };
   binRecords(get("Regions6/Data"), 11, readRegion(false));
   binRecords(get("ShapeBasedRegions6/Data"), 11, readRegion(true));

@@ -12,12 +12,17 @@ export interface ViewOpts {
   explode: number;          // 0..1
   section: number | null;   // 0..1 across the board in x, or null for no cut
   netIx: number | null;
+  /** a guided-tour stop: these parts glow, these nets light up in their own colours */
+  spot?: { comps: number[]; nets: [number, string][]; layers?: LayerId[] } | null;
   show: { top: boolean; bottom: boolean; copper: boolean; mask: boolean };
 }
 
 const COPPER = "#c8803a", COPPER_DIM = "rgba(70,60,52,0.30)";
 const MASK = "#1d6a48", MASK_COPPER = "#2c8a5c", GOLD = "#d9b04c", SILK = "#f4efe2", HOLE = "#0d1222";
 const HOT = "#ff4f2b";
+
+/** nets to light up, with their colour; null = normal copper */
+type Hot = Map<number, string> | null;
 
 interface Sheet { mesh: THREE.Mesh; z: number; order: number; layer?: LayerId; kind: "copper" | "mask" | "slab" }
 
@@ -29,7 +34,11 @@ export class BoardView {
   private root = new THREE.Group();
   private sheets: Sheet[] = [];
   private parts: { obj: THREE.Object3D; bottom: boolean; comp: number; base: THREE.Vector3 }[] = [];
-  private canvases = new Map<string, { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; paint: (net: number | null) => void }>();
+  private canvases = new Map<string, { canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; paint: (hot: Hot) => void }>();
+  private hotKey = "";
+  private spotComps = new Set<number>();
+  /** where the camera is easing to (tour stops) */
+  private goal: { target: THREE.Vector3; zoom: number } | null = null;
   private clip = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
   private cutPlane: THREE.Mesh;
   private pcb!: Pcb;
@@ -56,7 +65,7 @@ export class BoardView {
     this.cutPlane.visible = false;
     this.scene.add(this.cutPlane);
     new ResizeObserver(() => this.resize()).observe(host);
-    const loop = () => { this.raf = requestAnimationFrame(loop); this.controls.update(); this.renderer.render(this.scene, this.camera); };
+    const loop = () => { this.raf = requestAnimationFrame(loop); this.ease(); this.controls.update(); this.renderer.render(this.scene, this.camera); };
     loop();
   }
 
@@ -73,6 +82,8 @@ export class BoardView {
 
   /** Put the camera at the iso angle, turned `yaw` about the board's centre. */
   home() {
+    this.goal = null;
+    // (always from above)
     const d = 400, el = Math.atan(1 / Math.SQRT2); // true isometric elevation, 35.26°
     const t = this.controls.target.copy(this.center);
     this.camera.position.set(t.x - d * Math.cos(el) * Math.sin(this.yaw), t.y - d * Math.cos(el) * Math.cos(this.yaw), t.z + d * Math.sin(el));
@@ -103,7 +114,7 @@ export class BoardView {
   }
 
   /** A flat sheet in the board outline, textured from a canvas drawn in board coordinates. */
-  private sheet(key: string, paint: (ctx: CanvasRenderingContext2D, net: number | null) => void, flip = false) {
+  private sheet(key: string, paint: (ctx: CanvasRenderingContext2D, hot: Hot) => void, flip = false) {
     const [x0, y0] = this.pcb.bounds.min, [x1, y1] = this.pcb.bounds.max;
     const S = Math.min(14, 2400 / Math.max(x1 - x0, y1 - y0));
     const canvas = document.createElement("canvas");
@@ -112,11 +123,11 @@ export class BoardView {
     const tex = new THREE.CanvasTexture(canvas);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    const draw = (net: number | null) => {
+    const draw = (hot: Hot) => {
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       ctx.setTransform(S, 0, 0, -S, -x0 * S, y1 * S); // board mm → pixels, y up
-      paint(ctx, net);
+      paint(ctx, hot);
       tex.needsUpdate = true;
     };
     draw(null);
@@ -213,22 +224,35 @@ export class BoardView {
     for (const v of this.pcb.vias) { c.beginPath(); c.arc(v.at[0], v.at[1], v.hole / 2, 0, 7); c.fill(); }
   }
 
-  private paintCopper(c: CanvasRenderingContext2D, layer: LayerId, net: number | null) {
-    this.strokeCopper(c, layer, (n) => (net == null ? COPPER : n === net ? HOT : COPPER_DIM));
+  private paintCopper(c: CanvasRenderingContext2D, layer: LayerId, hot: Hot) {
+    this.strokeCopper(c, layer, (n) => (hot == null ? COPPER : hot.get(n) ?? COPPER_DIM));
     this.holes(c);
   }
 
-  private paintMask(c: CanvasRenderingContext2D, side: "top" | "bottom", net: number | null) {
+  private paintMask(c: CanvasRenderingContext2D, side: "top" | "bottom", hot: Hot) {
     const p = this.pcb, cu = side === "top" ? L.TOP : L.BOTTOM, silk = side === "top" ? L.TOP_OVERLAY : L.BOTTOM_OVERLAY;
     c.fillStyle = MASK;
     c.beginPath(); p.outline.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); c.fill();
     // copper under the mask shows as lighter green; the selected net glows through
-    this.strokeCopper(c, cu, (n) => (net != null && n === net ? HOT : MASK_COPPER));
+    this.strokeCopper(c, cu, (n) => hot?.get(n) ?? MASK_COPPER);
     // mask openings over pads
     for (const d of p.pads) {
       if (!this.onLayer(d.layer, cu)) continue;
-      c.fillStyle = net != null && d.net === net ? HOT : GOLD;
+      c.fillStyle = hot?.get(d.net) ?? GOLD;
       this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill();
+    }
+    // tour parts: their pads glow and an outline marks the part (many parts have no 3D body)
+    if (this.spotComps.size) {
+      const box = new Map<number, [number, number, number, number]>();
+      for (const d of p.pads) {
+        if (!this.spotComps.has(d.comp) || !this.onLayer(d.layer, cu)) continue;
+        const comp = p.components[d.comp]; if (!comp || comp.bottom !== (side === "bottom")) continue;
+        c.fillStyle = HOT; this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill();
+        const r = Math.max(d.size[0], d.size[1]) / 2, b = box.get(d.comp) ?? [Infinity, Infinity, -Infinity, -Infinity];
+        box.set(d.comp, [Math.min(b[0], d.at[0] - r), Math.min(b[1], d.at[1] - r), Math.max(b[2], d.at[0] + r), Math.max(b[3], d.at[1] + r)]);
+      }
+      c.strokeStyle = HOT; c.lineWidth = 0.45; c.setLineDash([]);
+      for (const [x0, y0, x1, y1] of box.values()) { c.beginPath(); c.roundRect(x0 - 0.8, y0 - 0.8, x1 - x0 + 1.6, y1 - y0 + 1.6, 0.8); c.stroke(); }
     }
     c.strokeStyle = SILK; c.lineCap = "round";
     for (const t of p.tracks) if (t.layer === silk) { c.lineWidth = Math.max(0.12, t.w); c.beginPath(); c.moveTo(...t.a); c.lineTo(...t.b); c.stroke(); }
@@ -302,10 +326,55 @@ export class BoardView {
   /* ---------------- view state ---------------- */
 
   set(next: Partial<ViewOpts>) {
-    const prevNet = this.opts.netIx;
     this.opts = { ...this.opts, ...next, show: { ...this.opts.show, ...(next.show ?? {}) } };
-    if (next.netIx !== undefined && next.netIx !== prevNet) this.canvases.forEach((c) => c.paint(this.opts.netIx));
+    const hot = this.hot();
+    this.spotComps = new Set(this.opts.spot?.comps ?? []);
+    const key = JSON.stringify([hot && [...hot], [...this.spotComps]]);
+    if (key !== this.hotKey) { this.hotKey = key; this.canvases.forEach((c) => c.paint(hot)); }
     this.apply();
+  }
+
+  /** The nets lit up now: a tour stop's, else the one selected net. */
+  private hot(): Hot {
+    const { spot, netIx } = this.opts;
+    if (spot) return spot.nets.length ? new Map(spot.nets) : null;
+    return netIx == null ? null : new Map([[netIx, HOT]]);
+  }
+
+  /**
+   * Ease the camera so these parts fill the view (null: the whole board). `shift` moves
+   * the subject right by that fraction of the view, to clear a caption on the left.
+   */
+  frame(comps: number[] | null, shift = 0, below = false) {
+    if (!this.pcb) return;
+    // look from under the board for underside parts (mirror the camera through the board)
+    const off = this.camera.position.clone().sub(this.controls.target);
+    if ((off.z < 0) !== below) { off.z = -off.z; this.camera.position.copy(this.controls.target).add(off); this.camera.lookAt(this.controls.target); }
+    const pts = (comps ?? []).map((i) => this.pcb.components[i]?.at).filter(Boolean) as Pt[];
+    // measure in the camera's own axes (its direction doesn't change while it pans)
+    this.camera.updateMatrixWorld();
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1);
+    const all = pts.length ? pts : [this.pcb.bounds.min, this.pcb.bounds.max, [this.pcb.bounds.min[0], this.pcb.bounds.max[1]], [this.pcb.bounds.max[0], this.pcb.bounds.min[1]]] as Pt[];
+    const v = all.map(([x, y]) => new THREE.Vector3(x, y, this.center.z));
+    const c = v.reduce((a, b) => a.add(b), new THREE.Vector3()).multiplyScalar(1 / v.length);
+    let w = 0, h = 0;
+    for (const p of v) { const d = p.clone().sub(c); w = Math.max(w, Math.abs(d.dot(right))); h = Math.max(h, Math.abs(d.dot(up))); }
+    const pad = pts.length ? 12 : 4; // room for the parts' own size
+    const s = this.size * 0.62, a = this.host.clientWidth / Math.max(1, this.host.clientHeight);
+    const zoom = pts.length ? Math.min(2.4, Math.max(1, Math.min((s * a * (1 - shift)) / (w + pad), s / (h + pad)))) : 1;
+    // put the subject at (0.5 + shift/2) of the width
+    const target = c.clone().sub(right.clone().multiplyScalar(((s * a) / zoom) * shift));
+    this.goal = { target: pts.length ? target : this.center.clone(), zoom };
+  }
+
+  private ease() {
+    const g = this.goal; if (!g) return;
+    const k = 0.1, d = g.target.clone().sub(this.controls.target).multiplyScalar(k);
+    this.controls.target.add(d); this.camera.position.add(d);
+    this.camera.zoom += (g.zoom - this.camera.zoom) * k;
+    this.camera.updateProjectionMatrix();
+    if (d.length() < 1e-3 && Math.abs(g.zoom - this.camera.zoom) < 1e-3) this.goal = null;
   }
 
   private apply() {
@@ -316,7 +385,9 @@ export class BoardView {
     for (const s of this.sheets) {
       // sheets fan out from the middle of the stack
       s.mesh.position.z = s.z + (n / 2 - s.order) * gap;
-      const vis = s.kind === "mask" ? show.mask : s.kind === "copper" ? show.copper && (e > 0.02 || !show.mask) : true;
+      const only = this.opts.spot?.layers;
+      const vis = only ? s.kind === "copper" && only.includes(s.layer!)
+        : s.kind === "mask" ? show.mask : s.kind === "copper" ? show.copper && (e > 0.02 || !show.mask) : true;
       s.mesh.visible = vis;
       if (s.kind === "slab") {
         // the dielectric turns see-through once the stack opens, so every copper layer reads
@@ -326,7 +397,8 @@ export class BoardView {
       }
     }
     const lift = (n / 2 + 1.5) * gap + e * this.size * 0.12;
-    const netComps = netIx == null ? null : new Set(this.pcb.pads.filter((p) => p.net === netIx).map((p) => p.comp));
+    const spot = this.opts.spot;
+    const netComps = spot ? new Set(spot.comps) : netIx == null ? null : new Set(this.pcb.pads.filter((p) => p.net === netIx).map((p) => p.comp));
     for (const p of this.parts) {
       p.obj.position.copy(p.base);
       p.obj.position.z += p.bottom ? -lift : lift;
