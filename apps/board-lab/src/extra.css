@@ -182,3 +182,8 @@
   .lab-body-grid.with-sch .lab-sch { grid-column: 1; grid-row: 2; }
   .lab-body-grid.with-sch .lab-side { grid-column: 2; grid-row: 1 / 3; }
 }
+/* layout switch: board only, side by side, schematic only */
+.lab-layout { grid-template-columns: repeat(3, auto); }
+.lab-layout button { padding: 6px 12px; }
+.lab-body-grid.sch-only { grid-template-columns: minmax(0, 1fr) 330px; }
+.lab-body-grid.sch-only .lab-stage { display: none; }

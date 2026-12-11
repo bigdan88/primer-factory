@@ -51,6 +51,7 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | The Board Lab mode buttons vanished | Side panels were flex items with `min-height: 0` and scrolling bodies; when a panel below grew, the View panel shrank and scrolled its own top out of sight | Panels in a scrolling column get `flex: none` and no inner scroll; the column scrolls as a whole. |
 | Sheet symbols didn't link to their sheets | The top sheet names some sheets without the extension (`Codec`, not `Codec.SchDoc`) | Compare sheet names with `sheetKey()` (lower case, no folder, no `.SchDoc`). |
 | A schematic part matched one board part out of six | A multichannel sheet (used once per channel) repeats designators on the board: the Elk Pi has six R1s | Map a designator to *all* board parts and light every copy. |
+| The board kept turning after jumping to Top view mid-drag | OrbitControls' damping keeps applying the glide left over from the drag (`_sphericalDelta`, `_panOffset`) after we set the camera | Zero those before any preset view (`BoardView.still()`). |
 
 ## Tooling
 

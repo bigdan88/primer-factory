@@ -8,11 +8,12 @@ import { SchematicView } from "./SchematicView";
 const SAMPLE = `${import.meta.env.BASE_URL}samples/ElkPi.PcbDoc`;
 const SAMPLE_SCH = `${import.meta.env.BASE_URL}samples/sch/`;
 type Mode = "assembled" | "exploded" | "section";
+export type Layout = "board" | "both" | "schematic";
 
 /** Nets worth a one-click chip: power rails and ground, by name. */
 const isRail = (n: string) => /^(\+?\d+V\d*\w*|\d+V\d+\w*|V(CC|DD|IN|BAT|BUS|SYS)\w*|\w*GND\w*|3V3\w*|1V8\w*|5V\w*)$/i.test(n);
 
-export function BoardLab({ dark }: { dark: boolean }) {
+export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<BoardView | null>(null);
   const [pcb, setPcb] = useState<Pcb | null>(null);
@@ -31,12 +32,15 @@ export function BoardLab({ dark }: { dark: boolean }) {
   const [find, setFind] = useState("");
   const [sheets, setSheets] = useState<Sheet[]>([]);
   const [sheetIx, setSheetIx] = useState(0);
-  const [schOpen, setSchOpen] = useState(true);
   /** the user picked a sheet: light all of its parts on the board */
   const [sheetLit, setSheetLit] = useState(false);
   const [schFocus, setSchFocus] = useState<{ boxes: [Pt, Pt][]; key: string } | null>(null);
   const tour = useMemo(() => tourFor(pcb), [pcb]);
   const stopRef = useRef(stop); stopRef.current = stop;
+  // beside the schematic the board reads best straight from above, like the drawing
+  const topDown = layout === "both";
+  const reset = useRef(() => {});
+  reset.current = () => { const v = view.current; if (!v) return; if (topDown) v.top(); else v.home(); };
 
   useEffect(() => {
     const v = new BoardView(host.current!);
@@ -55,7 +59,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
       if (e.target instanceof Element && e.target.closest("input, textarea")) return;
       if (e.key === "q" || e.key === "Q") v.turn(-1);
       if (e.key === "e" || e.key === "E") v.turn(1);
-      if (e.key === "0") v.home();
+      if (e.key === "0") reset.current();
       if (stopRef.current != null) {
         if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); document.querySelector<HTMLButtonElement>(".tour-next")?.click(); }
         if (e.key === "ArrowLeft") document.querySelector<HTMLButtonElement>(".tour-prev")?.click();
@@ -82,7 +86,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
     if (sch.length) {
       try {
         const list = await Promise.all(sch.map(async (f) => readSchDoc(new Uint8Array(await f.arrayBuffer()), f.name)));
-        setSheets(hierarchy(list)); setSheetIx(0); setSchOpen(true);
+        setSheets(hierarchy(list)); setSheetIx(0);
       } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
     }
     if (pcbFile) {
@@ -100,6 +104,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
       const p = readPcbDoc(bytes, name);
       setPcb(p);
       await view.current!.load(p, (msg, f) => setStatus({ msg, f }));
+      reset.current();
       setStatus(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e)); setStatus(null);
@@ -118,11 +123,12 @@ export function BoardLab({ dark }: { dark: boolean }) {
   const [echo, setEcho] = useState<number[]>([]);
   // the sheet the user picked → all its parts light up on the board
   const sheetComps = useMemo(() => (sheetLit && sheets[sheetIx] ? [...new Set(sheets[sheetIx].parts.flatMap((p) => desig.get(p.designator) ?? []))] : []), [sheetLit, sheets, sheetIx, desig]);
+  useEffect(() => { if (pcb && showBoard) reset.current(); }, [layout]); // eslint-disable-line react-hooks/exhaustive-deps
   const wasTouring = useRef(false);
   useEffect(() => {
     const v = view.current; if (!v || !pcb) return;
     if (stop == null || !tour) {
-      if (wasTouring.current) { setShow((sh) => ({ ...sh, top: true, bottom: true, mask: true })); setMode("assembled"); v.frame(null, 0, false); }
+      if (wasTouring.current) { setShow((sh) => ({ ...sh, top: true, bottom: true, mask: true })); setMode("assembled"); reset.current(); }
       wasTouring.current = false;
       return;
     }
@@ -282,10 +288,11 @@ export function BoardLab({ dark }: { dark: boolean }) {
     if (netInfo) return new Set(netInfo.reach.map((r) => r.c.designator));
     return new Set<string>();
   }, [stopDesigs, netInfo]);
-  const showSch = schOpen && sheets.length > 0;
+  const showSch = layout !== "board" && sheets.length > 0;
+  const showBoard = layout !== "schematic" || sheets.length === 0;
 
   return (
-    <div className={`lab-body-grid mode-${mode}${showSch ? " with-sch" : ""}`} data-dark={dark} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
+    <div className={`lab-body-grid mode-${mode}${showSch ? (showBoard ? " with-sch" : " sch-only") : ""}`} data-dark={dark} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
       e.preventDefault();
       openFiles([...e.dataTransfer.files]);
     }}>
@@ -294,10 +301,9 @@ export function BoardLab({ dark }: { dark: boolean }) {
         <div ref={host} className="lab-canvas" />
         <div className="lab-tools">
           <button onClick={() => view.current?.turn(-1)} title="Rotate left 45° (Q)">⟲</button>
-          <button onClick={() => view.current?.home()} title="Reset view (0)">⌂</button>
+          <button onClick={() => reset.current()} title="Reset view (0)">⌂</button>
           <button onClick={() => view.current?.top()} title="Top view">▢</button>
           <button onClick={() => view.current?.turn(1)} title="Rotate right 45° (E)">⟳</button>
-          {sheets.length > 0 && <button className={`sch-toggle${schOpen ? " on" : ""}`} onClick={() => setSchOpen(!schOpen)} title="Show the schematic beside the board">Schematic</button>}
         </div>
         {status && (
           <div className="lab-status">
@@ -363,7 +369,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
           {pcb?.name === "ElkPi.PcbDoc" && (
             <p className="lab-credit">Sample: <a href="https://github.com/elk-audio/elk-pi-hardware" target="_blank" rel="noreferrer">Elk Pi hardware</a> by Elk Audio, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noreferrer">CC BY-SA 4.0</a>. Shown unmodified; the tour is our annotation.</p>
           )}
-          {tour && (
+          {tour && showBoard && (
             <button className="lab-play" onClick={() => setStop(stop == null ? 0 : null)}>
               <span>{stop == null ? "▶" : "■"}</span>{stop == null ? `Take the tour · ${tour.length} stops` : "End the tour"}
             </button>

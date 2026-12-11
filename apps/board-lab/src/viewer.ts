@@ -162,8 +162,16 @@ export class BoardView {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Drop whatever glide the orbit controls still owe from the last drag, so a jump to a
+   *  preset view lands and stays put (damping would otherwise keep turning the camera). */
+  private still() {
+    const c = this.controls as unknown as { _sphericalDelta: THREE.Spherical; _panOffset: THREE.Vector3; _scale: number };
+    c._sphericalDelta.set(0, 0, 0); c._panOffset.set(0, 0, 0); c._scale = 1;
+  }
+
   /** Put the camera at the iso angle, turned `yaw` about the board's centre. */
   home() {
+    this.still();
     this.goal = null;
     // (always from above)
     const d = 400, el = Math.atan(1 / Math.SQRT2); // true isometric elevation, 35.26°
@@ -173,7 +181,15 @@ export class BoardView {
     this.camera.updateProjectionMatrix();
   }
   turn(dir: 1 | -1) { this.yaw += dir * Math.PI / 4; this.home(); }
-  top() { this.camera.position.set(this.center.x, this.center.y - 0.001, this.center.z + 400); this.controls.target.copy(this.center); }
+  /** Straight down onto the board, whole board in view. */
+  top() {
+    this.still();
+    this.goal = null;
+    this.camera.position.set(this.center.x, this.center.y - 0.001, this.center.z + 400);
+    this.controls.target.copy(this.center);
+    this.camera.zoom = 1;
+    this.camera.updateProjectionMatrix();
+  }
 
   /* ---------------- build ---------------- */
 
@@ -466,6 +482,7 @@ export class BoardView {
    */
   frame(comps: number[] | null, shift = 0, below = false) {
     if (!this.pcb) return;
+    this.still();
     // look from under the board for underside parts (mirror the camera through the board)
     const off = this.camera.position.clone().sub(this.controls.target);
     if ((off.z < 0) !== below) { off.z = -off.z; this.camera.position.copy(this.controls.target).add(off); this.camera.lookAt(this.controls.target); }

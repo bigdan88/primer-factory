@@ -38,7 +38,7 @@ ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
 
 **Board.** Press **Take the tour**. Each stop lights up one block: the parts glow (or get an outline and coral pads if the file has no 3D body for them), its nets light up in their own colours with a legend, and the camera eases onto it. If most of a stop's parts sit on the underside, the camera goes under the board. Keys: `→` or `Space` next, `←` back, `Esc` ends the tour. Outside the tour, click any part to see its nets, or pick a rail chip.
 
-**Board and schematic together.** The schematic sits beside the board (below it on narrow screens; the **Schematic** button hides it). They follow each other:
+**Board and schematic together.** The header switch picks **Board**, **Side by side** (the default) or **Schematic**; the choice is kept in the URL (`#board`, `#both`, `#schematic`). Side by side, the board is seen straight from above, like the drawing, and ⌂ returns there; on its own it gets the angled view. On narrow screens the schematic goes under the board. They follow each other:
 - Click a part on the schematic: it's picked on the board, zoomed to and its details open. A sheet used once per channel (the Elk Pi's audio input filter, six times) repeats its designators on the board, so every copy lights up.
 - Pick a part on the board (click, search, a "Where it goes" row): the schematic opens its sheet and zooms to it.
 - Click a net label, power symbol or port on the schematic: the net traces on the board. Pick a net on the board: its labels light on the schematic, which switches to a sheet that shows it if needed.
