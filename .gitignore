@@ -1,7 +1,6 @@
 node_modules
 dist
 .vercel
-samples/
-apps/board-lab/public/samples/
-apps/device-lab/public/samples/
+# source copies of the demo files (the apps' own copies are tracked)
+/samples/
 apps/*/dist-artifact/

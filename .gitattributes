@@ -1,0 +1,7 @@
+# Altium design files and meshes: store byte for byte
+*.PcbDoc binary
+*.pcbdoc binary
+*.SchDoc binary
+*.schdoc binary
+*.PrjPcb -text
+*.mesh binary
