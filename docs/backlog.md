@@ -27,7 +27,7 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 - [x] Split into two apps; Board Lab shows the schematic beside the board and cross-probes parts, nets, sheets and tour stops.
 - [ ] Schematic: wires are drawn but not connected, so clicking a wire does nothing (only net labels, power symbols and ports are clickable). Building the connectivity (wire endpoints, junctions, pin hotspots) would let any wire light its net.
 - [ ] Schematic: embedded images (the logo in the title block) aren't drawn; they live in the `Storage` stream.
-- [ ] The old https://cad-lab.vercel.app still serves the combined app; point it at the hub or delete the Vercel project.
+- [x] The old https://cad-lab.vercel.app redirects to the hub (a static `vercel.json` redirect deployed to the `cad-lab` project; there is no app folder for it any more).
 - [ ] The samples are still gitignored, so only a machine that has them in `apps/board-lab/public/samples/` and `apps/device-lab/public/samples/` can deploy the labs. Consider a `scripts/fetch-samples.mjs` that downloads them from their source repos.
 - [x] Device: labels with leader lines in the exploded view, and a one-click animated take-apart / reassemble (`P`).
 - [x] Board: a guided tour (`src/tour.ts`) that lights up each block (parts, nets, inner layers) with a takeaway per stop. Written for the Elk Pi sample.
