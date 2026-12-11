@@ -7,6 +7,14 @@ import { SchematicView } from "./SchematicView";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/ElkPi.PcbDoc`;
 const SAMPLE_SCH = `${import.meta.env.BASE_URL}samples/sch/`;
+/** Hosts that only serve common file types (Claude artifacts) get the samples packed as base64 JSON
+ *  (`npm run build:artifact`); the project file, an INI, becomes .txt. */
+const PACKED = import.meta.env.VITE_PACKED_SAMPLES === "1";
+const sampleBytes = (url: string) => PACKED
+  ? fetch(url + ".json").then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.json(); })
+      .then((b64: string) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
+  : fetch(url).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
+      .then((b) => new Uint8Array(b));
 type Mode = "assembled" | "exploded" | "section";
 export type Layout = "board" | "both" | "schematic";
 
@@ -67,13 +75,13 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
       }
     };
     window.addEventListener("keydown", key);
-    fetch(SAMPLE).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
-      .then((b) => open(new Uint8Array(b), "ElkPi.PcbDoc"))
+    sampleBytes(SAMPLE)
+      .then((b) => open(b, "ElkPi.PcbDoc"))
       .catch((e) => { setError(String(e.message ?? e)); setStatus(null); });
     // the sample's schematic: the project file lists the sheets
-    fetch(SAMPLE_SCH + "ElkPi.PrjPcb").then((r) => (r.ok ? r.text() : Promise.reject(new Error("no project"))))
-      .then((prj) => Promise.all(projectSheets(prj).map((f) => fetch(SAMPLE_SCH + encodeURIComponent(f))
-        .then((r) => r.arrayBuffer()).then((b) => readSchDoc(new Uint8Array(b), f)))))
+    fetch(SAMPLE_SCH + "ElkPi.PrjPcb" + (PACKED ? ".txt" : "")).then((r) => (r.ok ? r.text() : Promise.reject(new Error("no project"))))
+      .then((prj) => Promise.all(projectSheets(prj).map((f) => sampleBytes(SAMPLE_SCH + encodeURIComponent(f))
+        .then((b) => readSchDoc(b, f)))))
       .then((list) => { setSheets(hierarchy(list)); setSheetIx(0); })
       .catch(() => setSheets([]));
     return () => { window.removeEventListener("keydown", key); v.dispose(); };

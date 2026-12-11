@@ -90,6 +90,21 @@
         "--strictPort"
       ],
       "port": 5178
+    },
+    {
+      "name": "board-lab-artifact",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "vite",
+        "preview",
+        "apps/board-lab",
+        "--outDir",
+        "dist-artifact",
+        "--port",
+        "5180",
+        "--strictPort"
+      ],
+      "port": 5180
     }
   ]
 }

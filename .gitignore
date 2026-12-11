@@ -4,3 +4,4 @@ dist
 samples/
 apps/board-lab/public/samples/
 apps/device-lab/public/samples/
+apps/*/dist-artifact/
