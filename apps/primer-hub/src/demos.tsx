@@ -68,7 +68,7 @@ export const DEMOS: Demo[] = [
     kind: "Lab",
     blurb: "A real 4-layer Altium board and its 15-sheet schematic, side by side. Click a part or net on either one and the other jumps to it. Tour the board block by block and trace any net to every pin.",
     items: ["Board + schematic", "Cross-probe parts and nets", "Board tour", "Trace a net", "Explode the layers"],
-    url: "https://board-lab.vercel.app",
+    url: "https://board-lab-two.vercel.app",
     logo: (
       <svg viewBox="0 0 40 40" aria-hidden>
         <rect x="6" y="20" width="28" height="12" rx="2" transform="skewY(-12)" fill="var(--accent)" opacity=".25" />
@@ -84,7 +84,7 @@ export const DEMOS: Demo[] = [
     kind: "Lab",
     blurb: "Open a STEP assembly in the browser and take it apart: an animated teardown with labels, an exploded view, and a section cut on any axis.",
     items: ["Take it apart", "Labels", "Explode", "Cut a section", "Isolate a part"],
-    url: "https://device-lab.vercel.app",
+    url: "https://device-lab-taupe.vercel.app",
     logo: (
       <svg viewBox="0 0 40 40" aria-hidden>
         <rect x="8" y="22" width="24" height="10" rx="2" fill="var(--accent)" opacity=".25" />

@@ -4,8 +4,8 @@ Two apps open real engineering files and turn them into something you can presen
 
 | App | Opens | Run | Live |
 |---|---|---|---|
-| `apps/board-lab` | an Altium board (`.PcbDoc`) and its schematic sheets (`.SchDoc`), side by side | `npm run dev -w apps/board-lab` (port 5176) | https://board-lab.vercel.app |
-| `apps/device-lab` | a STEP assembly | `npm run dev -w apps/device-lab` (port 5178) | https://device-lab.vercel.app |
+| `apps/board-lab` | an Altium board (`.PcbDoc`) and its schematic sheets (`.SchDoc`), side by side | `npm run dev -w apps/board-lab` (port 5176) | https://board-lab-two.vercel.app |
+| `apps/device-lab` | a STEP assembly | `npm run dev -w apps/device-lab` (port 5178) | https://device-lab-taupe.vercel.app |
 
 They used to be one app, CAD Lab, with two tabs. The sample files are gitignored (see [backlog](../backlog.md)): `apps/board-lab/public/samples/` holds `ElkPi.PcbDoc` and `sch/` (the 15 `.SchDoc` sheets and `ElkPi.PrjPcb`); `apps/device-lab/public/samples/` holds `PocketLab.mesh`.
 
