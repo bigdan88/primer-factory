@@ -1,16 +1,11 @@
 import { useEffect, useState } from "react";
 import { HUB_URL } from "@primer/kit";
 import { BoardLab } from "./App";
-import { DeviceLab } from "./DeviceLab";
 
-type Tab = "board" | "device";
-
-/** The CAD Lab shell: one header, two labs (Altium board, STEP device). */
+/** Board Lab: one header, one lab. */
 export function Lab() {
-  const [tab, setTab] = useState<Tab>(() => (location.hash === "#device" ? "device" : "board"));
   const [dark, setDark] = useState(false);
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
-  useEffect(() => { history.replaceState(null, "", `#${tab}`); }, [tab]);
   return (
     <div className="lab">
       <header className="lab-head">
@@ -20,17 +15,14 @@ export function Lab() {
           <rect x="12" y="6" width="10" height="7" rx="1.5" transform="skewY(-12)" fill="var(--accent-2)" />
         </svg>
         <div>
-          <h1>CAD Lab</h1>
-          <p>Open real CAD files · explode · cut · explain</p>
+          <h1>Board Lab</h1>
+          <p>An Altium board and its schematic · tour · trace · cross-probe</p>
         </div>
-        <nav className="seg lab-tabs">
-          <button className={tab === "board" ? "on" : ""} onClick={() => setTab("board")}>Board · Altium</button>
-          <button className={tab === "device" ? "on" : ""} onClick={() => setTab("device")}>Device · STEP</button>
-        </nav>
+        <span className="lab-spacer" />
         <a className="hub-link" href={HUB_URL} title="Every demo in one place">All demos</a>
         <button className="lab-theme" onClick={() => setDark(!dark)} title="Light / dark">{dark ? "☀" : "☾"}</button>
       </header>
-      {tab === "board" ? <BoardLab dark={dark} /> : <DeviceLab />}
+      <BoardLab dark={dark} />
     </div>
   );
 }

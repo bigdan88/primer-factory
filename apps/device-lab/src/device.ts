@@ -15,7 +15,7 @@ export interface DeviceOpts { explode: number; section: { axis: 0 | 1 | 2; at: n
 /** Read a .mesh file written by scripts/step-to-mesh.mjs. */
 export function readMesh(buf: ArrayBuffer): { source: string; parts: Part[] } {
   const u8 = new Uint8Array(buf);
-  if (new TextDecoder().decode(u8.slice(0, 5)) !== "MESH1") throw new Error("Not a CAD Lab .mesh file");
+  if (new TextDecoder().decode(u8.slice(0, 5)) !== "MESH1") throw new Error("Not a Device Lab .mesh file");
   const hl = new DataView(buf).getUint32(5, true);
   const head = JSON.parse(new TextDecoder().decode(u8.slice(9, 9 + hl))) as { source: string; vertices: number; indices: number; parts: { name: string; vertex: [number, number]; index: [number, number] }[] };
   let off = 9 + hl;

@@ -1,15 +1,21 @@
-# CAD Lab: real CAD files in the browser
+# Board Lab and Device Lab: real CAD files in the browser
 
-`apps/cad-lab` opens real engineering files and turns them into something you can present: a board you can take apart layer by layer and tour block by block, and a device you can take apart, label and cut open. Everything runs in the browser. Files are never uploaded.
+Two apps open real engineering files and turn them into something you can present. Everything runs in the browser. Files are never uploaded.
 
-Run it with `npm run dev -w apps/cad-lab` (port 5176). It is local only for now: the sample files are gitignored (see [backlog](../backlog.md)).
+| App | Opens | Run | Live |
+|---|---|---|---|
+| `apps/board-lab` | an Altium board (`.PcbDoc`) and its schematic sheets (`.SchDoc`), side by side | `npm run dev -w apps/board-lab` (port 5176) | https://board-lab.vercel.app |
+| `apps/device-lab` | a STEP assembly | `npm run dev -w apps/device-lab` (port 5178) | https://device-lab.vercel.app |
+
+They used to be one app, CAD Lab, with two tabs. The sample files are gitignored (see [backlog](../backlog.md)): `apps/board-lab/public/samples/` holds `ElkPi.PcbDoc` and `sch/` (the 15 `.SchDoc` sheets and `ElkPi.PrjPcb`); `apps/device-lab/public/samples/` holds `PocketLab.mesh`.
 
 ## What it reads
 
-| Tab | Format | How |
+| App | Format | How |
 |---|---|---|
-| Board · Altium | `.PcbDoc` (binary, Altium 6+) | `src/altium.ts`: an OLE compound file read with `cfb`. Text records are `[u32 len]["\|KEY=VAL…"]`; binary records are `[u8 type][u32 len][body]`. Units are 1/10 000 mil. Embedded STEP models are in `Models/N`, zlib-compressed. |
-| Device · STEP | `.step` / `.stp`, or a pre-converted `.mesh` | `src/device.ts`: OpenCascade compiled to WebAssembly (`occt-import-js`, in `public/occt/`) tessellates the STEP in a Web Worker. Big files take 30 s or more, so convert them once with `node apps/cad-lab/scripts/step-to-mesh.mjs in.step out.mesh`. |
+| Board Lab | `.PcbDoc` (binary, Altium 6+) | `src/altium.ts`: an OLE compound file read with `cfb`. Text records are `[u32 len]["\|KEY=VAL…"]`; binary records are `[u8 type][u32 len][body]`. Units are 1/10 000 mil. Embedded STEP models are in `Models/N`, zlib-compressed. |
+| Board Lab | `.SchDoc` (binary) | `src/schematic.ts`: the same OLE container; the `FileHeader` stream is `[u16 len][u8 0][u8 type]["\|KEY=VAL…"]` records. The first is the file header; a record's `OwnerIndex` counts from the one after it. Component children (pins, graphics, designator) are stored already placed in sheet coordinates. Units are 10 mil, y up. |
+| Device Lab | `.step` / `.stp`, or a pre-converted `.mesh` | `src/device.ts`: OpenCascade compiled to WebAssembly (`occt-import-js`, in `public/occt/`) tessellates the STEP in a Web Worker. Big files take 30 s or more, so convert them once with `node apps/device-lab/scripts/step-to-mesh.mjs in.step out.mesh`. |
 | AutoCAD | `.dwg` | Not readable in the browser (closed format; needs the ODA converter or Autodesk's cloud service). Ask for a **STEP export** instead. |
 
 ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
@@ -18,17 +24,26 @@ ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
 
 | File | Does |
 |---|---|
+| `board-lab/src/schematic.ts` | `readSchDoc(bytes, name)`: every sheet as flat SVG-ready shapes (y flipped), plus clickable parts (with boxes), sheet symbols and net names. `hierarchy()` orders sheets top-down; `projectSheets()` reads a `.PrjPcb`. |
+| `board-lab/src/SchematicView.tsx` | The schematic panel: sheet tabs, wheel zoom, drag pan, highlights, click handlers. |
 | `altium.ts` | `readPcbDoc(bytes, name)`: outline, layer stack, nets, components, tracks, arcs, pads, vias, regions (pours), 3D bodies, embedded models. |
 | `viewer.ts` | `BoardView`: each copper layer and mask is a canvas-textured sheet so the stack can explode; dielectric slabs; parts from the embedded STEP models or extruded bodies; section plane; net and tour highlighting; camera easing. |
 | `tour.ts` | Guided tours, one list of stops per board file. |
-| `App.tsx` | The Board tab UI. |
+| `App.tsx` | Board Lab's UI, including the cross-probing between board and schematic. |
 | `device.ts` | `DeviceView`: assembly layout (explode axis, stacking order), section caps, labels with leader lines, the animated take-apart. |
-| `DeviceLab.tsx` | The Device tab UI, and presenter names for the sample's parts. |
-| `step.ts` | STEP → three.js, shared materials with coral section caps. |
+| `DeviceLab.tsx` | Device Lab's UI, and presenter names for the sample's parts. |
+| `step.ts` | STEP → three.js, shared materials with coral section caps. Both apps keep a copy (the board uses it for embedded part models). |
 
 ## Presenting
 
 **Board.** Press **Take the tour**. Each stop lights up one block: the parts glow (or get an outline and coral pads if the file has no 3D body for them), its nets light up in their own colours with a legend, and the camera eases onto it. If most of a stop's parts sit on the underside, the camera goes under the board. Keys: `→` or `Space` next, `←` back, `Esc` ends the tour. Outside the tour, click any part to see its nets, or pick a rail chip.
+
+**Board and schematic together.** The schematic sits beside the board (below it on narrow screens; the **Schematic** button hides it). They follow each other:
+- Click a part on the schematic: it's picked on the board, zoomed to and its details open. A sheet used once per channel (the Elk Pi's audio input filter, six times) repeats its designators on the board, so every copy lights up.
+- Pick a part on the board (click, search, a "Where it goes" row): the schematic opens its sheet and zooms to it.
+- Click a net label, power symbol or port on the schematic: the net traces on the board. Pick a net on the board: its labels light on the schematic, which switches to a sheet that shows it if needed.
+- Click a sheet tab (a subsystem): all its parts light up on the board. Click a block on the top sheet to open its sheet.
+- During the tour, each stop opens the sheet that holds most of its parts and frames them.
 
 **Hide layers.** Click any row in the layer stack (overlay, solder mask, a copper layer, a dielectric) to hide it; **show all** brings everything back. Hiding the top overlay and top solder mask shows the bare top copper.
 
@@ -42,7 +57,7 @@ ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
 
 Press ▢ for a straight-down view when you want to scrutinise routing. Turn the switch off to get the normal view with the net highlighted.
 
-**Device.** Press **Take it apart** (or `P`): parts come off one at a time, outermost first, and labels with leader lines name each one. Click a label to isolate that part. Press `P` again to put it back. Then show **section** and drag the cut.
+**Device Lab.** Press **Take it apart** (or `P`): parts come off one at a time, outermost first, and labels with leader lines name each one. Click a label to isolate that part. Press `P` again to put it back. Then show **section** and drag the cut.
 
 ## Writing a board tour
 

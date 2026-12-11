@@ -2,4 +2,5 @@ node_modules
 dist
 .vercel
 samples/
-apps/cad-lab/public/samples/
+apps/board-lab/public/samples/
+apps/device-lab/public/samples/

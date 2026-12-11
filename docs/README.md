@@ -15,7 +15,7 @@ A **primer** is an interactive, illustrated tutorial. It has isometric drawings 
 | Draw things with the iso engine | [engine/iso-engine.md](engine/iso-engine.md) |
 | Understand or tune the animations | [engine/motion.md](engine/motion.md) |
 | Show signals: live scope, test points, current flow | [engine/signals.md](engine/signals.md) |
-| Open Altium boards or STEP devices, tour them, take them apart | [engine/cad-lab.md](engine/cad-lab.md) |
+| Open an Altium board with its schematic, or a STEP device; tour, cross-probe, take apart | [engine/cad-labs.md](engine/cad-labs.md) |
 | Check my work in the browser | [recipes/verifying.md](recipes/verifying.md) |
 | Avoid mistakes we already made | [learnings.md](learnings.md) |
 | See where the look came from | [reference/design-origins.md](reference/design-origins.md) |
@@ -31,7 +31,8 @@ Every demo is listed on the hub, **https://primer-hub-wine.vercel.app** (`apps/p
 |---|---|---|
 | Learn Arduino | the board · blink · button · knob · PWM fade · Serial | https://learn-arduino-delta.vercel.app |
 | Learn Git | three areas · history · branch · merge · undo · remotes | https://learn-git-pi-six.vercel.app |
-| CAD Lab (experiment) | **Board**: open an Altium `.PcbDoc`, explode the layer stack, cut a section, light up a net, take a guided tour of its blocks. **Device**: open a STEP assembly, explode it, cut it on x/y/z, isolate a part, animated take-apart with labels | https://cad-lab.vercel.app |
+| Board Lab (experiment) | An Altium `.PcbDoc` and its `.SchDoc` schematic side by side, cross-probed by part and net; explode the layer stack, cut a section, trace a net, take a guided tour of its blocks | https://board-lab.vercel.app |
+| Device Lab (experiment) | Open a STEP assembly, explode it, cut it on x/y/z, isolate a part, animated take-apart with labels | https://device-lab.vercel.app |
 | Learn Power Supplies | meet · rectify · smooth · buck · boost · flyback · feedback | https://learn-power-supplies.vercel.app |
 
 ## The short version

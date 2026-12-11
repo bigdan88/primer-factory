@@ -21,10 +21,14 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 - [ ] Deploy **Learn Arduino** (`npm run deploy -- learn-arduino`).
 - [ ] Next primer ideas: HTTP request lifecycle, how DNS works, Docker containers, SQL joins, a CI pipeline.
 
-## CAD Lab (`apps/cad-lab`)
+## Board Lab and Device Lab (`apps/board-lab`, `apps/device-lab`)
 
 - [x] Published at https://cad-lab.vercel.app, with credits for the samples (Elk Pi, CC BY-SA 4.0; Pocket Lab Power Supply, CERN-OHL-S-2.0) in the app and on the hub.
-- [ ] The samples are still gitignored, so only a machine that has them in `apps/cad-lab/public/samples/` can deploy CAD Lab. Consider a `scripts/fetch-samples.mjs` that downloads them from their source repos.
+- [x] Split into two apps; Board Lab shows the schematic beside the board and cross-probes parts, nets, sheets and tour stops.
+- [ ] Schematic: wires are drawn but not connected, so clicking a wire does nothing (only net labels, power symbols and ports are clickable). Building the connectivity (wire endpoints, junctions, pin hotspots) would let any wire light its net.
+- [ ] Schematic: embedded images (the logo in the title block) aren't drawn; they live in the `Storage` stream.
+- [ ] The old https://cad-lab.vercel.app still serves the combined app; point it at the hub or delete the Vercel project.
+- [ ] The samples are still gitignored, so only a machine that has them in `apps/board-lab/public/samples/` and `apps/device-lab/public/samples/` can deploy the labs. Consider a `scripts/fetch-samples.mjs` that downloads them from their source repos.
 - [x] Device: labels with leader lines in the exploded view, and a one-click animated take-apart / reassemble (`P`).
 - [x] Board: a guided tour (`src/tour.ts`) that lights up each block (parts, nets, inner layers) with a takeaway per stop. Written for the Elk Pi sample.
 - [x] Board: trace view for a net (x-ray, colour by layer, vias, a tag on every pin it reaches, a clickable where-it-goes list).

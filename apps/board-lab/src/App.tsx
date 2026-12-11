@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { readPcbDoc, type Pcb } from "./altium";
 import { BoardView } from "./viewer";
 import { tourFor, resolveStop } from "./tour";
+import { readSchDoc, projectSheets, hierarchy, type Sheet, type Pt } from "./schematic";
+import { SchematicView } from "./SchematicView";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/ElkPi.PcbDoc`;
+const SAMPLE_SCH = `${import.meta.env.BASE_URL}samples/sch/`;
 type Mode = "assembled" | "exploded" | "section";
 
 /** Nets worth a one-click chip: power rails and ground, by name. */
@@ -26,6 +29,12 @@ export function BoardLab({ dark }: { dark: boolean }) {
   const [trace, setTrace] = useState(true);
   const [hidden, setHidden] = useState<string[]>([]);
   const [find, setFind] = useState("");
+  const [sheets, setSheets] = useState<Sheet[]>([]);
+  const [sheetIx, setSheetIx] = useState(0);
+  const [schOpen, setSchOpen] = useState(true);
+  /** the user picked a sheet: light all of its parts on the board */
+  const [sheetLit, setSheetLit] = useState(false);
+  const [schFocus, setSchFocus] = useState<{ boxes: [Pt, Pt][]; key: string } | null>(null);
   const tour = useMemo(() => tourFor(pcb), [pcb]);
   const stopRef = useRef(stop); stopRef.current = stop;
 
@@ -38,7 +47,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
     const el = v.renderer.domElement;
     const pd = (e: PointerEvent) => { down = [e.clientX, e.clientY]; };
     const pu = (e: PointerEvent) => {
-      if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) setComp(v.pick(e.clientX, e.clientY));
+      if (down && Math.hypot(e.clientX - down[0], e.clientY - down[1]) < 4) { setSheetLit(false); setEcho([]); setComp(v.pick(e.clientX, e.clientY)); }
       down = null;
     };
     el.addEventListener("pointerdown", pd); el.addEventListener("pointerup", pu);
@@ -57,8 +66,31 @@ export function BoardLab({ dark }: { dark: boolean }) {
     fetch(SAMPLE).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
       .then((b) => open(new Uint8Array(b), "ElkPi.PcbDoc"))
       .catch((e) => { setError(String(e.message ?? e)); setStatus(null); });
+    // the sample's schematic: the project file lists the sheets
+    fetch(SAMPLE_SCH + "ElkPi.PrjPcb").then((r) => (r.ok ? r.text() : Promise.reject(new Error("no project"))))
+      .then((prj) => Promise.all(projectSheets(prj).map((f) => fetch(SAMPLE_SCH + encodeURIComponent(f))
+        .then((r) => r.arrayBuffer()).then((b) => readSchDoc(new Uint8Array(b), f)))))
+      .then((list) => { setSheets(hierarchy(list)); setSheetIx(0); })
+      .catch(() => setSheets([]));
     return () => { window.removeEventListener("keydown", key); v.dispose(); };
   }, []);
+
+  /** Files from the picker or a drop: a .PcbDoc, any number of .SchDoc sheets, or both. */
+  async function openFiles(files: File[]) {
+    const sch = files.filter((f) => /\.schdoc$/i.test(f.name));
+    const pcbFile = files.find((f) => /\.pcbdoc$/i.test(f.name));
+    if (sch.length) {
+      try {
+        const list = await Promise.all(sch.map(async (f) => readSchDoc(new Uint8Array(await f.arrayBuffer()), f.name)));
+        setSheets(hierarchy(list)); setSheetIx(0); setSchOpen(true);
+      } catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+    }
+    if (pcbFile) {
+      if (!sch.length) setSheets([]);
+      await open(new Uint8Array(await pcbFile.arrayBuffer()), pcbFile.name);
+    }
+    if (!sch.length && !pcbFile) setError("Drop an Altium .PcbDoc and/or its .SchDoc sheets.");
+  }
 
   async function open(bytes: Uint8Array, name: string) {
     setError(null); setNet(null); setComp(null); setStop(null); setHidden([]); setFind("");
@@ -76,6 +108,16 @@ export function BoardLab({ dark }: { dark: boolean }) {
 
   // a tour stop sets the view, lights its block and moves the camera to it
   const spot = useMemo(() => (pcb && tour && stop != null ? resolveStop(pcb, tour[stop]) : null), [pcb, tour, stop]);
+  // designator → board parts; a sheet used once per channel repeats its designators on the board
+  const desig = useMemo(() => {
+    const m = new Map<string, number[]>();
+    pcb?.components.forEach((c, i) => m.set(c.designator, [...(m.get(c.designator) ?? []), i]));
+    return m;
+  }, [pcb]);
+  /** every board copy of the part picked on the schematic (one per channel) */
+  const [echo, setEcho] = useState<number[]>([]);
+  // the sheet the user picked → all its parts light up on the board
+  const sheetComps = useMemo(() => (sheetLit && sheets[sheetIx] ? [...new Set(sheets[sheetIx].parts.flatMap((p) => desig.get(p.designator) ?? []))] : []), [sheetLit, sheets, sheetIx, desig]);
   const wasTouring = useRef(false);
   useEffect(() => {
     const v = view.current; if (!v || !pcb) return;
@@ -95,13 +137,14 @@ export function BoardLab({ dark }: { dark: boolean }) {
 
   useEffect(() => {
     // a picked part (no net, no tour) is highlighted on its own
-    const pickSpot = !spot && comp != null && net == null ? { comps: [comp], nets: [] } : null;
-    view.current?.set({ spot: spot ?? pickSpot, hidden,
+    const pickSpot = !spot && comp != null && net == null ? { comps: echo.length > 1 ? echo : [comp], nets: [] } : null;
+    const sheetSpot = !spot && sheetComps.length ? { comps: sheetComps, nets: [] } : null;
+    view.current?.set({ spot: spot ?? sheetSpot ?? pickSpot, hidden,
       explode: mode === "exploded" ? explode : mode === "section" ? explode * 0.25 : 0,
       section: mode === "section" ? cut : null,
       netIx: net, show, trace: trace && net != null && stop == null,
     });
-  }, [mode, explode, cut, net, show, pcb, spot, trace, comp, hidden]);
+  }, [mode, explode, cut, net, show, pcb, spot, trace, comp, hidden, sheetComps, echo]);
 
   const stats = useMemo(() => {
     if (!pcb) return null;
@@ -170,7 +213,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
       .sort((a, b) => a.s - b.s || a.c.designator.localeCompare(b.c.designator, undefined, { numeric: true }))
       .slice(0, 40).map((x) => x.c);
   }, [pcb, find]);
-  const goTo = (i: number) => { setNet(null); setStop(null); setComp(i); view.current?.frame([i]); };
+  const goTo = (i: number) => { setNet(null); setStop(null); setSheetLit(false); setEcho([]); setComp(i); view.current?.frame([i]); };
 
   const compInfo = useMemo(() => {
     if (!pcb || comp == null) return null;
@@ -179,11 +222,72 @@ export function BoardLab({ dark }: { dark: boolean }) {
     return { c, nets };
   }, [pcb, comp]);
 
+  // ---- cross-probing between the board and the schematic, by designator and net name ----
+  const where = useMemo(() => {
+    const m = new Map<string, number[]>();
+    sheets.forEach((s, i) => s.parts.forEach((p) => { const l = m.get(p.designator) ?? []; if (!l.includes(i)) l.push(i); m.set(p.designator, l); }));
+    return m;
+  }, [sheets]);
+  const boxesOn = (ix: number, ds: Set<string>) => sheets[ix]?.parts.filter((p) => ds.has(p.designator)).map((p) => p.box) ?? [];
+  const sheetIxRef = useRef(sheetIx); sheetIxRef.current = sheetIx;
+
+  // a part picked anywhere (board, search, a list) → its sheet, zoomed to it
+  useEffect(() => {
+    if (!pcb || comp == null || !sheets.length) return;
+    const d = pcb.components[comp]?.designator; if (!d) return;
+    const on = where.get(d); if (!on) return;
+    const ix = on.includes(sheetIxRef.current) ? sheetIxRef.current : on[0];
+    setSheetIx(ix);
+    setSchFocus({ boxes: boxesOn(ix, new Set([d])), key: `p:${d}:${ix}:${Date.now()}` });
+  }, [comp, pcb, sheets]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a tour stop (a block of the board) → the sheet that holds most of its parts, framed on them
+  const stopDesigs = useMemo(() => new Set(spot?.comps.map((c) => pcb?.components[c]?.designator).filter((d): d is string => !!d) ?? []), [spot, pcb]);
+  useEffect(() => {
+    if (!sheets.length || stop == null) return;
+    if (!stopDesigs.size) { setSheetIx(0); setSchFocus(null); return; }   // an overview stop: the top sheet
+    const count = sheets.map((s) => s.parts.filter((p) => stopDesigs.has(p.designator)).length);
+    const best = count.indexOf(Math.max(...count));
+    if (count[best] === 0) return;
+    setSheetIx(best);
+    setSchFocus({ boxes: boxesOn(best, stopDesigs), key: `t:${stop}` });
+  }, [stopDesigs, sheets, stop]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a net picked on the board → a sheet where it's labelled, if this one doesn't show it
+  const netName = pcb && net != null ? pcb.nets[net] : null;
+  useEffect(() => {
+    if (!netName || !sheets.length || comp != null) return;
+    if (sheets[sheetIxRef.current]?.nets.some((n) => n.name === netName)) return;
+    const ix = sheets.findIndex((s) => s.nets.some((n) => n.name === netName));
+    if (ix >= 0) { setSheetIx(ix); setSchFocus(null); }
+  }, [netName, sheets]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { if (sheetComps.length) view.current?.frame(sheetComps, 0.3); }, [sheetComps]);
+
+  const pickSheet = (i: number) => { setSheetIx(i); setSheetLit(true); setComp(null); setNet(null); setStop(null); setSchFocus(null); };
+  const pickPart = (d: string) => {
+    const all = desig.get(d) ?? [];
+    setNet(null); setStop(null); setSheetLit(false); setEcho(all);
+    if (!all.length) { setComp(null); return; }
+    setComp(all[0]); view.current?.frame(all, 0, all.filter((c) => pcb?.components[c]?.bottom).length > all.length / 2);
+  };
+  const pickNet = (name: string) => {
+    const i = pcb?.nets.indexOf(name) ?? -1;
+    setStop(null); setSheetLit(false); setComp(null);
+    setNet(i >= 0 ? i : null);
+  };
+  const picked = useMemo(() => new Set(comp != null && pcb ? [pcb.components[comp]?.designator] : []), [comp, pcb]);
+  const group = useMemo(() => {
+    if (stopDesigs.size) return stopDesigs;
+    if (netInfo) return new Set(netInfo.reach.map((r) => r.c.designator));
+    return new Set<string>();
+  }, [stopDesigs, netInfo]);
+  const showSch = schOpen && sheets.length > 0;
+
   return (
-    <div className={`lab-body-grid mode-${mode}`} data-dark={dark} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
+    <div className={`lab-body-grid mode-${mode}${showSch ? " with-sch" : ""}`} data-dark={dark} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
       e.preventDefault();
-      const f = e.dataTransfer.files[0];
-      if (f) f.arrayBuffer().then((b) => open(new Uint8Array(b), f.name));
+      openFiles([...e.dataTransfer.files]);
     }}>
 
       <main className="lab-stage">
@@ -193,6 +297,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
           <button onClick={() => view.current?.home()} title="Reset view (0)">⌂</button>
           <button onClick={() => view.current?.top()} title="Top view">▢</button>
           <button onClick={() => view.current?.turn(1)} title="Rotate right 45° (E)">⟳</button>
+          {sheets.length > 0 && <button className={`sch-toggle${schOpen ? " on" : ""}`} onClick={() => setSchOpen(!schOpen)} title="Show the schematic beside the board">Schematic</button>}
         </div>
         {status && (
           <div className="lab-status">
@@ -226,7 +331,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
           <div className="lab-pop">
             <b>{compInfo.c.designator}</b> <span>{compInfo.c.pattern}</span>
             {compInfo.c.comment && <em>{compInfo.c.comment}</em>}
-            <small>{compInfo.c.bottom ? "bottom side" : "top side"} · {compInfo.nets.length} nets</small>
+            <small>{compInfo.c.bottom ? "bottom side" : "top side"} · {compInfo.nets.length} nets{echo.length > 1 && echo.includes(comp!) ? ` · ${echo.length} copies lit, one per channel` : ""}</small>
             <div className="chips">
               {compInfo.nets.slice(0, 14).map((n) => (
                 <button key={n} className={net === n ? "on" : ""} onClick={() => setNet(net === n ? null : n)}>{pcb!.nets[n]}</button>
@@ -236,15 +341,22 @@ export function BoardLab({ dark }: { dark: boolean }) {
         )}
       </main>
 
+      {showSch && (
+        <section className="lab-sch">
+          <SchematicView sheets={sheets} ix={Math.min(sheetIx, sheets.length - 1)} onSheet={pickSheet} focus={schFocus}
+            picked={picked} group={group} net={netName} onPart={pickPart} onNet={pickNet} />
+          {sheetLit && sheetComps.length > 0 && (
+            <div className="sch-note">{sheets[sheetIx].title}: {sheetComps.length} parts lit on the board <button onClick={() => setSheetLit(false)}>×</button></div>
+          )}
+        </section>
+      )}
+
       <aside className="lab-side">
         <section className="panel">
           <div className="panel-head"><h3>Board</h3>
             <label className="lab-open small">
-              <input type="file" accept=".pcbdoc,.PcbDoc" onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) f.arrayBuffer().then((b) => open(new Uint8Array(b), f.name));
-              }} />
-              Open .PcbDoc
+              <input type="file" multiple accept=".pcbdoc,.PcbDoc,.schdoc,.SchDoc" onChange={(e) => openFiles([...(e.target.files ?? [])])} />
+              Open files
             </label>
           </div>
           <div className="lab-file">{pcb?.name ?? "–"}</div>
@@ -362,7 +474,7 @@ export function BoardLab({ dark }: { dark: boolean }) {
                 </ul>
               </div>
             )}
-            <p className="lab-hint">Click a part to see its nets. Drag to orbit, scroll to zoom, Q/E turn 45°. Drop your own .PcbDoc anywhere; it is read in the browser and never uploaded.</p>
+            <p className="lab-hint">Click a part to see its nets. Drag to orbit, scroll to zoom, Q/E turn 45°. Drop your own .PcbDoc and its .SchDoc sheets anywhere (select them all at once); they are read in the browser and never uploaded.</p>
           </div>
         </section>
       </aside>

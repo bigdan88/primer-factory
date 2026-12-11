@@ -63,12 +63,12 @@ export const DEMOS: Demo[] = [
     </>),
   },
   {
-    slug: "cad-lab",
-    title: "CAD Lab",
+    slug: "board-lab",
+    title: "Board Lab",
     kind: "Lab",
-    blurb: "Open real engineering files in the browser. Tour a 4-layer Altium board block by block, trace any net to every pin it reaches, and take a STEP device apart with labels.",
-    items: ["Board tour", "Trace a net", "Explode the layer stack", "Cut a section", "Take a device apart"],
-    url: "https://cad-lab.vercel.app",
+    blurb: "A real 4-layer Altium board and its 15-sheet schematic, side by side. Click a part or net on either one and the other jumps to it. Tour the board block by block and trace any net to every pin.",
+    items: ["Board + schematic", "Cross-probe parts and nets", "Board tour", "Trace a net", "Explode the layers"],
+    url: "https://board-lab.vercel.app",
     logo: (
       <svg viewBox="0 0 40 40" aria-hidden>
         <rect x="6" y="20" width="28" height="12" rx="2" transform="skewY(-12)" fill="var(--accent)" opacity=".25" />
@@ -76,6 +76,22 @@ export const DEMOS: Demo[] = [
         <rect x="12" y="6" width="10" height="7" rx="1.5" transform="skewY(-12)" fill="var(--accent-2)" />
       </svg>
     ),
-    credit: "Samples: Elk Pi board by Elk Audio (CC BY-SA 4.0), Pocket Lab Power Supply by BenMakesEverything (CERN-OHL-S-2.0).",
+    credit: "Sample: Elk Pi hardware by Elk Audio (CC BY-SA 4.0).",
+  },
+  {
+    slug: "device-lab",
+    title: "Device Lab",
+    kind: "Lab",
+    blurb: "Open a STEP assembly in the browser and take it apart: an animated teardown with labels, an exploded view, and a section cut on any axis.",
+    items: ["Take it apart", "Labels", "Explode", "Cut a section", "Isolate a part"],
+    url: "https://device-lab.vercel.app",
+    logo: (
+      <svg viewBox="0 0 40 40" aria-hidden>
+        <rect x="8" y="22" width="24" height="10" rx="2" fill="var(--accent)" opacity=".25" />
+        <rect x="8" y="12" width="24" height="10" rx="2" fill="none" stroke="currentColor" strokeWidth="2.5" />
+        <rect x="8" y="4" width="24" height="5" rx="1.5" fill="var(--accent-2)" />
+      </svg>
+    ),
+    credit: "Sample: Pocket Lab Power Supply by BenMakesEverything (CERN-OHL-S-2.0).",
   },
 ];

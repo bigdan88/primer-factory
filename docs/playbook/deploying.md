@@ -28,7 +28,7 @@ In Claude Code, say *"deploy learn-git"*. The `deploy-primer` skill does the fol
 
 The "All demos" link in every primer's header comes from `HUB_URL` in `packages/kit/src/hub.ts`. If the hub's domain ever changes, update that and redeploy everything (`npm run deploy -- --all`).
 
-CAD Lab's sample files are gitignored, but they're in `apps/cad-lab/public/samples/` on the machine that deploys, so the build includes them. Deploy CAD Lab from a machine that has them, or the demo opens empty.
+Board Lab's and Device Lab's sample files are gitignored, but they're in each app's `public/samples/` on the machine that deploys, so the build includes them. Deploy the labs from a machine that has them, or the demos open empty.
 
 ## Why upload `dist/` instead of letting Vercel build
 

@@ -47,13 +47,13 @@
       "port": 5175
     },
     {
-      "name": "cad-lab",
+      "name": "board-lab",
       "runtimeExecutable": "npm",
       "runtimeArgs": [
         "run",
         "dev",
         "-w",
-        "apps/cad-lab",
+        "apps/board-lab",
         "--",
         "--port",
         "5176",
@@ -75,6 +75,21 @@
         "--strictPort"
       ],
       "port": 5177
+    },
+    {
+      "name": "device-lab",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "apps/device-lab",
+        "--",
+        "--port",
+        "5178",
+        "--strictPort"
+      ],
+      "port": 5178
     }
   ]
 }

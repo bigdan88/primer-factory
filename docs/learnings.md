@@ -20,10 +20,10 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Current dots vanished on amber traces | `screen` blend on a bright colour | Near-white dots, no blend. |
 
 | `CFB.find(cfb, "Board6/Data")` returned nothing | cfb's paths start at the root entry | Use a leading slash: `CFB.find(cfb, "/Board6/Data")`. |
-| Altium pads parsed as zero records | `Pads6` has no outer record length: the type byte is followed directly by six length-prefixed subrecords | Read pads with their own loop (see `apps/cad-lab/src/altium.ts`). |
+| Altium pads parsed as zero records | `Pads6` has no outer record length: the type byte is followed directly by six length-prefixed subrecords | Read pads with their own loop (see `apps/board-lab/src/altium.ts`). |
 | A section showed only the back of the cut | The kept half faced away from the default iso camera | Keep the half beyond the plane (normal +x), so the cut faces the camera. Back faces draw coral, so the cut looks filled. |
 
-| A 30 MB STEP assembly took ~32 s to open | OpenCascade tessellates every face in the browser | Convert samples once with `apps/cad-lab/scripts/step-to-mesh.mjs` (opens instantly); read user files in a Web Worker so the page stays live. |
+| A 30 MB STEP assembly took ~32 s to open | OpenCascade tessellates every face in the browser | Convert samples once with `apps/device-lab/scripts/step-to-mesh.mjs` (opens instantly); read user files in a Web Worker so the page stays live. |
 | Exploding along the axis of widest spread picked x | Four corner screws spread far sideways | Count identical parts once at their mean centre; let the user override the axis. |
 | Parts inside a case exploded through its floor | Parts were split above/below the case's centre | Parts contained in the biggest part leave through its open side (where the other parts sit), stacked so each clears the last. |
 | The first camera fit was too tight | OrbitControls orients the camera on the next frame, so the fit used the old orientation | Call `camera.lookAt(target)` before measuring. |
@@ -48,7 +48,9 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | The side panel grew wider than the window | A widget SVG with `width: 100%` inside a `1fr` grid column has a large min-content width | Use `minmax(0, 1fr)` columns (now on `.side` and in `Scope`). |
 | `e.target.closest is not a function` | A synthetic event on `window` has a non-Element target | Guard with `e.target instanceof Element`. |
 | Code highlighting broke | A regex lookbehind in the highlighter | Avoid lookbehind; tokenise left to right. |
-| The CAD Lab mode buttons vanished | Side panels were flex items with `min-height: 0` and scrolling bodies; when a panel below grew, the View panel shrank and scrolled its own top out of sight | Panels in a scrolling column get `flex: none` and no inner scroll; the column scrolls as a whole. |
+| The Board Lab mode buttons vanished | Side panels were flex items with `min-height: 0` and scrolling bodies; when a panel below grew, the View panel shrank and scrolled its own top out of sight | Panels in a scrolling column get `flex: none` and no inner scroll; the column scrolls as a whole. |
+| Sheet symbols didn't link to their sheets | The top sheet names some sheets without the extension (`Codec`, not `Codec.SchDoc`) | Compare sheet names with `sheetKey()` (lower case, no folder, no `.SchDoc`). |
+| A schematic part matched one board part out of six | A multichannel sheet (used once per channel) repeats designators on the board: the Elk Pi has six R1s | Map a designator to *all* board parts and light every copy. |
 
 ## Tooling
 

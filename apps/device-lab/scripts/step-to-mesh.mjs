@@ -1,8 +1,8 @@
 /**
- * Tessellate a STEP assembly once and save it as a compact .mesh file the CAD Lab
+ * Tessellate a STEP assembly once and save it as a compact .mesh file Device Lab
  * opens instantly. One merged mesh per top-level part, with per-vertex colours.
  *
- *   node apps/cad-lab/scripts/step-to-mesh.mjs in.step out.mesh
+ *   node apps/device-lab/scripts/step-to-mesh.mjs in.step out.mesh
  *
  * File: "MESH1" | u32 header length | JSON header | float32 positions, normals | uint8 colours | uint32 indices
  */
