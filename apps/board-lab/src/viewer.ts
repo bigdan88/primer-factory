@@ -5,7 +5,7 @@
  */
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { L, isPlane, inflate, type Pcb, type Pt, type LayerId, type Body } from "./altium";
+import { L, isPlane, inflate, type Pcb, type Pt, type LayerId, type Body, type Pad, type Track, type Arc, type Via } from "./altium";
 import { stepToGroup, material, sectionCaps } from "./step";
 
 export interface ViewOpts {
@@ -19,7 +19,23 @@ export interface ViewOpts {
   trace?: boolean;
   /** layers the user switched off, by the keys stackKey() gives */
   hidden?: string[];
+  /** revision compare: changed parts outlined, old places ghosted, copper added/removed */
+  diff?: DiffView | null;
 }
+
+export interface DiffView {
+  /** a cache key: the overlay is repainted when it changes */
+  key: string;
+  /** parts of this board → outline colour */
+  comps: Map<number, string>;
+  /** where parts used to be (their pads on the earlier board), with an arrow to where they are now */
+  ghosts: { pads: Pad[]; bottom: boolean; color: string; to?: Pt }[];
+  /** x-ray the copper: added routing in green, removed in red */
+  copper: boolean;
+  add: { tracks: Track[]; arcs: Arc[]; vias: Via[] };
+  del: { tracks: Track[]; arcs: Arc[]; vias: Via[] };
+}
+export const DIFF = { added: "#1f9d55", removed: "#e5484d", moved: "#2f80ed", changed: "#e0a526" };
 
 /** Trace-view colours for copper layers, top to bottom. */
 export const LAYER_HOT = ["#ff4f2b", "#e0a526", "#8b5cf6", "#2f80ed", "#19a59a", "#d6457a"];
@@ -327,6 +343,28 @@ export class BoardView {
     }
   }
 
+  /** Tracks, arcs and vias from either board, in one colour (the compare's added/removed copper). */
+  private strokePrims(c: CanvasRenderingContext2D, layer: LayerId, set: { tracks: Track[]; arcs: Arc[]; vias: Via[] }, col: string, grow: number) {
+    c.strokeStyle = col; c.fillStyle = col; c.lineCap = "round";
+    for (const t of set.tracks) if (t.layer === layer) { c.lineWidth = t.w + grow; c.beginPath(); c.moveTo(...t.a); c.lineTo(...t.b); c.stroke(); }
+    for (const a of set.arcs) if (a.layer === layer) { c.lineWidth = a.w + grow; c.beginPath(); c.arc(a.c[0], a.c[1], a.r, a.sa * Math.PI / 180, a.ea * Math.PI / 180); c.stroke(); }
+    for (const v of set.vias) { c.beginPath(); c.arc(v.at[0], v.at[1], (v.d + grow) / 2, 0, 7); c.fill(); }
+  }
+
+  /** A rounded box around each part's pads on this side, in its colour; dashed for where a part used to be. */
+  private outlinePads(c: CanvasRenderingContext2D, pads: Pad[], color: (comp: number) => string | undefined, dashed: boolean, fill: boolean) {
+    const box = new Map<number, { b: [number, number, number, number]; col: string }>();
+    for (const d of pads) {
+      const col = color(d.comp); if (!col) continue;
+      if (fill) { c.fillStyle = dashed ? alpha(col, 0.45) : col; this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill(); }
+      const r = Math.max(d.size[0], d.size[1]) / 2, e = box.get(d.comp)?.b ?? [Infinity, Infinity, -Infinity, -Infinity];
+      box.set(d.comp, { b: [Math.min(e[0], d.at[0] - r), Math.min(e[1], d.at[1] - r), Math.max(e[2], d.at[0] + r), Math.max(e[3], d.at[1] + r)], col });
+    }
+    c.lineWidth = 0.45; c.setLineDash(dashed ? [0.9, 0.6] : []);
+    for (const { b: [x0, y0, x1, y1], col } of box.values()) { c.strokeStyle = col; c.beginPath(); c.roundRect(x0 - 0.8, y0 - 0.8, x1 - x0 + 1.6, y1 - y0 + 1.6, 0.8); c.stroke(); }
+    c.setLineDash([]);
+  }
+
   private padPath(c: CanvasRenderingContext2D, at: Pt, size: Pt, shape: number, rot: number) {
     c.save(); c.translate(at[0], at[1]); c.rotate(rot * Math.PI / 180);
     const [w, h] = size;
@@ -344,6 +382,17 @@ export class BoardView {
   }
 
   private paintCopper(c: CanvasRenderingContext2D, layer: LayerId, hot: Hot) {
+    const diff = this.opts.diff;
+    if (diff?.copper) {
+      // everything unchanged dim; removed routing (from the earlier board) red, added green
+      this.strokeCopper(c, layer, () => "rgba(120,110,100,0.16)");
+      for (const [set, col] of [[diff.del, DIFF.removed], [diff.add, DIFF.added]] as const) {
+        this.strokePrims(c, layer, set, alpha(col, 0.3), 0.9);
+        this.strokePrims(c, layer, set, col, 0);
+      }
+      this.holes(c);
+      return;
+    }
     if (!hot) { this.strokeCopper(c, layer, () => COPPER); this.holes(c); return; }
     // in trace view the net takes its layer's colour, so a change of layer reads at a glance
     const col = (n: number) => (this.opts.trace && hot.has(n) ? this.layerColor(layer) : hot.get(n) ?? null);
@@ -376,17 +425,26 @@ export class BoardView {
       this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill();
     }
     // tour parts: their pads glow and an outline marks the part (many parts have no 3D body)
-    if (this.spotComps.size) {
-      const box = new Map<number, [number, number, number, number]>();
-      for (const d of p.pads) {
-        if (!this.spotComps.has(d.comp) || !this.onLayer(d.layer, cu)) continue;
-        const comp = p.components[d.comp]; if (!comp || comp.bottom !== (side === "bottom")) continue;
-        c.fillStyle = HOT; this.padPath(c, d.at, d.size, d.shape, d.rot); c.fill();
-        const r = Math.max(d.size[0], d.size[1]) / 2, b = box.get(d.comp) ?? [Infinity, Infinity, -Infinity, -Infinity];
-        box.set(d.comp, [Math.min(b[0], d.at[0] - r), Math.min(b[1], d.at[1] - r), Math.max(b[2], d.at[0] + r), Math.max(b[3], d.at[1] + r)]);
+    const onSide = (d: Pad) => this.onLayer(d.layer, cu) && p.components[d.comp]?.bottom === (side === "bottom");
+    if (this.spotComps.size) this.outlinePads(c, p.pads.filter((d) => this.spotComps.has(d.comp) && onSide(d)), () => HOT, false, true);
+    // revision compare: where parts used to be (dashed), an arrow to where they went, then the changed parts
+    const diff = this.opts.diff;
+    if (diff) {
+      for (const g of diff.ghosts) {
+        if (g.bottom !== (side === "bottom")) continue;
+        this.outlinePads(c, g.pads.filter((d) => this.onLayer(d.layer, cu)), () => g.color, true, true);
+        if (g.to && g.pads.length) {
+          const from: Pt = [g.pads.reduce((s, d) => s + d.at[0], 0) / g.pads.length, g.pads.reduce((s, d) => s + d.at[1], 0) / g.pads.length];
+          const [dx, dy] = [g.to[0] - from[0], g.to[1] - from[1]], len = Math.hypot(dx, dy);
+          if (len > 0.3) {
+            const ux = dx / len, uy = dy / len, h = Math.min(1.2, len * 0.4);
+            c.strokeStyle = g.color; c.fillStyle = g.color; c.lineWidth = 0.3;
+            c.beginPath(); c.moveTo(...from); c.lineTo(g.to[0] - ux * h, g.to[1] - uy * h); c.stroke();
+            c.beginPath(); c.moveTo(...g.to); c.lineTo(g.to[0] - ux * h - uy * h * 0.6, g.to[1] - uy * h + ux * h * 0.6); c.lineTo(g.to[0] - ux * h + uy * h * 0.6, g.to[1] - uy * h - ux * h * 0.6); c.fill();
+          }
+        }
       }
-      c.strokeStyle = HOT; c.lineWidth = 0.45; c.setLineDash([]);
-      for (const [x0, y0, x1, y1] of box.values()) { c.beginPath(); c.roundRect(x0 - 0.8, y0 - 0.8, x1 - x0 + 1.6, y1 - y0 + 1.6, 0.8); c.stroke(); }
+      this.outlinePads(c, p.pads.filter((d) => diff.comps.has(d.comp) && onSide(d)), (k) => diff.comps.get(k), false, false);
     }
     this.holes(c);
   }
@@ -460,7 +518,7 @@ export class BoardView {
     this.opts = { ...this.opts, ...next, show: { ...this.opts.show, ...(next.show ?? {}) } };
     const hot = this.hot();
     this.spotComps = new Set(this.opts.spot?.comps ?? []);
-    const key = JSON.stringify([hot && [...hot], [...this.spotComps], !!this.opts.trace]);
+    const key = JSON.stringify([hot && [...hot], [...this.spotComps], !!this.opts.trace, this.opts.diff?.key ?? null, !!this.opts.diff?.copper]);
     if (key !== this.hotKey) { this.hotKey = key; this.canvases.forEach((c) => c.paint(hot)); }
     this.apply();
   }
@@ -481,12 +539,16 @@ export class BoardView {
    * the subject right by that fraction of the view, to clear a caption on the left.
    */
   frame(comps: number[] | null, shift = 0, below = false) {
+    this.frameAt((comps ?? []).map((i) => this.pcb?.components[i]?.at).filter(Boolean) as Pt[], shift, below);
+  }
+
+  /** The same, for board points (say, where a removed part used to be). No points: the whole board. */
+  frameAt(pts: Pt[], shift = 0, below = false) {
     if (!this.pcb) return;
     this.still();
     // look from under the board for underside parts (mirror the camera through the board)
     const off = this.camera.position.clone().sub(this.controls.target);
     if ((off.z < 0) !== below) { off.z = -off.z; this.camera.position.copy(this.controls.target).add(off); this.camera.lookAt(this.controls.target); }
-    const pts = (comps ?? []).map((i) => this.pcb.components[i]?.at).filter(Boolean) as Pt[];
     // measure in the camera's own axes (its direction doesn't change while it pans)
     this.camera.updateMatrixWorld();
     const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0);
@@ -522,7 +584,7 @@ export class BoardView {
       // sheets fan out from the middle of the stack
       s.mesh.position.z = s.z + (n / 2 - s.order) * gap;
       const only = this.opts.spot?.layers;
-      const xray = !!this.opts.trace;
+      const xray = !!this.opts.trace || !!this.opts.diff?.copper;
       const vis = only ? s.kind === "copper" && only.includes(s.layer!)
         : xray ? s.kind !== "mask" && s.kind !== "silk" && (s.kind !== "copper" || show.copper)
         : s.kind === "mask" || s.kind === "silk" ? show.mask
@@ -531,20 +593,22 @@ export class BoardView {
       if (s.kind === "slab") {
         // the dielectric turns see-through once the stack opens, so every copper layer reads
         const m = s.mesh.material as THREE.MeshStandardMaterial;
-        m.opacity = this.opts.trace ? 0.07 : e > 0.02 ? 0.35 : 1;
-        m.depthWrite = e <= 0.02 && !this.opts.trace;
+        m.opacity = xray ? 0.07 : e > 0.02 ? 0.35 : 1;
+        m.depthWrite = e <= 0.02 && !xray;
       }
     }
     const lift = (n / 2 + 1.5) * gap + e * this.size * 0.12;
     const spot = this.opts.spot;
-    const netComps = spot ? new Set(spot.comps) : netIx == null ? null : new Set(this.pcb.pads.filter((p) => p.net === netIx).map((p) => p.comp));
+    const netComps = spot ? new Set(spot.comps) : netIx != null ? new Set(this.pcb.pads.filter((p) => p.net === netIx).map((p) => p.comp))
+      : this.opts.diff ? new Set(this.opts.diff.comps.keys()) : null; // comparing: the changed parts stay solid
+    const lit = spot || netIx != null ? "hot" : "normal";
     for (const p of this.parts) {
       p.obj.position.copy(p.base);
       p.obj.position.z += p.bottom ? -lift : lift;
-      p.obj.visible = !this.opts.trace && (p.bottom ? show.bottom : show.top);
+      p.obj.visible = !this.opts.trace && !this.opts.diff?.copper && (p.bottom ? show.bottom : show.top);
       p.obj.traverse((o) => {
         if (!(o instanceof THREE.Mesh)) return;
-        o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m: THREE.Material) => this.variant(m, netComps == null ? "normal" : netComps.has(p.comp) ? "hot" : "dim"));
+        o.material = (Array.isArray(o.material) ? o.material : [o.material]).map((m: THREE.Material) => this.variant(m, netComps == null ? "normal" : netComps.has(p.comp) ? lit : "dim"));
         if (!Array.isArray(o.material) || o.material.length === 1) o.material = Array.isArray(o.material) ? o.material[0] : o.material;
       });
     }

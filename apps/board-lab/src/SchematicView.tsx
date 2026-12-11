@@ -16,6 +16,8 @@ interface Props {
   net: string | null;
   onPart: (designator: string) => void;
   onNet: (name: string) => void;
+  /** revision compare: designator → "add" | "move" | "chg", drawn as a coloured outline */
+  marks?: Map<string, string>;
 }
 
 const ANCHOR = ["start", "middle", "end"] as const;
@@ -83,7 +85,7 @@ const SheetArt = memo(function SheetArt({ sheet }: { sheet: Sheet }) {
 
 const pad = (b: Box, m: number): Box => [[b[0][0] - m, b[0][1] - m], [b[1][0] + m, b[1][1] + m]];
 
-export function SchematicView({ sheets, ix, onSheet, focus, picked, group, net, onPart, onNet }: Props) {
+export function SchematicView({ sheets, ix, onSheet, focus, picked, group, net, onPart, onNet, marks }: Props) {
   const sheet = sheets[ix];
   const host = useRef<HTMLDivElement>(null);
   const [vb, setVb] = useState<VB>([0, 0, 1150, 760]);
@@ -186,7 +188,7 @@ export function SchematicView({ sheets, ix, onSheet, focus, picked, group, net, 
             );
           })}
           {sheet.parts.map((p, i) => {
-            const b = pad(p.box, 3), cls = picked.has(p.designator) ? " picked" : group.has(p.designator) ? " group" : "";
+            const b = pad(p.box, 3), m = marks?.get(p.designator), cls = (picked.has(p.designator) ? " picked" : group.has(p.designator) ? " group" : "") + (m ? ` mark-${m}` : "");
             return (
               <rect key={i} className={`sch-hit part${cls}`} x={b[0][0]} y={b[0][1]} width={b[1][0] - b[0][0]} height={b[1][1] - b[0][1]} rx={3}
                 onClick={click(() => onPart(p.designator))}><title>{p.shown} · {p.comment}</title></rect>

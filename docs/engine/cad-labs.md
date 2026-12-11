@@ -28,6 +28,7 @@ ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
 | `board-lab/src/SchematicView.tsx` | The schematic panel: sheet tabs, wheel zoom, drag pan, highlights, click handlers. |
 | `altium.ts` | `readPcbDoc(bytes, name)`: outline, layer stack, nets, components, tracks, arcs, pads, vias, regions (pours), 3D bodies, embedded models. |
 | `viewer.ts` | `BoardView`: each copper layer and mask is a canvas-textured sheet so the stack can explode; dielectric slabs; parts from the embedded STEP models or extruded bodies; section plane; net and tour highlighting; camera easing. |
+| `diff.ts` | `diffBoards(earlier, current)`: the revision compare (parts, pins, nets, routing). `madeUpEarlier()` builds the clearly labelled demo revision of the sample. Checked by `npm run check:diff -w apps/board-lab`. |
 | `tour.ts` | Guided tours, one list of stops per board file. |
 | `App.tsx` | Board Lab's UI, including the cross-probing between board and schematic. |
 | `device.ts` | `DeviceView`: assembly layout (explode axis, stacking order), section caps, labels with leader lines, the animated take-apart. |
@@ -56,6 +57,19 @@ ASCII PcbDocs (what EasyEDA exports) aren't supported yet.
 - **Where it goes** lists those parts with their descriptions. Click one, or its tag, to zoom onto it.
 
 Press ▢ for a straight-down view when you want to scrutinise routing. Turn the switch off to get the normal view with the net highlighted.
+
+**Compare revisions.** In the Compare panel, open an earlier revision of the board on screen (**Earlier revision…**). It lists what changed from it to this one, and you can filter by kind:
+- **Added** (green) and **removed** (red) parts. A removed part's pads are drawn dashed where it used to be.
+- **Moved** (blue): moved, rotated or flipped to the other side. A dashed ghost and an arrow show where it came from.
+- **Part** (amber): a new footprint, a new description, or a new designator (re-annotation).
+- **Pins** (amber): pins that now land on a different net, as `pin 3: GND → 3V3`.
+- **Routing**: nets whose tracks, arcs or vias were added or removed, with the length each way. **Routing changes** x-rays the board: added copper green, removed red.
+
+Click a row to zoom to it. Its sheet opens on the schematic, where every changed part is outlined in its colour, and the part's card says what changed. **swap** shows the earlier board instead.
+
+How it matches: parts pair up by the id that ties them to their schematic symbol (`SOURCEUNIQUEID`, which survives re-annotation and tells the six copies of a multichannel part apart), then by the PCB part's own id, then by designator and channel. Nets compare by name. A net renamed everywhere shows as one rename, not as a pin change on every part. Pours aren't compared, because re-pouring reshapes them even when nothing else changed. Tracks inside footprints move with their part, so they aren't counted as routing.
+
+The Elk Pi was published as one revision. **try made-up edits** compares it with a made-up earlier version (a connector 2.5 mm off, a capacitor in 0402, another at 20%, one missing capacitor, one net unrouted), and the panel says so.
 
 **Device Lab.** Press **Take it apart** (or `P`): parts come off one at a time, outermost first, and labels with leader lines name each one. Click a label to isolate that part. Press `P` again to put it back. Then show **section** and drag the cut.
 

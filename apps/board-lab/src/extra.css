@@ -187,3 +187,28 @@
 .lab-layout button { padding: 6px 12px; }
 .lab-body-grid.sch-only { grid-template-columns: minmax(0, 1fr) 330px; }
 .lab-body-grid.sch-only .lab-stage { display: none; }
+
+/* ---- revision compare ---- */
+.cmp-open { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.cmp-vs { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-2); min-width: 0; }
+.cmp-vs span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.cmp-vs i { font-style: normal; color: var(--ink-3); }
+.cmp-vs .lab-clear { margin-left: auto; flex: none; }
+.cmp-sum { display: flex; flex-wrap: wrap; gap: 5px; }
+.cmp-sum button { display: inline-flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--ink-2); font: inherit; font-size: 12px; cursor: pointer; }
+.cmp-sum button i { width: 8px; height: 8px; border-radius: 50%; }
+.cmp-sum button b { font-weight: 600; color: var(--ink); }
+.cmp-sum button.on { border-color: var(--ink); background: var(--ink); color: var(--paper); }
+.cmp-sum button.on b { color: var(--paper); }
+.cmp-sum button:disabled { opacity: 0.4; cursor: default; }
+.cmp-list { max-height: 260px; overflow-y: auto; }
+.cmp-list li b { display: inline-flex; align-items: center; gap: 5px; }
+.cmp-list li b i { width: 8px; height: 8px; border-radius: 2px; flex: none; }
+.cmp-list li b.net { font-weight: 600; }
+.cmp-list li span em { font-style: normal; font-weight: 600; }
+.cmp-what { margin: 6px 0 2px; padding: 4px 0 4px 8px; border-left: 3px solid; list-style: none; font-size: 12px; color: var(--ink-2); }
+.cmp-what li { line-height: 1.4; }
+.sch-hit.part.mark-add { stroke: #1f9d55; stroke-width: 2; fill: rgba(31, 157, 85, 0.08); }
+.sch-hit.part.mark-move { stroke: #2f80ed; stroke-width: 2; fill: rgba(47, 128, 237, 0.08); }
+.sch-hit.part.mark-chg { stroke: #e0a526; stroke-width: 2; fill: rgba(224, 165, 38, 0.1); }
+.sch-hit.part.picked[class*="mark-"] { stroke-width: 3.2; }

@@ -50,6 +50,8 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Code highlighting broke | A regex lookbehind in the highlighter | Avoid lookbehind; tokenise left to right. |
 | The Board Lab mode buttons vanished | Side panels were flex items with `min-height: 0` and scrolling bodies; when a panel below grew, the View panel shrank and scrolled its own top out of sight | Panels in a scrolling column get `flex: none` and no inner scroll; the column scrolls as a whole. |
 | Sheet symbols didn't link to their sheets | The top sheet names some sheets without the extension (`Codec`, not `Codec.SchDoc`) | Compare sheet names with `sheetKey()` (lower case, no folder, no `.SchDoc`). |
+| A PcbDoc part's Comment (its value) isn't in `Components6` | Altium stores it as a text primitive in `Texts6`; `SOURCEDESCRIPTION` is the library description | Compare the description, and label it so. Read `Texts6` if values matter. |
+| Match parts across revisions by `SOURCEUNIQUEID`, not the designator | Re-annotation renames parts, and multichannel copies share a designator | It's a path of ids (sheet symbol, then part), unique per copy and stable across revisions. |
 | A schematic part matched one board part out of six | A multichannel sheet (used once per channel) repeats designators on the board: the Elk Pi has six R1s | Map a designator to *all* board parts and light every copy. |
 | The board kept turning after jumping to Top view mid-drag | OrbitControls' damping keeps applying the glide left over from the drag (`_sphericalDelta`, `_panOffset`) after we set the camera | Zero those before any preset view (`BoardView.still()`). |
 

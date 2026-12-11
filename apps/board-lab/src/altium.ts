@@ -33,6 +33,11 @@ export interface Component {
   rot: number;
   bottom: boolean;
   height: number;
+  /** stable across revisions: the schematic part's id (SOURCEUNIQUEID), else the PCB part's own */
+  uid: string;
+  pcbUid: string;
+  /** the channel of a multichannel sheet (last step of SOURCEHIERARCHICALPATH), or "" */
+  channel: string;
 }
 export interface Track { layer: LayerId; net: number; comp: number; a: Pt; b: Pt; w: number }
 export interface Arc { layer: LayerId; net: number; comp: number; c: Pt; r: number; sa: number; ea: number; w: number }
@@ -233,6 +238,9 @@ export function readPcbDoc(bytes: Uint8Array, name = "board.PcbDoc"): Pcb {
     rot: num(p.ROTATION),
     bottom: (p.LAYER ?? "").toUpperCase() === "BOTTOM",
     height: len(p.HEIGHT),
+    uid: p.SOURCEUNIQUEID ?? "",
+    pcbUid: p.UNIQUEID ?? "",
+    channel: (p.SOURCEHIERARCHICALPATH ?? "").split("\\").filter(Boolean).slice(1).pop() ?? "",
   }));
 
   /* copper */

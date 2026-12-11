@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPcbDoc, type Pcb } from "./altium";
-import { BoardView } from "./viewer";
+import { BoardView, DIFF, type DiffView } from "./viewer";
+import { diffBoards, madeUpEarlier, padsOf, centreOf, type PartDiff, type CopperDiff } from "./diff";
 import { tourFor, resolveStop } from "./tour";
 import { readSchDoc, projectSheets, hierarchy, type Sheet, type Pt } from "./schematic";
 import { SchematicView } from "./SchematicView";
@@ -16,6 +17,9 @@ const sampleBytes = (url: string) => PACKED
   : fetch(url).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
       .then((b) => new Uint8Array(b));
 type Mode = "assembled" | "exploded" | "section";
+type CmpFilter = "all" | "added" | "removed" | "place" | "part" | "nets" | "copper";
+/** a changed part's colour: where it sits changed (blue), or what it is or connects to (amber) */
+const partColor = (p: PartDiff) => (p.status === "added" ? DIFF.added : p.status === "removed" ? DIFF.removed : p.tags.includes("place") ? DIFF.moved : DIFF.changed);
 export type Layout = "board" | "both" | "schematic";
 
 /** Nets worth a one-click chip: power rails and ground, by name. */
@@ -44,6 +48,11 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
   const [sheetLit, setSheetLit] = useState(false);
   const [schFocus, setSchFocus] = useState<{ boxes: [Pt, Pt][]; key: string } | null>(null);
   const tour = useMemo(() => tourFor(pcb), [pcb]);
+  // revision compare: the earlier board, and what changed from it to this one
+  const [base, setBase] = useState<{ pcb: Pcb; name: string; madeUp: boolean } | null>(null);
+  const [cmpFilter, setCmpFilter] = useState<CmpFilter>("all");
+  const [cmpCopper, setCmpCopper] = useState(false);
+  const [cmpPick, setCmpPick] = useState<string | null>(null);
   const stopRef = useRef(stop); stopRef.current = stop;
   // beside the schematic the board reads best straight from above, like the drawing
   const topDown = layout === "both";
@@ -105,19 +114,80 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
   }
 
   async function open(bytes: Uint8Array, name: string) {
-    setError(null); setNet(null); setComp(null); setStop(null); setHidden([]); setFind("");
+    setBase(null);
+    setStatus({ msg: `Reading ${name}`, f: 0.02 });
+    await new Promise((r) => setTimeout(r, 0));
+    try { await show3d(readPcbDoc(bytes, name)); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); setStatus(null); }
+  }
+
+  /** Put a parsed board on the stage. */
+  async function show3d(p: Pcb) {
+    setError(null); setNet(null); setComp(null); setStop(null); setHidden([]); setFind(""); setCmpPick(null);
     try {
-      setStatus({ msg: `Reading ${name}`, f: 0.02 });
-      await new Promise((r) => setTimeout(r, 0));
-      const p = readPcbDoc(bytes, name);
       setPcb(p);
       await view.current!.load(p, (msg, f) => setStatus({ msg, f }));
+      if (import.meta.env.DEV) Object.assign(window, { boardLab: { setBase, madeUpEarlier, pcb: p } });
       reset.current();
       setStatus(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e)); setStatus(null);
     }
   }
+
+  const diff = useMemo(() => (base && pcb ? diffBoards(base.pcb, pcb) : null), [base, pcb]);
+  const diffView = useMemo<DiffView | null>(() => {
+    if (!diff || !base || !pcb) return null;
+    const comps = new Map<number, string>();
+    const ghosts: DiffView["ghosts"] = [];
+    for (const p of diff.parts) {
+      if (p.b != null) comps.set(p.b, partColor(p));
+      // where a removed part was, and where a moved part came from
+      if (p.a != null && (p.status === "removed" || p.tags.includes("place")))
+        ghosts.push({ pads: padsOf(base.pcb, p.a), bottom: base.pcb.components[p.a].bottom, color: partColor(p), to: p.b != null ? centreOf(pcb, p.b) : undefined });
+    }
+    return { key: `${base.name}:${diff.parts.length}:${diff.copper.length}`, comps, ghosts, copper: false, add: diff.add, del: diff.del };
+  }, [diff, base, pcb]);
+  const cmpRows = useMemo(() => {
+    if (!diff) return { parts: [] as PartDiff[], copper: [] as CopperDiff[] };
+    const parts = cmpFilter === "copper" ? [] : diff.parts.filter((p) => cmpFilter === "all" || (cmpFilter === "added" || cmpFilter === "removed" ? p.status === cmpFilter : p.tags.includes(cmpFilter) || (cmpFilter === "part" && p.tags.includes("name"))));
+    const copper = cmpFilter === "all" || cmpFilter === "copper" ? diff.copper : [];
+    return { parts, copper };
+  }, [diff, cmpFilter]);
+  // schematic marks: every changed part on the current sheets, in its colour
+  const marks = useMemo(() => {
+    const m = new Map<string, string>();
+    diff?.parts.forEach((p) => p.b != null && m.set(p.designator, p.status === "added" ? "add" : p.tags.includes("place") ? "move" : "chg"));
+    return m;
+  }, [diff]);
+
+  const pickChange = (p: PartDiff) => {
+    if (!base || !pcb) return;
+    setNet(null); setStop(null); setSheetLit(false); setEcho([]); setCmpPick(p.label + p.status);
+    if (p.b != null) { setComp(p.b); view.current?.frame([p.b], 0, pcb.components[p.b].bottom); }
+    else if (p.a != null) { setComp(null); view.current?.frameAt([centreOf(base.pcb, p.a)], 0, base.pcb.components[p.a].bottom); }
+  };
+  const pickCopper = (name: string) => {
+    if (!diff) return;
+    setCmpPick("net:" + name); setCmpCopper(true); setComp(null); setNet(null);
+    const pts: Pt[] = [];
+    const netName = (p: Pcb, n: number) => p.nets[n] ?? "";
+    diff.add.tracks.forEach((t) => netName(pcb!, t.net) === name && pts.push(t.a, t.b));
+    diff.del.tracks.forEach((t) => (diff.renamed.find(([o]) => o === netName(base!.pcb, t.net))?.[1] ?? netName(base!.pcb, t.net)) === name && pts.push(t.a, t.b));
+    diff.add.vias.forEach((v) => netName(pcb!, v.net) === name && pts.push(v.at));
+    view.current?.frameAt(pts);
+  };
+  const openBase = async (f: File | undefined) => {
+    if (!f) return;
+    try { setBase({ pcb: readPcbDoc(new Uint8Array(await f.arrayBuffer()), f.name), name: f.name, madeUp: false }); setCmpFilter("all"); setCmpPick(null); }
+    catch (e) { setError(e instanceof Error ? e.message : String(e)); }
+  };
+  const swap = async () => {
+    if (!base || !pcb || base.madeUp) return;
+    const now = { pcb, name: pcb.name, madeUp: false };
+    await show3d(base.pcb);
+    setBase(now);
+  };
 
   // a tour stop sets the view, lights its block and moves the camera to it
   const spot = useMemo(() => (pcb && tour && stop != null ? resolveStop(pcb, tour[stop]) : null), [pcb, tour, stop]);
@@ -157,8 +227,9 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
       explode: mode === "exploded" ? explode : mode === "section" ? explode * 0.25 : 0,
       section: mode === "section" ? cut : null,
       netIx: net, show, trace: trace && net != null && stop == null,
+      diff: diffView && stop == null ? { ...diffView, copper: cmpCopper } : null,
     });
-  }, [mode, explode, cut, net, show, pcb, spot, trace, comp, hidden, sheetComps, echo]);
+  }, [mode, explode, cut, net, show, pcb, spot, trace, comp, hidden, sheetComps, echo, diffView, cmpCopper]);
 
   const stats = useMemo(() => {
     if (!pcb) return null;
@@ -235,6 +306,8 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
     const nets = [...new Set(pcb.pads.filter((p) => p.comp === comp && p.net !== 0xffff).map((p) => p.net))];
     return { c, nets };
   }, [pcb, comp]);
+
+  const compChange = useMemo(() => (comp != null ? diff?.parts.find((p) => p.b === comp) ?? null : null), [diff, comp]);
 
   // ---- cross-probing between the board and the schematic, by designator and net name ----
   const where = useMemo(() => {
@@ -345,6 +418,7 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
           <div className="lab-pop">
             <b>{compInfo.c.designator}</b> <span>{compInfo.c.pattern}</span>
             {compInfo.c.comment && <em>{compInfo.c.comment}</em>}
+            {compChange && <ul className="cmp-what" style={{ borderColor: partColor(compChange) }}>{compChange.what.map((w) => <li key={w}>{w}</li>)}</ul>}
             <small>{compInfo.c.bottom ? "bottom side" : "top side"} · {compInfo.nets.length} nets{echo.length > 1 && echo.includes(comp!) ? ` · ${echo.length} copies lit, one per channel` : ""}</small>
             <div className="chips">
               {compInfo.nets.slice(0, 14).map((n) => (
@@ -358,7 +432,7 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
       {showSch && (
         <section className="lab-sch">
           <SchematicView sheets={sheets} ix={Math.min(sheetIx, sheets.length - 1)} onSheet={pickSheet} focus={schFocus}
-            picked={picked} group={group} net={netName} onPart={pickPart} onNet={pickNet} />
+            picked={picked} group={group} net={netName} onPart={pickPart} onNet={pickNet} marks={stop == null ? marks : undefined} />
           {sheetLit && sheetComps.length > 0 && (
             <div className="sch-note">{sheets[sheetIx].title}: {sheetComps.length} parts lit on the board <button onClick={() => setSheetLit(false)}>×</button></div>
           )}
@@ -393,6 +467,67 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
             </dl>
           )}
         </section>
+
+        {pcb && showBoard && (
+          <section className="panel cmp">
+            <div className="panel-head"><h3>Compare</h3>{base && <button className="lab-clear" onClick={() => { setBase(null); setCmpCopper(false); setCmpPick(null); }}>stop</button>}</div>
+            <div className="lab-body">
+              {!base ? (
+                <>
+                  <p className="lab-hint">Open an earlier revision of this board to see what changed: parts added, removed, moved or swapped, pins that changed net, and routing.</p>
+                  <div className="cmp-open">
+                    <label className="lab-open small">
+                      <input type="file" accept=".pcbdoc,.PcbDoc" onChange={(e) => { openBase(e.target.files?.[0]); e.target.value = ""; }} />
+                      Earlier revision…
+                    </label>
+                    {pcb.name === "ElkPi.PcbDoc" && <button className="lab-clear" onClick={() => { setBase({ pcb: madeUpEarlier(pcb), name: "made-up earlier revision", madeUp: true }); setCmpFilter("all"); }}>try made-up edits</button>}
+                  </div>
+                </>
+              ) : diff && (
+                <>
+                  <div className="cmp-vs"><span title={base.name}>{base.name}</span><i>→</i><span title={pcb.name}>{pcb.name}</span>
+                    {!base.madeUp && <button className="lab-clear" onClick={swap} title="Show the earlier board, compared with this one">swap</button>}</div>
+                  {base.madeUp && <p className="lab-hint">Edits we made up to the sample to show the compare. Elk Audio published one revision; this is not it.</p>}
+                  <div className="cmp-sum">
+                    {([["all", "All", null, diff.parts.length + diff.copper.length], ["added", "Added", DIFF.added, diff.counts.added], ["removed", "Removed", DIFF.removed, diff.counts.removed],
+                      ["place", "Moved", DIFF.moved, diff.counts.place], ["part", "Part", DIFF.changed, diff.counts.part], ["nets", "Pins", DIFF.changed, diff.counts.nets], ["copper", "Routing", null, diff.counts.copper]] as [CmpFilter, string, string | null, number][])
+                      .map(([k, name, col, n]) => (
+                        <button key={k} className={cmpFilter === k ? "on" : ""} disabled={!n && k !== "all"} onClick={() => setCmpFilter(cmpFilter === k ? "all" : k)}>
+                          {col && <i style={{ background: col }} />}{name}<b>{n}</b>
+                        </button>
+                      ))}
+                  </div>
+                  {(diff.add.tracks.length + diff.del.tracks.length + diff.add.vias.length + diff.del.vias.length + diff.add.arcs.length + diff.del.arcs.length) > 0 && (
+                    <button className="switch-row" onClick={() => setCmpCopper(!cmpCopper)}><span>Routing changes (x-ray: <em style={{ color: DIFF.added }}>added</em>, <em style={{ color: DIFF.removed }}>removed</em>)</span><span className={`switch ${cmpCopper ? "on" : ""}`}><i /></span></button>
+                  )}
+                  {diff.parts.length + diff.copper.length + diff.renamed.length === 0 ? (
+                    <p className="lab-hint">No differences in parts, pins or routing.</p>
+                  ) : (
+                    <ul className="lab-where cmp-list">
+                      {cmpRows.parts.slice(0, 400).map((p) => (
+                        <li key={p.label + p.status + (p.a ?? p.b)} className={cmpPick === p.label + p.status ? "on" : ""} onClick={() => pickChange(p)} title={p.what.join("\n")}>
+                          <b><i style={{ background: partColor(p) }} />{p.label}</b><span>{p.what.join(" · ")}</span><em>{p.status === "changed" ? "" : p.status}</em>
+                        </li>
+                      ))}
+                      {cmpRows.copper.slice(0, 200).map((c) => (
+                        <li key={"net:" + c.net} className={cmpPick === "net:" + c.net ? "on" : ""} onClick={() => pickCopper(c.net)}>
+                          <b className="net">{c.net || "no net"}</b>
+                          <span>{c.addLen > 0.05 && <em style={{ color: DIFF.added }}>+{c.addLen.toFixed(1)} mm </em>}{c.delLen > 0.05 && <em style={{ color: DIFF.removed }}>−{c.delLen.toFixed(1)} mm </em>}{c.addVias + c.delVias > 0 && `vias +${c.addVias} −${c.delVias}`}</span><em>routing</em>
+                        </li>
+                      ))}
+                      {cmpFilter === "all" && diff.renamed.map(([a, b]) => (
+                        <li key={"ren:" + a} onClick={() => pickNet(b)}><b className="net">{b}</b><span>renamed from {a}</span><em>net</em></li>
+                      ))}
+                    </ul>
+                  )}
+                  {(diff.netsAdded.length > 0 || diff.netsRemoved.length > 0) && cmpFilter === "all" && (
+                    <p className="lab-hint">{diff.netsAdded.length} new nets, {diff.netsRemoved.length} nets gone{diff.netsRemoved.length ? `: ${diff.netsRemoved.slice(0, 6).join(", ")}${diff.netsRemoved.length > 6 ? "…" : ""}` : ""}. Poured copper isn't compared.</p>
+                  )}
+                </>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="panel">
           <div className="panel-head"><h3>View</h3></div>

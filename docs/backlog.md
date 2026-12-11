@@ -29,6 +29,10 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 - [ ] Schematic: embedded images (the logo in the title block) aren't drawn; they live in the `Storage` stream.
 - [x] The old https://cad-lab.vercel.app redirects to the hub (a static `vercel.json` redirect deployed to the `cad-lab` project; there is no app folder for it any more).
 - [ ] The samples are still gitignored, so only a machine that has them in `apps/board-lab/public/samples/` and `apps/device-lab/public/samples/` can deploy the labs. Consider a `scripts/fetch-samples.mjs` that downloads them from their source repos.
+- [x] Board: compare two revisions (parts, pins, renames, routing), with schematic marks.
+- [ ] Compare: poured copper and silkscreen aren't compared; the part's value (its Comment text, stored in `Texts6`) isn't read, only the description.
+- [ ] Compare: compare two schematic sets too (sheets added, parts moved between sheets), not just the board.
+- [ ] Board ideas from the user (an EE at an appliance maker): mains creepage/clearance measuring against user-entered distances, review comments pinned to parts and nets, track current (IPC-2152) check, power-path view, test-point coverage, BOM panel, tour authoring in the app, board inside the Device Lab enclosure.
 - [x] Device: labels with leader lines in the exploded view, and a one-click animated take-apart / reassemble (`P`).
 - [x] Board: a guided tour (`src/tour.ts`) that lights up each block (parts, nets, inner layers) with a takeaway per stop. Written for the Elk Pi sample.
 - [x] Board: trace view for a net (x-ray, colour by layer, vias, a tag on every pin it reaches, a clickable where-it-goes list).
