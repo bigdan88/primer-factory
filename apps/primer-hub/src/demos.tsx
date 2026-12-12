@@ -79,6 +79,23 @@ export const DEMOS: Demo[] = [
     credit: "Sample: Elk Pi hardware by Elk Audio (CC BY-SA 4.0).",
   },
   {
+    slug: "fixture-lab",
+    title: "Fixture Lab",
+    kind: "Lab",
+    blurb: "Turn an Altium board into a bed-of-nails test fixture. It finds the test points, places probes, tooling pins and push fingers, checks spacing and clearance, and exports DXF for the CNC.",
+    items: ["Find test points", "Pick probes", "Plate drawings", "3D stack", "DXF / SVG / probe map"],
+    url: "https://fixture-lab.vercel.app",
+    logo: (
+      <svg viewBox="0 0 40 40" aria-hidden>
+        <rect x="5" y="6" width="30" height="5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="2.5" />
+        <rect x="7" y="17" width="26" height="3" rx="1" fill="var(--accent)" opacity=".35" />
+        {[12, 20, 28].map((x) => <rect key={x} x={x - 1} y="20" width="2" height="9" fill="var(--accent-2)" />)}
+        <rect x="5" y="29" width="30" height="6" rx="1.5" fill="currentColor" />
+      </svg>
+    ),
+    credit: "Sample: Elk Pi hardware by Elk Audio (CC BY-SA 4.0).",
+  },
+  {
     slug: "device-lab",
     title: "Device Lab",
     kind: "Lab",

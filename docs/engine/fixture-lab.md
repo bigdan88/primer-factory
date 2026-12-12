@@ -1,6 +1,6 @@
 # Fixture Lab: from an Altium board to a bed-of-nails fixture
 
-`apps/fixture-lab` opens a `.PcbDoc` and designs a test fixture for it, made of flat acrylic plates you can CNC or laser-cut. Run it with `npm run dev -w apps/fixture-lab` (port 5181). It reuses Board Lab's reader (`apps/board-lab/src/altium.ts`), so a fix to the reader helps both. Files never leave the browser.
+`apps/fixture-lab` opens a `.PcbDoc` and designs a test fixture for it, made of flat acrylic plates you can CNC or laser-cut. Run it with `npm run dev -w apps/fixture-lab` (port 5181). Live: https://fixture-lab.vercel.app. It reuses Board Lab's reader (`apps/board-lab/src/altium.ts`), so a fix to the reader helps both. Files never leave the browser.
 
 ## The fixture
 
