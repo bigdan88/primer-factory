@@ -45,6 +45,18 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 - [ ] AutoCAD: DWG needs a converter (ODA File Converter or Autodesk's cloud translation); ask for STEP exports instead. DXF meshes (3DFACE, POLYFACE) could be read directly.
 - [ ] Move the STEP models' tessellation into a Web Worker, so the page stays live while a big board loads.
 
+## Fixture Lab (`apps/fixture-lab`)
+
+Step 1 (the fixture) is built. Next, in order:
+
+- **Step 2, wiring:** an interface board or connector pinout from the probe map; group probes onto a header in channel order.
+- **Step 3, the test station:** a test sequence editor (power up, measure rails on probes, send UART commands, check replies), run from the browser with Web Serial, with a pass/fail report per board. `fixture.json` already carries channel, net and position for each probe.
+- Add a probe by net: pick a net and the lab chooses the best reachable pad or via on it.
+- A lever/toggle-clamp lid with hinge holes, instead of the corner guide rods.
+- Read the pads' solder mask (tented vias can't be probed) and Altium's assembly testpoint flag, not only the fabrication one.
+- Pocket depth from real 3D body heights per side; through-hole lead length on the solder side.
+- G-code straight from the app (drill cycles and pocket passes) for shops without CAM.
+
 ## Housekeeping
 
 - [x] `git config core.longpaths true` (Windows repack error). Set per clone; run it again after cloning on Windows.

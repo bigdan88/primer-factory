@@ -44,8 +44,10 @@ export interface Arc { layer: LayerId; net: number; comp: number; c: Pt; r: numb
 export interface Pad {
   layer: LayerId; net: number; comp: number; name: string; at: Pt;
   size: Pt; shape: number; hole: number; rot: number;
+  /** marked as a fabrication test point on the top / bottom side (Altium's pad properties) */
+  testTop: boolean; testBottom: boolean;
 }
-export interface Via { net: number; at: Pt; d: number; hole: number }
+export interface Via { net: number; at: Pt; d: number; hole: number; testTop: boolean; testBottom: boolean }
 export interface Region { layer: LayerId; net: number; outline: Pt[]; holes: Pt[][]; pour: boolean }
 export interface Body {
   comp: number;
@@ -270,7 +272,7 @@ export function readPcbDoc(bytes: Uint8Array, name = "board.PcbDoc"): Pcb {
         const nl = r.u8(); const pname = r.text(Math.min(nl, n - 1)); r.p = end;
         for (let k = 0; k < 3; k++) { n = r.u32(); r.skip(n); }
         n = r.u32(); end = r.p + n;
-        const layer = r.u8(); r.skip(2);
+        const layer = r.u8(); const f1 = r.u8(), f2 = r.u8();
         const net = r.u16(); r.skip(2); const comp = r.u16(); r.skip(4);
         const at = r.pt();
         const top: Pt = [iu(r.i32()), iu(r.i32())];
@@ -278,7 +280,7 @@ export function readPcbDoc(bytes: Uint8Array, name = "board.PcbDoc"): Pcb {
         const hole = iu(r.u32());
         const shape = r.u8(); r.skip(2);
         const rot = r.f64();
-        pads.push({ layer, net, comp, name: pname, at, size: top, shape, hole, rot });
+        pads.push({ layer, net, comp, name: pname, at, size: top, shape, hole, rot, testTop: (f1 & 0x80) !== 0, testBottom: (f2 & 0x01) !== 0 });
         r.p = end;
         n = r.u32(); r.skip(n); // 6: per-layer sizes (optional)
       } catch { break; }
@@ -286,9 +288,9 @@ export function readPcbDoc(bytes: Uint8Array, name = "board.PcbDoc"): Pcb {
   }
   const vias: Via[] = [];
   binRecords(get("Vias6/Data"), 3, (r) => {
-    r.skip(3); const net = r.u16(); r.skip(8);
+    r.skip(1); const f1 = r.u8(), f2 = r.u8(); const net = r.u16(); r.skip(8);
     const at = r.pt(), d = iu(r.u32()), hole = iu(r.u32());
-    vias.push({ net, at, d, hole });
+    vias.push({ net, at, d, hole, testTop: (f1 & 0x80) !== 0, testBottom: (f2 & 0x01) !== 0 });
   });
 
   /* poured copper and other filled regions */

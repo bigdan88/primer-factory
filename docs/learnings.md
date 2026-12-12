@@ -52,6 +52,8 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Sheet symbols didn't link to their sheets | The top sheet names some sheets without the extension (`Codec`, not `Codec.SchDoc`) | Compare sheet names with `sheetKey()` (lower case, no folder, no `.SchDoc`). |
 | A PcbDoc part's Comment (its value) isn't in `Components6` | Altium stores it as a text primitive in `Texts6`; `SOURCEDESCRIPTION` is the library description | Compare the description, and label it so. Read `Texts6` if values matter. |
 | Match parts across revisions by `SOURCEUNIQUEID`, not the designator | Re-annotation renames parts, and multichannel copies share a designator | It's a path of ids (sheet symbol, then part), unique per copy and stable across revisions. |
+| Test points "on the other side" were reported for every Elk Pi TP | TP parts are through-hole (layer 74, multi-layer), so the same pad is reachable from both sides | Count a pad as out of reach only if no probe on this side already lands on it. Through-hole TPs: probe the bottom on a tie. |
+| Elk Pi has no testpoint flags | Many designs mark test points only by a `TP…` part | Detect both: the `Pads6` flag bytes after the layer (`0x80` top, `0x01` bottom) and the designator. |
 | A schematic part matched one board part out of six | A multichannel sheet (used once per channel) repeats designators on the board: the Elk Pi has six R1s | Map a designator to *all* board parts and light every copy. |
 | The board kept turning after jumping to Top view mid-drag | OrbitControls' damping keeps applying the glide left over from the drag (`_sphericalDelta`, `_panOffset`) after we set the camera | Zero those before any preset view (`BoardView.still()`). |
 

@@ -105,6 +105,21 @@
         "--strictPort"
       ],
       "port": 5180
+    },
+    {
+      "name": "fixture-lab",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "apps/fixture-lab",
+        "--",
+        "--port",
+        "5181",
+        "--strictPort"
+      ],
+      "port": 5181
     }
   ]
 }

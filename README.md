@@ -10,6 +10,7 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 | [apps/learn-git](apps/learn-git) | Git basics in 6 lessons: the three areas, history, branches, merging, undoing, remotes | https://learn-git-pi-six.vercel.app |
 | [apps/learn-power-supplies](apps/learn-power-supplies) | AC to DC in 7 lessons: rectifiers, smoothing, buck, boost, flyback and feedback, with live scope waveforms | https://learn-power-supplies.vercel.app |
 | [apps/board-lab](apps/board-lab) | An Altium board and its schematic side by side: click a part or net on one and the other follows; tour and trace the board | https://board-lab-two.vercel.app |
+| [apps/fixture-lab](apps/fixture-lab) | An Altium board turned into a bed-of-nails test fixture: finds the test points, lays out acrylic plates, exports DXF for the CNC | not deployed yet |
 | [apps/device-lab](apps/device-lab) | Open a STEP device and take it apart, with labels and section cuts | https://device-lab-taupe.vercel.app |
 | [apps/primer-hub](apps/primer-hub) | The central page linking every demo | https://primer-hub-wine.vercel.app |
 
