@@ -448,3 +448,53 @@ details { display: grid; gap: 6px; }
 .ts-tourbtn:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
 .ts-replay { margin: 0 12px 10px; }
 kbd { font: 600 11px var(--font-mono); padding: 1px 5px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; background: var(--panel-2); }
+
+/* connection wizard */
+.ts-wiz-cta { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 12px; border: 1px solid var(--line-2); border-radius: 10px; background: var(--panel-2); font-size: 13px; line-height: 1.45; }
+.ts-wiz-cta span { flex: 1; }
+.ts-wiz-cta .ts-big { padding: 10px 16px; font-size: 13px; }
+.ts-wizard { max-width: 920px; }
+.ts-wizard .panel-head .lab-clear { margin-left: auto; }
+.ts-wiz-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 10px 14px 0; }
+.ts-wiz-steps button { display: flex; align-items: center; gap: 6px; padding: 5px 10px 5px 5px; border: 1px solid var(--line-2); border-radius: 999px; background: none; color: var(--ink-2); font: 600 12px var(--font-display); cursor: pointer; }
+.ts-wiz-steps button i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--panel-2); font-style: normal; font-size: 11px; }
+.ts-wiz-steps button.here { border-color: var(--ink); color: var(--ink); }
+.ts-wiz-steps button.pass i { background: #1f9d55; color: #fff; }
+.ts-wiz-steps button.fail i { background: #e5484d; color: #fff; }
+.ts-wiz-steps button.warn i { background: #d97706; color: #fff; }
+.ts-wiz-steps button.sim i { border: 1px dashed var(--line-2); }
+.ts-wizard .lab-body { display: flex; flex-direction: column; gap: 14px; font-size: 13.5px; line-height: 1.5; }
+.ts-wizard p { margin: 0; }
+.ts-wizard h4 { margin: 0 0 6px; font: 700 13px var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.ts-wizard fieldset { border: 0; margin: 0; padding: 0; }
+.ts-wizard legend { font: 700 13px var(--font-display); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin-bottom: 6px; }
+.ts-wiz-kits, .ts-wiz-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.ts-wiz-card { display: flex; flex-direction: column; gap: 3px; text-align: left; padding: 10px 12px; border: 1px solid var(--line-2); border-radius: 8px; background: var(--panel-2); color: var(--ink); font: inherit; font-size: 12.5px; cursor: pointer; position: relative; }
+.ts-wiz-card:hover { border-color: var(--ink-3); }
+.ts-wiz-card.on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.ts-wiz-card input { position: absolute; opacity: 0; pointer-events: none; }
+.ts-wiz-card:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.ts-wiz-card b { font-size: 13px; }
+.ts-wiz-how ol, .ts-wiz-result ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+.ts-wiz-fields { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 10px; }
+.ts-wiz-fields label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+.ts-wiz-fields .ts-big, .ts-wiz-test .ts-big { padding: 10px 16px; font-size: 13px; }
+.ts-wiz-conn { display: flex; align-items: center; gap: 8px; }
+.ts-wiz-log { margin: 8px 0 0; padding: 8px 10px; max-height: 160px; overflow: auto; border-radius: 6px; background: var(--panel-2); font: 12px/1.45 var(--font-mono, ui-monospace, monospace); white-space: pre-wrap; }
+.ts-wiz-log .tx { color: var(--ink-2); }
+.ts-wiz-log .rx { color: var(--ink); font-weight: 600; }
+.ts-wiz-log .warn { color: #e5484d; }
+.ts-wiz-result { margin-top: 10px; padding: 10px 12px; border-radius: 8px; border-left: 4px solid var(--line-2); background: var(--panel-2); }
+.ts-wiz-result.pass { border-left-color: #1f9d55; }
+.ts-wiz-result.warn { border-left-color: #d97706; }
+.ts-wiz-result.fail { border-left-color: #e5484d; }
+.ts-wiz-result p { margin: 8px 0 4px; font-weight: 600; }
+.ts-wiz-done table button { padding: 0; font-weight: 600; }
+.ts-wiz-share { display: flex; align-items: center; gap: 8px; }
+.ts-wiz-foot { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-top: 1px solid var(--line); }
+.ts-wiz-foot span { flex: 1; text-align: center; }
+.ts-wiz-foot .ts-big { padding: 10px 16px; font-size: 13px; }
+.ts-chip.warn { background: #d97706; border-color: #d97706; color: #fff; }
+.ts-wiz-role, .ts-wiz-done { display: flex; flex-direction: column; gap: 16px; }
+.ts-wiz-end { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+.ts-wiz-end .ts-big { padding: 10px 16px; font-size: 13px; }

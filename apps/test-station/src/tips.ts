@@ -74,4 +74,5 @@ export const TIP = {
   lock: "Shows only the operator screen until someone enters the engineer PIN.",
   nextBuild: "Switch to the usual next build. Press Save to keep it.",
   duplicate: "A new project with this one's fixture, sequence, bench and operator settings. History isn't copied.",
+  wizard: "Step by step for each instrument: what to plug in, what to type, and a read-only test that the Pi and the instrument are talking. Nothing is switched on.",
 } as const;

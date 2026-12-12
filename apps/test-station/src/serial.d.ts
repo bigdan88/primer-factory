@@ -6,5 +6,5 @@ interface SerialPort {
   close(): Promise<void>;
   getInfo(): { usbVendorId?: number; usbProductId?: number };
 }
-interface Serial { requestPort(options?: object): Promise<SerialPort> }
+interface Serial { requestPort(options?: object): Promise<SerialPort>; getPorts(): Promise<SerialPort[]> }
 interface Navigator { readonly serial?: Serial }

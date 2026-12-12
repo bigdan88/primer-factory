@@ -19,6 +19,8 @@ export interface FlowInput {
   bringup: Record<string, CheckResult>;
   /** which serial devices are connected right now */
   connected: { psu: boolean; meter: boolean; relay: boolean; uart: boolean };
+  /** the connection wizard's last test of each instrument */
+  conn?: Partial<Record<"psu" | "meter" | "relay" | "uart", { status: "pass" | "warn" | "fail" }>>;
 }
 
 export const isAllSim = (st: Station) => st.psu.link === "sim" && st.meter.link === "sim" && st.relay.link === "sim" && st.uart.link === "sim" && st.mains.link === "none";
@@ -33,6 +35,11 @@ export function missingLinks(st: Station, c: FlowInput["connected"]): string[] {
   return out;
 }
 export const needsBridge = (st: Station) => st.psu.link === "lan" || st.meter.link === "scanner" || st.meter.link === "dmm-mux" || st.mains.link === "lan";
+
+const NAMES = { psu: "The power supply", meter: "The meter", relay: "The relay board", uart: "The UART" } as const;
+/** Real instruments whose last wizard test failed (a sim one is never tested). */
+export const notTalking = (i: FlowInput) => (["psu", "meter", "relay", "uart"] as const)
+  .filter((r) => i.st[r].link !== "sim" && i.conn?.[r]?.status === "fail").map((r) => NAMES[r]);
 
 export function setupFlow(i: FlowInput): FlowStep[] {
   const steps: FlowStep[] = [];
@@ -55,6 +62,7 @@ export function setupFlow(i: FlowInput): FlowStep[] {
   const someSim = !sim && [i.st.psu.link, i.st.meter.link, i.st.relay.link, i.st.uart.link].includes("sim" as never);
   steps.push(sim ? { view: "bench", label: "Bench", state: "demo", detail: "Simulated bench" }
     : missing.length ? { view: "bench", label: "Bench", state: "todo", detail: `Connect ${missing[0]}${missing.length > 1 ? ` and ${missing.length - 1} more` : ""}` }
+    : notTalking(i).length ? { view: "bench", label: "Bench", state: "warn", detail: `${notTalking(i)[0]} isn't talking` }
     : someSim ? { view: "bench", label: "Bench", state: "warn", detail: "Some parts still simulated" }
     : { view: "bench", label: "Bench", state: "done", detail: needsBridge(i.st) ? "Connected (LAN needs the bridge)" : "Connected" });
 
