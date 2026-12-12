@@ -21,6 +21,8 @@ import { TIP } from "./tips";
 import { setupFlow, nextStep, missingLinks, needsBridge, type FlowStep } from "./workflow";
 import { buildInterface, defaultWiring, type Wiring } from "./wiring";
 import type { CheckResult } from "./bringup";
+import { ConnectWizard, type ConnResult } from "./ConnectWizard";
+import { shareEquipment, matchPorts, serialRoles, type Role, type PortId } from "./connect";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/elkpi-fixture.json`;
 type LogLine = { t: number; text: string; kind: string };
@@ -42,6 +44,8 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
   const [st, setSt] = useState<Station>(() => defaultStation());
   const [error, setError] = useState("");
   const [ports, setPorts] = useState<Ports>({});
+  const [wizard, setWizard] = useState(false);
+  const [conn, setConn] = useState<Partial<Record<Role, ConnResult>>>({});
   const [serial, setSerial] = useState("");
   const [lot, setLot] = useState(() => localStorage.getItem("ts.lot") ?? "");
   useEffect(() => { localStorage.setItem("ts.lot", lot); }, [lot]);
@@ -81,6 +85,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
     setSt({ ...defaultStation(p.fixture), ...stored<Partial<Station>>(`ts.bench.${p.id}`, () => ({})), fault: "none" });
     setOpCfg({ ...defaultOp(), ...stored<Partial<OpCfg>>(`ts.op.${p.id}`, () => ({})) });
     setBringup(stored<Record<string, CheckResult>>(`ts.bringup.${p.id}`, () => ({})));
+    setConn(stored<Partial<Record<Role, ConnResult>>>(`ts.conn.${p.id}`, () => ({})));
     setLive([]); setLast(null); setRuns([]); setError("");
   };
   useEffect(() => {
@@ -121,6 +126,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
   useEffect(() => { if (pid && seq) localStorage.setItem(`ts.seq.${pid}`, JSON.stringify(seq)); }, [seq]);
   useEffect(() => { if (pid) localStorage.setItem(`ts.bench.${pid}`, JSON.stringify({ ...st, fault: "none" })); }, [st]);
   useEffect(() => { if (pid) localStorage.setItem(`ts.op.${pid}`, JSON.stringify(opCfg)); }, [opCfg]);
+  useEffect(() => { if (pid) localStorage.setItem(`ts.conn.${pid}`, JSON.stringify(conn)); }, [conn]);
   const tags = () => ({ project: pid, build: project ? formatBuild(project.build) : undefined, version: project?.version || undefined });
   useEffect(() => { logBox.current?.scrollTo(0, logBox.current.scrollHeight); }, [log]);
 
@@ -212,8 +218,39 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
       const port = await navigator.serial.requestPort();
       const line = await SerialLine.open(port, baud);
       setPorts((p) => ({ ...p, [which]: line }));
+      // remember which USB device this was, so it reconnects by itself after a reload
+      const ids = stored<Partial<Record<Role, PortId>>>("ts.ports", () => ({}));
+      localStorage.setItem("ts.ports", JSON.stringify({ ...ids, [which]: port.getInfo() }));
       addLog(`${which} connected (${baud} baud)`, "info");
     } catch (e) { if ((e as Error).name !== "NotFoundError") setError((e as Error).message); }
+  };
+  /* reconnect the serial devices this browser already allowed, when each can be told apart */
+  const autoTried = useRef(false);
+  useEffect(() => {
+    if (!pid || autoTried.current || !navigator.serial) return;
+    autoTried.current = true;
+    const want = serialRoles(st);
+    if (!want.length) return;
+    navigator.serial.getPorts().then(async (list) => {
+      const hit = matchPorts(want, stored("ts.ports", () => ({})), list.map((p) => p.getInfo()));
+      for (const [role, k] of Object.entries(hit) as [Role, number][]) {
+        try {
+          const baud = role === "psu" ? st.psu.baud ?? 9600 : role === "uart" ? st.uart.baud : 19200;
+          const line = await SerialLine.open(list[k], baud);
+          setPorts((p) => ({ ...p, [role]: line }));
+          addLog(`${role} reconnected (${baud} baud)`, "info");
+        } catch { /* busy or unplugged: the person connects it by hand */ }
+      }
+    }).catch(() => {});
+  }, [pid]);
+  /* the station's instruments are shared by every project: copy them over, keep each project's wiring */
+  const shareBench = () => {
+    for (const p of projects) {
+      if (p.id === pid) continue;
+      const theirs = { ...defaultStation(p.fixture), ...stored<Partial<Station>>(`ts.bench.${p.id}`, () => ({})) };
+      localStorage.setItem(`ts.bench.${p.id}`, JSON.stringify({ ...shareEquipment(st, theirs, p.fixture), fault: "none" }));
+    }
+    addLog(`Bench equipment copied to ${projects.length - 1} other project${projects.length === 2 ? "" : "s"}`, "info");
   };
   const disconnect = async (which: keyof Ports) => {
     const l = ports[which] as SerialLine | undefined;
@@ -224,7 +261,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
   /* the setup workflow (workflow.ts): sidebar checklist, page dots, the next-step bar */
   const connected = { psu: !!ports.psu, meter: !!ports.meter, relay: !!ports.relay, uart: !!ports.uart };
   const wiringChecks = useMemo(() => (fx && seq ? buildInterface(fx, { ...defaultWiring(fx, seq), ...(st.wiring as Wiring | undefined) }, st, seq).checks : []), [fx, seq, st]);
-  const flow = useMemo(() => setupFlow({ project, seq, st, wiring: wiringChecks, bringup, connected }), [project, seq, st, wiringChecks, bringup, ports]);
+  const flow = useMemo(() => setupFlow({ project, seq, st, wiring: wiringChecks, bringup, connected, conn }), [project, seq, st, wiringChecks, bringup, ports, conn]);
   useEffect(() => { onFlow(flow); }, [flow]);
   const missing = missingLinks(st, connected);
   const flowIdx = flow.findIndex((f) => f.view === view);
@@ -287,7 +324,10 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
         {view === "bringup" && fx && seq && <BringUpPage onResults={setBringup} pkey={pid} fx={fx} seq={seq} st={st} setSt={setSt} running={running} goBench={() => setView("bench")}
           log={(t, k) => addLog(t, k)} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />}
         {view === "history" && fx && <HistoryPage pkey={pid} name={project?.name ?? fx.board} fx={fx} version={saved} canDemo={allSim(st) && !!seq} demo={demoBatch} />}
-        {view === "bench" && fx && seq && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
+        {view === "bench" && fx && seq && wizard && <ConnectWizard st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
+          makeBench={(log) => realBench(st, fx, ports, log)} results={conn} setResult={(r, v) => setConn((c) => { const n = { ...c }; if (v) n[r] = v; else delete n[r]; return n; })}
+          share={projects.length > 1 ? shareBench : undefined} close={() => setWizard(false)} goBringup={() => { setWizard(false); setView("bringup"); }} />}
+        {view === "bench" && fx && seq && !wizard && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect} openWizard={() => setWizard(true)}
           cal={<CalPanel st={st} setSt={setSt} fx={fx} seq={seq} running={running} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />} />}
         {nextBar}
         {error && <div className="lab-error ts-error" onClick={() => setError("")}>{error} <small>(click to close)</small></div>}
@@ -321,6 +361,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
             ))}
           </ol>
           {flow.some((f) => f.state === "demo") && <p className="ts-note ts-pad">~ simulated: fine for learning and demos. Connect real instruments on the Bench page to test boards.</p>}
+          <button className="lab-clear ts-replay" onClick={() => { setView("bench"); setWizard(true); }} disabled={running} data-tip={TIP.wizard}>Connect instruments (wizard)</button>
           <button className="lab-clear ts-replay" onClick={onTour} data-tip="Walk through the station again, page by page. Shortcut: ?">Replay the tour</button>
         </section>
 
@@ -498,9 +539,9 @@ function SequencePage({ seq, setSeq, fx, running }: { seq: Sequence; setSeq: (s:
 
 /* ---------- Bench ---------- */
 
-function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
+function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal, openWizard }: {
   st: Station; setSt: (s: Station) => void; fx: FixtureFile; ports: Ports; cal: React.ReactNode;
-  connect: (w: keyof Ports, baud: number) => void; disconnect: (w: keyof Ports) => void;
+  connect: (w: keyof Ports, baud: number) => void; disconnect: (w: keyof Ports) => void; openWizard: () => void;
 }) {
   const up = <K extends keyof Station>(k: K, patch: Partial<Station[K]>) => setSt({ ...st, [k]: { ...(st[k] as object), ...patch } });
   const serialBtn = (w: keyof Ports, baud: number) => ports[w]
@@ -514,6 +555,10 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
 
   return (
     <div className="ts-bench">
+      <div className="ts-wiz-cta">
+        <span><b>New to this station?</b> The connection wizard goes through each instrument: what to plug in, what to type, and a test that the Pi and the instrument are talking.</span>
+        <button className="ts-big go" onClick={openWizard} data-tip={TIP.wizard}>Connection wizard</button>
+      </div>
       <div className="ts-cards">
         <section className="panel">
           <div className="panel-head"><h3>Power supply</h3></div>

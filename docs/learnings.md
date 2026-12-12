@@ -76,6 +76,8 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | The tour's card stayed off-screen | A `useEffect` reset its position after the `useLayoutEffect` had placed it (effects run after layout effects), and nothing re-ran the layout effect | Don't reset layout state in a later effect; let the layout effect own it (kit `Tour.tsx`). |
 | A hover tip popped up on the Run page with nothing hovered | The page focuses the serial box itself, and inputs match `:focus-visible` even on programmatic focus | Show focus tips only after a Tab key press (kit `Tips.tsx`). |
 | `innerText` didn't match "Relay board" in a browser check | `text-transform: uppercase` changes `innerText` | Match case-insensitively, or use `textContent`. |
+| Testing the LAN path needed real instruments | The bridge only needs something speaking SCPI on a private address | A 15-line Node TCP server on 127.0.0.1:5555 that answers `*IDN?` and `:MEAS:VOLT?` exercises browser → bridge → socket end to end. |
+| Serial devices had to be reconnected after every reload | Web Serial forgets open ports on reload, but `getPorts()` returns ones already allowed | Save each port's USB vendor and product id on connect and reopen by id. Two identical adapters (same ids) can't be told apart, so leave those for a click. |
 | A pass rate was labelled "first-pass yield" | Retests of the same serial count as extra runs | First-pass yield is per board: its first completed run. Compute it from serials (`yieldOf` in Test Station's `history.ts`). |
 
 ## Deploy

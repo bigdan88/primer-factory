@@ -13,6 +13,7 @@ import { checkSerial, maskRegex, nextOp, initialOp, explain, priorRuns, pinHash,
 import { STAGES, formatBuild, parseBuild, compareBuild, nextBuilds, checkProject, buildsOf, runProject, type Project } from "../src/projects";
 import { setupFlow, nextStep, missingLinks } from "../src/workflow";
 import { buildInterface } from "../src/wiring";
+import { ROLES, choices, applyChoice, currentChoice, linkOf, guide, testCommands, judge, diagnose, shareEquipment, matchPorts, serialRoles } from "../src/connect";
 import { applyCal, fromPoints, dividerCal, calWarnings, describeCal, type Cal } from "../src/cal";
 
 let fails = 0;
@@ -287,5 +288,59 @@ ok(flowOf({ st: usbSt, connected: { ...none, relay: true, uart: true }, bringup:
 const noLimits = { ...seq, steps: seq.steps.filter((x) => x.kind !== "uart").map((x) => ({ ...x, min: undefined, max: undefined })) };
 const f3 = flowOf({ seq: noLimits });
 ok(f3[1].state === "warn" && f3[5].state === "done", "a sequence that can't fail warns, but doesn't block running");
+
+/* ---------- connection wizard (connect.ts) ---------- */
+{
+  const base = defaultStation(fx);
+  // every choice round-trips: picking it makes it the current choice
+  const trips = ROLES.flatMap((r) => choices(r).map((c) => [r, c.id, currentChoice(applyChoice(base, r, c.id, fx), r)] as const));
+  ok(trips.every(([, id, got]) => id === got), `every wizard choice round-trips (${trips.filter(([, id, got]) => id !== got).map(([r, id]) => `${r}:${id}`).join(", ") || "all"})`);
+  ok(choices("psu").filter((c) => c.link === "serial").every((c) => c.id.startsWith("rigol")), "RS-232 offered only for the supply family that has it");
+  const rig = applyChoice({ ...base, psu: { ...base.psu, host: "192.168.1.77" } }, "psu", "rigol:lan", fx);
+  ok(rig.psu.link === "lan" && rig.psu.port === 5555 && rig.psu.host === "192.168.1.77" && /APPL/.test(rig.psu.set), "picking the Rigol on LAN sets port 5555 and its commands, keeps the typed address");
+  const sig = applyChoice(base, "psu", "siglent:lan", fx);
+  ok(sig.psu.port === 5025 && (sig.psu.gap ?? 0) >= 100, "Siglent: port 5025 and a gap between commands");
+  const num = applyChoice(base, "meter", "numato", fx);
+  ok(num.meter.link === "numato" && Object.values(num.meter.map).every((v) => /^\d$/.test(v)) && Object.keys(num.meter.map).length === 9, "switching the meter to the Numato renumbers the probes 0–8");
+  ok(guide(rig, "psu").fields.join() === "host,port" && guide(rig, "psu").steps.some((t) => /npm run bridge/.test(t)), "LAN guide asks for the address and port, and says how to start the bridge");
+  ok(guide(applyChoice(base, "psu", "rigol:serial", fx), "psu").steps.some((t) => /null-modem/.test(t)), "RS-232 guide mentions the cable type");
+  ok(guide(base, "psu").fields.length === 0, "a simulated instrument asks for nothing");
+  // the tests must only ask: no output, set, relay or mains command
+  const cmds = ROLES.flatMap((r) => testCommands(applyChoice(applyChoice(base, "relay", "numato", fx), r, choices(r)[0].id, fx), r).map((c) => c.cmd));
+  ok(cmds.length > 0 && cmds.every((c) => /\?|^ver$|^gpio read/i.test(c)) && !cmds.some((c) => /OUTP|APPL|relay on|VOLT \d/i.test(c)), `connection tests are read-only (${cmds.join(" | ")})`);
+  ok(testCommands(rig, "psu")[1].cmd === ":MEAS:VOLT? CH1", "the supply test reads CH1 with the model's own query");
+  // judging replies
+  ok(judge(rig, "psu", ["RIGOL TECHNOLOGIES,DP832,DP8C1,00.01.16", "0.002"]).status === "pass", "a Rigol answering *IDN? and a voltage passes");
+  ok(judge(rig, "psu", ["Siglent Technologies,SPD3303X,SPD3X,1.01", "0.0"]).status === "warn", "the wrong family warns: the link works, the commands don't fit");
+  ok(judge(rig, "psu", ["", ""]).status === "fail", "silence fails");
+  ok(/baud/.test(judge(rig, "psu", ["\u0000ÿþ", ""]).hints[0]), "garbled replies point at the baud rate");
+  ok(judge(rig, "psu", ["RIGOL TECHNOLOGIES,DP832", "ERR"]).status === "warn", "a supply that answers but not with a number warns about the measure command");
+  const relay = applyChoice(base, "relay", "numato", fx);
+  ok(/shut/.test(judge(relay, "relay", ["00000008", "1"]).detail) && judge(relay, "relay", ["00000008", "x"]).status === "warn", "relay board: reads the lid, warns on a bad GPIO reply");
+  // diagnosing errors
+  ok(/npm run bridge/.test(diagnose(rig, "psu", "Can't reach the bridge at http://localhost:8765. Start it...")[0]), "bridge down: says how to start it");
+  ok(/5555/.test(diagnose(rig, "psu", "connect ECONNREFUSED 192.168.1.77:5555").join(" ")), "connection refused: names the usual ports");
+  ok(/192\.168\.1\.77/.test(diagnose(rig, "psu", "no answer from 192.168.1.77:5555")[0]), "no answer: checks the address first");
+  ok(/baud/.test(diagnose(applyChoice(base, "psu", "rigol:serial", fx), "psu", "timeout")[0]), "serial timeout: checks the baud first");
+  ok(/private|local network/.test(diagnose(rig, "psu", "host 8.8.8.8 isn't a private address; add it with --hosts")[0]), "public address: explains the bridge only talks to the local network");
+  // the simulator answers the same commands, so the wizard's flow is tested end to end
+  const sim = new SimBench(fx, "none", () => {});
+  const replies: string[] = [];
+  for (const c of testCommands(rig, "psu")) replies.push(await sim.raw("psu", c.cmd));
+  ok(judge(rig, "psu", replies).status === "pass", `the simulator passes the supply test (${replies.join(" / ")})`);
+  // one station, many projects
+  const other = { ...defaultStation(fx), meter: { ...defaultStation(fx).meter, map: { TP1: "120" } } };
+  const shared = shareEquipment(rig, other, fx);
+  ok(shared.psu.host === "192.168.1.77" && shared.psu.port === 5555 && shared.meter.map.TP1 === "120", "sharing copies the supply's address, keeps the other project's probe wiring");
+  ok(shareEquipment(num, other, fx).meter.map.TP1 !== "120", "sharing a different kind of meter renumbers the other project's channels");
+  // reconnecting serial ports
+  const ftdi = { usbVendorId: 0x0403, usbProductId: 0x6001 }, numato = { usbVendorId: 0x2a19, usbProductId: 0x0c05 };
+  ok(JSON.stringify(matchPorts(["relay", "uart"], { relay: numato, uart: ftdi }, [ftdi, numato])) === '{"relay":1,"uart":0}', "ports reconnect to their roles by USB id");
+  ok(Object.keys(matchPorts(["psu", "uart"], { psu: ftdi, uart: ftdi }, [ftdi, ftdi])).length === 0, "two identical adapters wait for a click instead of guessing");
+  ok(serialRoles(applyChoice(relay, "uart", "serial", fx)).join() === "relay,uart", "the roles on serial links");
+  // the setup checklist hears about a failed test
+  const fl = flowOf({ st: usbSt, connected: { ...none, relay: true, uart: true }, conn: { relay: { status: "fail" } } });
+  ok(fl[3].state === "warn" && /relay board isn't talking/.test(fl[3].detail), `a failed connection test makes Bench warn (${fl[3].detail})`);
+}
 
 process.exit(fails ? 1 : 0);
