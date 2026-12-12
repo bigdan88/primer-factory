@@ -11,6 +11,8 @@ import { yieldOf, perDay, pareto, valueOf, spreadOf, histogram, measuredSteps } 
 import type { Run, Result } from "../src/model";
 import { checkSerial, maskRegex, nextOp, initialOp, explain, priorRuns, pinHash, pinOk, seqVersion, type Op } from "../src/operator";
 import { STAGES, formatBuild, parseBuild, compareBuild, nextBuilds, checkProject, buildsOf, runProject, type Project } from "../src/projects";
+import { setupFlow, nextStep, missingLinks } from "../src/workflow";
+import { buildInterface } from "../src/wiring";
 import { applyCal, fromPoints, dividerCal, calWarnings, describeCal, type Cal } from "../src/cal";
 
 let fails = 0;
@@ -263,5 +265,27 @@ const pr2: Run[] = [mk("1", "a", true, { build: "FOT", version: "B" }), mk("2", 
 const bo = buildsOf(pr2);
 ok(bo.map((b) => b.build).join() === "PB2,FOT," && bo[0].versions.join() === "A,A2" && bo[0].runs === 2, `builds seen, in order (runs with no build last), with their versions (${bo.map((b) => `${b.build || "none"}:${b.versions}`).join(" ")})`);
 ok(runProject(mk("x", "a", true, { board: "ElkPi.PcbDoc" })) === "ElkPi.PcbDoc" && runProject(mk("x", "a", true, { board: "ElkPi.PcbDoc", project: "p-1" })) === "p-1", "runs from before projects belong to the project named after their board");
+
+/* the setup workflow */
+const proj = fake("p", "Elk");
+const simSt = defaultStation(fx);
+const wchecks = buildInterface(fx, defaultWiring(fx, seq), simSt, seq).checks;
+const none = { psu: false, meter: false, relay: false, uart: false };
+const flowOf = (o: Partial<Parameters<typeof setupFlow>[0]>) => setupFlow({ project: proj, seq, st: simSt, wiring: wchecks, bringup: {}, connected: none, ...o });
+const f0 = flowOf({});
+ok(f0.map((f) => f.view).join() === "project,sequence,wiring,bench,bringup,run", "setup steps in page order");
+ok(f0.find((f) => f.view === "bench")!.state === "demo" && f0.find((f) => f.view === "bringup")!.state === "demo" && f0.find((f) => f.view === "run")!.state === "done", `simulated bench: bench and bring-up are 'simulated', Run is ready (${f0.map((f) => `${f.view}:${f.state}`).join(" ")})`);
+const g1 = flowOf({ project: { ...proj, version: "" } });
+ok(g1[0].state === "todo" && g1[5].state === "todo" && nextStep(g1).view === "project", "no board version: Project is to do, Run waits, and it's the next step");
+const usbSt = { ...simSt, relay: { ...simSt.relay, link: "numato" as const }, uart: { ...simSt.uart, link: "serial" as const } };
+ok(missingLinks(usbSt, none).join() === "the relay board,the board's UART cable" && missingLinks(usbSt, { ...none, relay: true, uart: true }).length === 0, "missing serial devices are named, and clear once connected");
+const f2 = flowOf({ st: usbSt });
+ok(f2[3].state === "todo" && /Connect the relay board and 1 more/.test(f2[3].detail) && f2[4].state === "todo", `real parts not connected: Bench to do (${f2[3].detail}), bring-up not run`);
+ok(flowOf({ st: usbSt, connected: { ...none, relay: true, uart: true } })[3].state === "warn", "connected but the supply and meter still simulated: Bench warns");
+const failedBU = { "psu-idn": { id: "psu-idn", at: "", status: "fail" as const, detail: "" } };
+ok(flowOf({ st: usbSt, connected: { ...none, relay: true, uart: true }, bringup: failedBU })[4].state === "warn", "a failed bring-up check makes Bring-up warn");
+const noLimits = { ...seq, steps: seq.steps.filter((x) => x.kind !== "uart").map((x) => ({ ...x, min: undefined, max: undefined })) };
+const f3 = flowOf({ seq: noLimits });
+ok(f3[1].state === "warn" && f3[5].state === "done", "a sequence that can't fail warns, but doesn't block running");
 
 process.exit(fails ? 1 : 0);

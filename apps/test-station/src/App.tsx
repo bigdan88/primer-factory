@@ -16,6 +16,10 @@ import { defaultOp, initialOp, nextOp, priorRuns, pinHash, seqVersion, type Op, 
 import { OperatorScreen, OperatorSetup } from "./OperatorScreen";
 import { ProjectPage, type NewProject } from "./ProjectPage";
 import { loadProjects, saveProjects, projectId, copySettings, removeSettings, formatBuild, type Project } from "./projects";
+import { TIP } from "./tips";
+import { setupFlow, nextStep, missingLinks, needsBridge, type FlowStep } from "./workflow";
+import { buildInterface, defaultWiring, type Wiring } from "./wiring";
+import type { CheckResult } from "./bringup";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/elkpi-fixture.json`;
 type LogLine = { t: number; text: string; kind: string };
@@ -31,7 +35,7 @@ function download(name: string, text: string, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function TestStation({ view, setView, locked, setLocked }: { view: View; setView: (v: View) => void; locked: boolean; setLocked: (on: boolean) => void }) {
+export function TestStation({ view, setView, locked, setLocked, onFlow }: { view: View; setView: (v: View) => void; locked: boolean; setLocked: (on: boolean) => void; onFlow: (f: FlowStep[]) => void }) {
   const [fx, setFx] = useState<FixtureFile | null>(null);
   const [seq, setSeq] = useState<Sequence | null>(null);
   const [st, setSt] = useState<Station>(() => defaultStation());
@@ -68,12 +72,14 @@ export function TestStation({ view, setView, locked, setLocked }: { view: View; 
   const [pid, setPid] = useState("");
   const project = projects.find((p) => p.id === pid) ?? null;
   const [sample, setSample] = useState<FixtureFile | null>(null);
+  const [bringup, setBringup] = useState<Record<string, CheckResult>>({});
   const openProject = (p: Project) => {
     setPid(p.id);
     setFx(p.fixture);
     setSeq(stored(`ts.seq.${p.id}`, () => defaultSequence(p.fixture)));
     setSt({ ...defaultStation(p.fixture), ...stored<Partial<Station>>(`ts.bench.${p.id}`, () => ({})), fault: "none" });
     setOpCfg({ ...defaultOp(), ...stored<Partial<OpCfg>>(`ts.op.${p.id}`, () => ({})) });
+    setBringup(stored<Record<string, CheckResult>>(`ts.bringup.${p.id}`, () => ({})));
     setLive([]); setLast(null); setRuns([]); setError("");
   };
   useEffect(() => {
@@ -214,6 +220,24 @@ export function TestStation({ view, setView, locked, setLocked }: { view: View; 
     setPorts((p) => { const n = { ...p }; delete n[which]; return n; });
   };
 
+  /* the setup workflow (workflow.ts): sidebar checklist, page dots, the next-step bar */
+  const connected = { psu: !!ports.psu, meter: !!ports.meter, relay: !!ports.relay, uart: !!ports.uart };
+  const wiringChecks = useMemo(() => (fx && seq ? buildInterface(fx, { ...defaultWiring(fx, seq), ...(st.wiring as Wiring | undefined) }, st, seq).checks : []), [fx, seq, st]);
+  const flow = useMemo(() => setupFlow({ project, seq, st, wiring: wiringChecks, bringup, connected }), [project, seq, st, wiringChecks, bringup, ports]);
+  useEffect(() => { onFlow(flow); }, [flow]);
+  const missing = missingLinks(st, connected);
+  const flowIdx = flow.findIndex((f) => f.view === view);
+  const nextBar = flowIdx >= 0 && flowIdx < flow.length - 1 && !running && (() => {
+    const n = flow[flowIdx + 1], todo = nextStep(flow);
+    return (
+      <div className="ts-nextbar">
+        <span>Next: <b>{n.label}</b> <em className={`ts-flow-state ${n.state}`}>{n.detail}</em></span>
+        {todo.view !== n.view && todo.view !== view && todo.state !== "done" && <button className="lab-clear" onClick={() => setView(todo.view)}>still to do: {todo.label}</button>}
+        <button className="ts-big go" onClick={() => setView(n.view)}>{n.label} →</button>
+      </div>
+    );
+  })();
+
   const askBox = ask && (
     <div className="ts-modal">
       <div className="panel">
@@ -243,6 +267,12 @@ export function TestStation({ view, setView, locked, setLocked }: { view: View; 
   return (
     <div className="lab-body-grid ts-grid">
       <main className="ts-main" key={pid}>
+        {view === "run" && missing.length > 0 && (
+          <div className="ts-preflight" role="alert">
+            <span>Before testing, connect {missing.join(", ")}. The bench settings use {missing.length > 1 ? "them" : "it"}, and a run would stop with an error.</span>
+            <button className="ts-big go" onClick={() => setView("bench")}>Go to Bench</button>
+          </div>
+        )}
         {view === "run" && seq && (
           <RunPage seq={seq} live={live} current={current} running={running} last={last} log={log} logBox={logBox}
             serial={serial} setSerial={setSerial} serialBox={serialBox} start={() => start()} stop={stop} lot={lot} setLot={setLot} ver={ver}
@@ -253,27 +283,43 @@ export function TestStation({ view, setView, locked, setLocked }: { view: View; 
           create={createProject} remove={removeProject} duplicate={duplicateProject} running={running} sample={sample} version={saved} />}
         {view === "sequence" && seq && fx && <SequencePage seq={seq} setSeq={setSeq} fx={fx} running={running} />}
         {view === "wiring" && fx && seq && <WiringPage fx={fx} seq={seq} st={st} setSt={setSt} />}
-        {view === "bringup" && fx && seq && <BringUpPage pkey={pid} fx={fx} seq={seq} st={st} setSt={setSt} running={running} goBench={() => setView("bench")}
+        {view === "bringup" && fx && seq && <BringUpPage onResults={setBringup} pkey={pid} fx={fx} seq={seq} st={st} setSt={setSt} running={running} goBench={() => setView("bench")}
           log={(t, k) => addLog(t, k)} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />}
         {view === "history" && fx && <HistoryPage pkey={pid} name={project?.name ?? fx.board} fx={fx} version={saved} canDemo={allSim(st) && !!seq} demo={demoBatch} />}
         {view === "bench" && fx && seq && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
           cal={<CalPanel st={st} setSt={setSt} fx={fx} seq={seq} running={running} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />} />}
+        {nextBar}
         {error && <div className="lab-error ts-error" onClick={() => setError("")}>{error} <small>(click to close)</small></div>}
         {askBox}
       </main>
 
       <aside className="lab-side">
-        <section className="panel ts-projpanel">
+        <section className="panel ts-projpanel" data-tour="project">
           <div className="panel-head"><h3>Project</h3><button className="lab-clear" onClick={() => setView("project")}>manage</button></div>
           <div className="lab-body">
-            <select className="ts-projsel" value={pid} disabled={running} aria-label="Open project" onChange={(e) => { const p = projects.find((q) => q.id === e.target.value); if (p) openProject(p); }}>
+            <select className="ts-projsel" data-tip={TIP.projectSelect} value={pid} disabled={running} aria-label="Open project" onChange={(e) => { const p = projects.find((q) => q.id === e.target.value); if (p) openProject(p); }}>
               {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
             {project && <p className="ts-projtags"><span>Build <b className="mono">{formatBuild(project.build)}</b></span><span>Version <b className="mono">{project.version || "—"}</b></span></p>}
             <p className="ts-note">{fx ? `Fixture: ${fx.board} · ${fx.probes.length} probes · probing the ${fx.side}` : "—"}</p>
-            <label className="lab-open small">Replace fixture.json<input type="file" accept=".json" disabled={running} onChange={async (e) => { const f = e.target.files?.[0]; if (f) loadText(await f.text()); }} /></label>
+            <label className="lab-open small" data-tip={TIP.replaceFixture}>Replace fixture.json<input type="file" accept=".json" disabled={running} onChange={async (e) => { const f = e.target.files?.[0]; if (f) loadText(await f.text()); }} /></label>
             <p className="ts-note">Make one in <a href="https://fixture-lab.vercel.app" target="_blank" rel="noreferrer">Fixture Lab</a> (Export → JSON).</p>
           </div>
+        </section>
+
+        <section className="panel ts-setup" data-tour="setup">
+          <div className="panel-head"><h3 data-tip={TIP.setup}>Setup</h3><span className="dim">{flow.filter((f) => f.state === "done" || f.state === "demo").length} of {flow.length}</span></div>
+          <ol className="ts-flow">
+            {flow.map((f, i) => (
+              <li key={f.view}>
+                <button className={`${f.state} ${view === f.view ? "here" : ""}`} onClick={() => setView(f.view)} disabled={running && f.view !== "run"}>
+                  <i aria-hidden>{f.state === "done" ? "✓" : f.state === "demo" ? "~" : f.state === "warn" ? "!" : i + 1}</i>
+                  <b>{f.label}</b><span>{f.detail}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
+          {flow.some((f) => f.state === "demo") && <p className="ts-note ts-pad">~ simulated: fine for learning and demos. Connect real instruments on the Bench page to test boards.</p>}
         </section>
 
         <section className="panel">
@@ -328,29 +374,29 @@ function RunPage({ seq, live, current, running, last, log, logBox, serial, setSe
       <div className={`ts-banner ${state}`}>
         <div className="ts-serial">
           <label>Serial number</label>
-          <input ref={serialBox} value={serial} disabled={running} autoFocus placeholder="scan or type, then Enter"
+          <input ref={serialBox} value={serial} disabled={running} autoFocus placeholder="scan or type, then Enter" data-tip={TIP.serial}
             onChange={(e) => setSerial(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} />
           <label>Lot</label>
-          <input className="ts-lot" value={lot} disabled={running} placeholder="optional" onChange={(e) => setLot(e.target.value)} />
+          <input className="ts-lot" value={lot} disabled={running} placeholder="optional" data-tip={TIP.lot} onChange={(e) => setLot(e.target.value)} />
         </div>
         <div className="ts-state">
           <b>{state === "running" ? `Testing… ${done}/${seq.steps.length}` : state === "idle" ? "Ready" : state.toUpperCase()}</b>
           <span>{state === "fail" && firstFail ? `${firstFail.name}: ${firstFail.value ?? ""}${firstFail.note ? ` · ${firstFail.note}` : ""}` : state === "pass" ? `${last!.serial || "board"} passed in ${last!.seconds.toFixed(1)} s` : state === "idle" ? "Load the board, close the lid, scan its label" : state === "aborted" ? "Stopped; the bench is safe" : seq.steps[current]?.name}</span>
           {running && <i style={{ width: `${100 * done / seq.steps.length}%` }} />}
         </div>
-        {running ? <button className="ts-big fail" onClick={stop}>Abort</button> : <button className="ts-big go" onClick={start}>Start</button>}
+        {running ? <button className="ts-big fail" onClick={stop} data-tip={TIP.abort}>Abort</button> : <button className="ts-big go" onClick={start} data-tip={TIP.start}>Start</button>}
       </div>
       {sim && (
         <div className="ts-fault">
-          <span>Simulated board:</span>
+          <span data-tip={TIP.simFaults}>Simulated board:</span>
           {([["none", "good board"], ["rail", "1V8 rail low"], ["current", "short on the supply"], ["uart", "firmware silent"], ["gain", "meter reads 7 % high on 3V3A"]] as [Fault, string][]).map(([k, label]) => (
-            <button key={k} className={fault === k ? "on" : ""} disabled={running} onClick={() => setFault(k)}>{label}</button>
+            <button key={k} className={fault === k ? "on" : ""} disabled={running} onClick={() => setFault(k)} data-tip={TIP.fault[k]}>{label}</button>
           ))}
         </div>
       )}
       <div className="ts-split">
         <div className="panel ts-steps">
-          <div className="panel-head"><h3>{seq.name}</h3><span className="mono dim" title="Sequence version: changes whenever a step or limit changes">v{ver}</span></div>
+          <div className="panel-head"><h3>{seq.name}</h3><span className="mono dim" data-tip={TIP.seqVersion}>v{ver}</span></div>
           <table>
             <thead><tr><th>#</th><th>Step</th><th>Reading</th><th>Limits</th><th /></tr></thead>
             <tbody>
@@ -392,21 +438,21 @@ function SequencePage({ seq, setSeq, fx, running }: { seq: Sequence; setSeq: (s:
       : kind === "measure" ? { probe: fx.probes[0]?.name } : kind === "relay" ? { ch: 0, on: true } : kind === "mains" ? { on: true } : kind === "current" ? { ch: 1 } : kind === "prompt" ? { text: "Is the LED on?" } : {};
     setSeq({ ...seq, steps: [...seq.steps, { ...base, ...extra }] });
   };
-  const numIn = (v: number | undefined, on: (n: number | undefined) => void, w = 64, step = 0.01) =>
-    <input className="ts-num" style={{ width: w }} type="number" step={step} value={v ?? ""} onChange={(e) => on(e.target.value === "" ? undefined : parseFloat(e.target.value))} />;
+  const numIn = (v: number | undefined, on: (n: number | undefined) => void, w = 64, step = 0.01, tip?: string) =>
+    <input className="ts-num" style={{ width: w }} type="number" step={step} value={v ?? ""} data-tip={tip} onChange={(e) => on(e.target.value === "" ? undefined : parseFloat(e.target.value))} />;
   const importRef = useRef<HTMLInputElement>(null);
   return (
     <div className="panel ts-seq">
       <div className="panel-head">
         <h3><input className="ts-title" value={seq.name} onChange={(e) => setSeq({ ...seq, name: e.target.value })} /></h3>
-        <button className="lab-open small" onClick={() => download(`${seq.name.replace(/\W+/g, "-")}.sequence.json`, JSON.stringify(seq, null, 2), "application/json")}>Export</button>
-        <button className="lab-open small" onClick={() => importRef.current?.click()}>Import</button>
+        <button className="lab-open small" onClick={() => download(`${seq.name.replace(/\W+/g, "-")}.sequence.json`, JSON.stringify(seq, null, 2), "application/json")} data-tip={TIP.exportSeq}>Export</button>
+        <button className="lab-open small" onClick={() => importRef.current?.click()} data-tip={TIP.importSeq}>Import</button>
         <input ref={importRef} type="file" accept=".json" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) try { const s = JSON.parse(await f.text()); if (Array.isArray(s.steps)) setSeq(s); } catch { /* not a sequence */ } }} />
-        <button className="lab-clear" onClick={() => { if (confirm("Replace this sequence with a fresh one built from the fixture?")) setSeq(defaultSequence(fx)); }}>rebuild from fixture</button>
+        <button className="lab-clear" onClick={() => { if (confirm("Replace this sequence with a fresh one built from the fixture?")) setSeq(defaultSequence(fx)); }} data-tip={TIP.rebuild}>rebuild from fixture</button>
       </div>
       <div className="lab-body">
         <div className="ts-seq-top">
-          <button className="switch-row" onClick={() => setSeq({ ...seq, stopOnFail: !seq.stopOnFail })}><span>Stop at the first failure</span><span className={`switch ${seq.stopOnFail ? "on" : ""}`}><i /></span></button>
+          <button className="switch-row" data-tip={TIP.stopOnFail} onClick={() => setSeq({ ...seq, stopOnFail: !seq.stopOnFail })}><span>Stop at the first failure</span><span className={`switch ${seq.stopOnFail ? "on" : ""}`}><i /></span></button>
           <p className="ts-note">The UART steps are a made-up demo firmware (READY, VER?, SELFTEST). Replace them with your board's commands. After every run the station turns AC and supplies off and opens relays.</p>
         </div>
         <ol className="ts-edit">
@@ -417,31 +463,31 @@ function SequencePage({ seq, setSeq, fx, running }: { seq: Sequence; setSeq: (s:
               <span className="ts-fields">
                 {s.kind === "psu" && <>CH {numIn(s.ch, (n) => set(i, { ch: n }), 44, 1)} {numIn(s.volts, (n) => set(i, { volts: n }))} V {numIn(s.amps, (n) => set(i, { amps: n }))} A
                   <select value={s.on ? "on" : "off"} onChange={(e) => set(i, { on: e.target.value === "on" })}><option value="on">on</option><option value="off">off</option></select></>}
-                {s.kind === "current" && <>CH {numIn(s.ch, (n) => set(i, { ch: n }), 44, 1)} {numIn(s.min, (n) => set(i, { min: n }))} to {numIn(s.max, (n) => set(i, { max: n }))} A</>}
+                {s.kind === "current" && <>CH {numIn(s.ch, (n) => set(i, { ch: n }), 44, 1)} {numIn(s.min, (n) => set(i, { min: n }), 64, 0.01, TIP.limits)} to {numIn(s.max, (n) => set(i, { max: n }), 64, 0.01, TIP.limits)} A</>}
                 {s.kind === "measure" && <>
                   <select value={s.probe} onChange={(e) => set(i, { probe: e.target.value })}>{fx.probes.filter((p) => !isGround(p.net)).map((p) => <option key={p.name} value={p.name}>{p.name} · {p.net}</option>)}</select>
-                  {numIn(s.min, (n) => set(i, { min: n }))} to {numIn(s.max, (n) => set(i, { max: n }))} V</>}
+                  {numIn(s.min, (n) => set(i, { min: n }), 64, 0.01, TIP.limits)} to {numIn(s.max, (n) => set(i, { max: n }), 64, 0.01, TIP.limits)} V</>}
                 {s.kind === "wait" && <>{numIn(s.ms, (n) => set(i, { ms: n }), 70, 50)} ms</>}
                 {s.kind === "relay" && <>relay {numIn(s.ch, (n) => set(i, { ch: n }), 44, 1)}
                   <select value={s.on ? "on" : "off"} onChange={(e) => set(i, { on: e.target.value === "on" })}><option value="on">on</option><option value="off">off</option></select></>}
                 {s.kind === "mains" && <select value={s.on ? "on" : "off"} onChange={(e) => set(i, { on: e.target.value === "on" })}><option value="on">AC on (needs the lid shut)</option><option value="off">AC off</option></select>}
-                {s.kind === "uart" && <>send <input className="ts-txt" value={s.send ?? ""} placeholder="(just listen)" onChange={(e) => set(i, { send: e.target.value })} />
-                  expect <input className="ts-txt" value={s.expect ?? ""} onChange={(e) => set(i, { expect: e.target.value })} title="A regular expression" />
-                  within {numIn(s.ms, (n) => set(i, { ms: n }), 64, 100)} ms</>}
+                {s.kind === "uart" && <>send <input className="ts-txt" value={s.send ?? ""} placeholder="(just listen)" data-tip={TIP.send} onChange={(e) => set(i, { send: e.target.value })} />
+                  expect <input className="ts-txt" value={s.expect ?? ""} onChange={(e) => set(i, { expect: e.target.value })} data-tip={TIP.expect} />
+                  within {numIn(s.ms, (n) => set(i, { ms: n }), 64, 100, TIP.within)} ms</>}
                 {s.kind === "prompt" && <input className="ts-txt wide" value={s.text ?? ""} onChange={(e) => set(i, { text: e.target.value })} />}
                 {s.kind === "interlock" && <em>reads the lid switch; fails the run if open</em>}
               </span>
               <span className="ts-row-tools">
-                <button disabled={running} title="Up" onClick={() => move(i, -1)}>↑</button>
-                <button disabled={running} title="Down" onClick={() => move(i, 1)}>↓</button>
-                <button disabled={running} title="Delete" onClick={() => setSeq({ ...seq, steps: seq.steps.filter((_, k) => k !== i) })}>×</button>
+                <button disabled={running} aria-label="Move up" data-tip="Move this step up" onClick={() => move(i, -1)}>↑</button>
+                <button disabled={running} aria-label="Move down" data-tip="Move this step down" onClick={() => move(i, 1)}>↓</button>
+                <button disabled={running} aria-label="Delete step" data-tip="Delete this step" onClick={() => setSeq({ ...seq, steps: seq.steps.filter((_, k) => k !== i) })}>×</button>
               </span>
             </li>
           ))}
         </ol>
         <div className="chips ts-add">
           <span>Add:</span>
-          {KINDS.map((k) => <button key={k.kind} title={k.hint} disabled={running} onClick={() => add(k.kind)}>{k.label}</button>)}
+          {KINDS.map((k) => <button key={k.kind} data-tip={k.hint} disabled={running} onClick={() => add(k.kind)}>{k.label}</button>)}
         </div>
       </div>
     </div>
@@ -476,9 +522,9 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
               {Object.entries(PSU_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}</select></Row>
             {st.psu.link === "lan" && <Row label="Address"><input className="ts-txt" value={st.psu.host} onChange={(e) => up("psu", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.psu.port} onChange={(e) => up("psu", { port: +e.target.value })} /></Row>}
             {st.psu.link === "serial" && <Row label="Baud"><select value={st.psu.baud ?? 9600} onChange={(e) => up("psu", { baud: +e.target.value })}>{[4800, 9600, 19200, 38400, 57600, 115200].map((b) => <option key={b}>{b}</option>)}</select><em className="ts-note">Match the supply's RS-232 setting, then reconnect.</em></Row>}
-            {st.psu.link !== "sim" && <Row label="Gap (ms)"><input className="ts-num" type="number" min={0} value={st.psu.gap ?? 0} onChange={(e) => up("psu", { gap: Math.max(0, +e.target.value) })} /><em className="ts-note">Wait after each command. Raise it if the supply misses commands.</em></Row>}
+            {st.psu.link !== "sim" && <Row label="Gap (ms)" tip={TIP.psuGap}><input className="ts-num" type="number" min={0} value={st.psu.gap ?? 0} onChange={(e) => up("psu", { gap: Math.max(0, +e.target.value) })} /><em className="ts-note">Wait after each command. Raise it if the supply misses commands.</em></Row>}
             <details><summary>SCPI commands</summary>
-              {(["set", "out", "measV", "measI"] as const).map((k) => <Row key={k} label={k}><textarea rows={k === "set" ? 2 : 1} value={st.psu[k]} onChange={(e) => up("psu", { [k]: e.target.value })} /></Row>)}
+              {(["set", "out", "measV", "measI"] as const).map((k) => <Row key={k} label={k} tip={k === "set" ? TIP.scpi : undefined}><textarea rows={k === "set" ? 2 : 1} value={st.psu[k]} onChange={(e) => up("psu", { [k]: e.target.value })} /></Row>)}
               <p className="ts-note">{"{ch} {v} {i} {ONOFF}"}. One command per line. From the family's programming guide: check them against your model's manual.</p>
             </details>
           </div>
@@ -492,8 +538,8 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
               {st.meter.link === "numato" && serialBtn("meter", 19200)}</Row>
             {(st.meter.link === "scanner" || st.meter.link === "dmm-mux") && <>
               <Row label="Address"><input className="ts-txt" value={st.meter.host} onChange={(e) => up("meter", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.meter.port} onChange={(e) => up("meter", { port: +e.target.value })} /></Row>
-              <Row label="Command"><input className="ts-txt wide" value={st.meter.cmd} onChange={(e) => up("meter", { cmd: e.target.value })} /></Row></>}
-            {st.meter.link === "numato" && <Row label="V per count"><input className="ts-num" type="number" step={0.0001} value={st.meter.scale} onChange={(e) => up("meter", { scale: +e.target.value })} /><em className="ts-note">At the ADC pin: 3.3/1023. Dividers are scaled per channel (Wiring page), then calibrated below. 10-bit: rough checks only.</em></Row>}
+              <Row label="Command" tip={TIP.meterCmd}><input className="ts-txt wide" value={st.meter.cmd} onChange={(e) => up("meter", { cmd: e.target.value })} /></Row></>}
+            {st.meter.link === "numato" && <Row label="V per count" tip={TIP.vPerCount}><input className="ts-num" type="number" step={0.0001} value={st.meter.scale} onChange={(e) => up("meter", { scale: +e.target.value })} /><em className="ts-note">At the ADC pin: 3.3/1023. Dividers are scaled per channel (Wiring page), then calibrated below. 10-bit: rough checks only.</em></Row>}
             <p className="ts-note">Every probe is measured against the fixture's GND probe, wired to the meter's LO.</p>
           </div>
         </section>
@@ -503,7 +549,7 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
           <div className="lab-body">
             <Row label="Link"><select value={st.relay.link} onChange={(e) => up("relay", { link: e.target.value as Station["relay"]["link"] })}><option value="sim">sim</option><option value="numato">Numato USB relay (Web Serial)</option></select>
               {st.relay.link === "numato" && serialBtn("relay", 19200)}</Row>
-            <Row label="Lid switch"><span>GPIO input</span><input className="ts-num" type="number" value={st.relay.interlock} onChange={(e) => up("relay", { interlock: +e.target.value })} /><em className="ts-note">reads 1 when shut</em></Row>
+            <Row label="Lid switch" tip={TIP.lidInput}><span>GPIO input</span><input className="ts-num" type="number" value={st.relay.interlock} onChange={(e) => up("relay", { interlock: +e.target.value })} /><em className="ts-note">reads 1 when shut</em></Row>
           </div>
         </section>
 
@@ -520,7 +566,7 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
         <section className="panel">
           <div className="panel-head"><h3>AC mains</h3></div>
           <div className="lab-body">
-            <Row label="Switch"><select value={st.mains.link} onChange={(e) => up("mains", { link: e.target.value as Station["mains"]["link"] })}><option value="none">not used</option><option value="relay">contactor on a relay</option><option value="lan">programmable AC source (bridge)</option></select></Row>
+            <Row label="Switch" tip="How AC mains reaches the board: a contactor on a relay (cut by the lid switch in hardware), or a programmable AC source over LAN."><select value={st.mains.link} onChange={(e) => up("mains", { link: e.target.value as Station["mains"]["link"] })}><option value="none">not used</option><option value="relay">contactor on a relay</option><option value="lan">programmable AC source (bridge)</option></select></Row>
             {st.mains.link === "relay" && <Row label="Relay"><input className="ts-num" type="number" value={st.mains.relay} onChange={(e) => up("mains", { relay: +e.target.value })} /></Row>}
             {st.mains.link === "lan" && <>
               <Row label="Address"><input className="ts-txt" value={st.mains.host} onChange={(e) => up("mains", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.mains.port} onChange={(e) => up("mains", { port: +e.target.value })} /></Row>
@@ -535,7 +581,7 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
           <section className="panel">
             <div className="panel-head"><h3>Bridge</h3><span className={`ts-chip ${bridgeOk ? "pass" : bridgeOk === false ? "fail" : ""}`}>{bridgeOk ? "running" : bridgeOk === false ? "not found" : "…"}</span></div>
             <div className="lab-body">
-              <Row label="URL"><input className="ts-txt" value={st.bridge} onChange={(e) => setSt({ ...st, bridge: e.target.value })} /><button className="lab-open small" onClick={ping}>Test</button></Row>
+              <Row label="URL" tip={TIP.bridge}><input className="ts-txt" value={st.bridge} onChange={(e) => setSt({ ...st, bridge: e.target.value })} /><button className="lab-open small" onClick={ping}>Test</button></Row>
               <p className="ts-note">A web page can't open LAN sockets, so a small local program relays SCPI. On the station PC, from the repo: <code>npm run bridge -w apps/test-station</code>{!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && <> From this hosted page, the browser must also allow <b>local network access</b> for the site (it asks the first time; otherwise site settings).</>}</p>
             </div>
           </section>
@@ -543,7 +589,7 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
       </div>
 
       <section className="panel">
-        <div className="panel-head"><h3>Probe wiring</h3></div>
+        <div className="panel-head"><h3>Probe wiring<i className="tk-tip-mark" data-tip={TIP.probeMap} tabIndex={0} aria-label="About probe wiring">?</i></h3></div>
         <div className="lab-body">
           <p className="ts-note">{st.meter.link === "scanner" ? "Scanner channel for each probe (101 = slot 1, channel 1)." : st.meter.link === "dmm-mux" ? "The relay that connects each probe to the DMM's HI." : st.meter.link === "numato" ? "The ADC input each probe goes to (through a divider for anything over 3.3 V)." : "On sim, the wiring isn't used. Pick a meter to wire it."} GND probe → meter LO.</p>
           <table className="ts-wiring">
@@ -579,8 +625,8 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
   );
 }
 
-function Row({ label, children }: { label: string; children: React.ReactNode }) {
-  return <div className="ts-row"><span>{label}</span><div>{children}</div></div>;
+function Row({ label, children, tip }: { label: string; children: React.ReactNode; tip?: string }) {
+  return <div className="ts-row"><span>{label}{tip && <i className="tk-tip-mark" data-tip={tip} tabIndex={0} aria-label={`About ${label}`}>?</i>}</span><div>{children}</div></div>;
 }
 
 /** The station as boxes and wires: PC in the middle, instruments around, the fixture on the right. */

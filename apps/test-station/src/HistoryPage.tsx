@@ -3,6 +3,7 @@ import type { FixtureFile, Run } from "./model";
 import { reportCsv } from "./model";
 import { buildsOf } from "./projects";
 import { loadRuns, clearRuns, yieldOf, perDay, pareto, measuredSteps, spreadOf, histogram, valueOf, statsCsv, type Spread } from "./history";
+import { TIP } from "./tips";
 
 function download(name: string, text: string, type = "text/csv") {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -81,20 +82,20 @@ export function HistoryPage({ pkey, name, fx, version, demo, canDemo }: {
         {builds.length > 1 && <label>Build <select value={build} onChange={(e) => { setBuild(e.target.value); setBver(""); }}><option value="">all builds</option>{builds.map((b) => <option key={b.build} value={b.build}>{b.build || "none"} · {b.runs} runs</option>)}</select></label>}
         {bvers.length > 1 && <label>Version <select value={bver} onChange={(e) => setBver(e.target.value)}><option value="">all versions</option>{bvers.map((v) => <option key={v}>{v}</option>)}</select></label>}
         <label>Lot <select value={lot} onChange={(e) => setLot(e.target.value)}><option value="">all lots</option>{lots.map((l) => <option key={l}>{l}</option>)}</select></label>
-        {vers.length > 1 && <label title="Changes whenever a step or limit in the sequence changes">Sequence <select value={ver} onChange={(e) => setVer(e.target.value)}><option value="">all versions</option>{vers.map((v) => <option key={v} value={v}>v{v} · {all.filter((r) => r.seqVer === v).length} runs</option>)}</select></label>}
-        <label><input type="checkbox" checked={sim} onChange={(e) => setSim(e.target.checked)} /> simulated runs</label>
+        {vers.length > 1 && <label data-tip={TIP.seqVersion}>Sequence <select value={ver} onChange={(e) => setVer(e.target.value)}><option value="">all versions</option>{vers.map((v) => <option key={v} value={v}>v{v} · {all.filter((r) => r.seqVer === v).length} runs</option>)}</select></label>}
+        <label data-tip={TIP.includeSim}><input type="checkbox" checked={sim} onChange={(e) => setSim(e.target.checked)} /> simulated runs</label>
         <input className="ts-txt" placeholder="serial contains…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="lab-spacer" />
         {runs.length > 0 && <>
           <button className="lab-open small" onClick={() => download(`${base}-history.csv`, reportCsv(runs))}>Results CSV</button>
-          <button className="lab-open small" onClick={() => download(`${base}-measurement-stats.csv`, statsCsv(runs))}>Stats CSV</button>
+          <button className="lab-open small" onClick={() => download(`${base}-measurement-stats.csv`, statsCsv(runs))} data-tip={TIP.statsCsv}>Stats CSV</button>
         </>}
       </div>
 
       {!all.length && !batch && (
         <section className="panel"><div className="lab-body">
           <p className="ts-note">No runs stored for {name} yet. Every run on the Run page is kept here, in this browser.{canDemo ? " For a demo, run a batch of 20 simulated boards: some fail, and the failures are retested." : ""}</p>
-          {canDemo && <button className="lab-open small" onClick={runDemo}>Run a demo batch</button>}
+          {canDemo && <button className="lab-open small" onClick={runDemo} data-tip={TIP.demoBatch}>Run a demo batch</button>}
         </div></section>
       )}
       {batch && <div className="ts-ask"><span>Demo batch: {batch.done} of {batch.of} boards… (simulated, stored as lot DEMO)</span><button className="lab-clear" onClick={() => stopBatch.current?.abort()}>stop</button></div>}
@@ -103,8 +104,8 @@ export function HistoryPage({ pkey, name, fx, version, demo, canDemo }: {
         <div className="ts-tiles">
           <Tile label="Runs" value={String(y.runs)} sub={`${y.pass} pass · ${y.fail} fail${y.aborted ? ` · ${y.aborted} aborted` : ""}`} />
           <Tile label="Boards" value={String(y.boards)} sub={`${y.retests} retest${y.retests === 1 ? "" : "s"}`} />
-          <Tile label="First-pass yield" value={pct(y.firstPass, y.boards)} sub={`${y.firstPass} of ${y.boards} passed first time`} />
-          <Tile label="Final yield" value={pct(y.final, y.boards)} sub={`${y.final} pass on their latest run`} />
+          <Tile label="First-pass yield" tip={TIP.fpy} value={pct(y.firstPass, y.boards)} sub={`${y.firstPass} of ${y.boards} passed first time`} />
+          <Tile label="Final yield" tip={TIP.finalYield} value={pct(y.final, y.boards)} sub={`${y.final} pass on their latest run`} />
           <Tile label="Median test time" value={`${y.medianSeconds.toFixed(1)} s`} sub="completed runs" />
         </div>
         {byBuild.length > 1 && (
@@ -191,8 +192,8 @@ export function HistoryPage({ pkey, name, fx, version, demo, canDemo }: {
 
 type TipProps = (value: string, label: string) => Record<string, unknown>;
 
-function Tile({ label, value, sub }: { label: string; value: string; sub: string }) {
-  return <div className="ts-tile"><span>{label}</span><b>{value}</b><small>{sub}</small></div>;
+function Tile({ label, value, sub, tip }: { label: string; value: string; sub: string; tip?: string }) {
+  return <div className="ts-tile"><span>{label}{tip && <i className="tk-tip-mark" data-tip={tip} tabIndex={0} aria-label={`About ${label}`}>?</i>}</span><b>{value}</b><small>{sub}</small></div>;
 }
 function Legend({ items }: { items: [string, string][] }) {
   return <span className="ts-legend">{items.map(([k, l]) => <span key={k}><i className={`sw ${k}`} />{l}</span>)}</span>;
@@ -284,7 +285,7 @@ function SpreadStats({ s }: { s: Spread }) {
       <dt>Std dev</dt><dd>{fmtNum(s.sd, s.unit)}</dd>
       <dt>Min · max</dt><dd>{fmtNum(s.min, s.unit)} · {fmtNum(s.max, s.unit)}</dd>
       <dt>Fails</dt><dd>{s.fails}</dd>
-      <dt>Cpk</dt><dd>{s.cpk == null ? <span className="dim">{s.lo == null || s.hi == null ? "needs both limits" : "needs 2+ readings"}</span> : <>{s.cpk.toFixed(2)} <span className={`ts-badge ${grade![0]}`}>{grade![1]}</span></>}</dd>
+      <dt>Cpk<i className="tk-tip-mark" data-tip={TIP.cpk} tabIndex={0} aria-label="About Cpk">?</i></dt><dd>{s.cpk == null ? <span className="dim">{s.lo == null || s.hi == null ? "needs both limits" : "needs 2+ readings"}</span> : <>{s.cpk.toFixed(2)} <span className={`ts-badge ${grade![0]}`}>{grade![1]}</span></>}</dd>
       <dd className="ts-note" style={{ gridColumn: "1 / -1" }}>Cpk = distance from the mean to the nearer limit, over 3 standard deviations. Simulated boards have made-up noise, so their Cpk says nothing about real ones.</dd>
     </dl>
   );

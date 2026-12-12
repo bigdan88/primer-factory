@@ -4,6 +4,7 @@ import { sleep } from "./bench";
 import type { FixtureFile, Sequence, Station } from "./model";
 import { isGround } from "./model";
 import { applyCal, calCsv, calWarnings, describeCal, fromPoints, isIdentity, type Point } from "./cal";
+import { TIP } from "./tips";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
@@ -97,7 +98,7 @@ export function CalPanel({ st, setSt, fx, seq, makeBench, running }: {
         <div className="ts-cal-bar">
           {powered
             ? <button className="lab-open small on" disabled={busy} onClick={powerOff}>Supply off</button>
-            : <button className="lab-open small" disabled={busy || running} onClick={powerOn}>Supply on{supply ? ` · CH${supply.ch ?? 1} ${supply.volts} V` : ""}</button>}
+            : <button className="lab-open small" disabled={busy || running} onClick={powerOn} data-tip={TIP.calSupply}>Supply on{supply ? ` · CH${supply.ch ?? 1} ${supply.volts} V` : ""}</button>}
           <button className="lab-open small" disabled={busy || running} onClick={() => read(probes.map((p) => p.name))}>Read all</button>
           {busy && <span className="dim">working…</span>}
           {error && <span className="ts-cal-err">{error}</span>}
@@ -119,7 +120,7 @@ export function CalPanel({ st, setSt, fx, seq, makeBench, running }: {
                   </td>
                   <td className="ts-cal-pts">
                     <button className="lab-open small" disabled={busy || running} onClick={() => read([p.name])}>Read</button>
-                    <button className="lab-open small" disabled={r == null} onClick={() => addPoint(p.name)}>Add</button>
+                    <button className="lab-open small" disabled={r == null} onClick={() => addPoint(p.name)} data-tip={TIP.calAdd}>Add</button>
                     {pts.map((q, i) => <span key={i} className="ts-chip" title={`raw ${v3(q.raw)} = ${v3(q.ref)}`}>{q.ref.toFixed(3)}</span>)}
                     {pts.length > 0 && <button className="lab-open small" onClick={() => save(p.name)}>Save {pts.length}-pt</button>}
                   </td>

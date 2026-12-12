@@ -415,3 +415,31 @@ details { display: grid; gap: 6px; }
 .ts-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; }
 .ts-confirm span { flex: 1 1 260px; }
 .lab-clear.danger { color: #dc3c3d; border-color: #dc3c3d; }
+
+/* ---------- workflow: setup checklist, nav dots, next-step bar ---------- */
+.lab-layout button { position: relative; }
+.ts-navdot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #2370cd; }
+.ts-navdot.warn { background: #fbb315; }
+.ts-tourbtn { font-weight: 700; }
+.ts-setup .panel-head { align-items: center; }
+.ts-flow { list-style: none; margin: 0; padding: 4px 6px 6px; display: flex; flex-direction: column; gap: 2px; }
+.ts-flow button { width: 100%; display: grid; grid-template-columns: 22px 74px 1fr; align-items: center; gap: 6px; padding: 5px 6px; border: none; border-radius: 6px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font-size: 12.5px; }
+.ts-flow button:hover:not(:disabled), .ts-flow button.here { background: var(--panel-2); }
+.ts-flow button:disabled { opacity: .5; cursor: default; }
+.ts-flow i { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; font: 700 11px/1 var(--font-body); font-style: normal; border: 1.5px solid var(--line-2); color: var(--ink-3); }
+.ts-flow .done i { background: #0aac23; border-color: #0aac23; color: #fff; }
+.ts-flow .warn i { background: #fbb315; border-color: #fbb315; color: #0b0b0b; }
+.ts-flow .demo i { border-style: dashed; color: var(--ink-2); }
+.ts-flow .todo i { border-color: #2370cd; color: #2370cd; }
+[data-theme="dark"] .ts-flow .todo i { border-color: #519ced; color: #519ced; }
+.ts-flow b { font-weight: 600; }
+.ts-flow span { color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ts-nextbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; border: 1px dashed var(--line-2); border-radius: var(--radius); background: var(--panel); font-size: 13px; }
+.ts-nextbar > span { flex: 1; min-width: 200px; }
+.ts-nextbar .ts-big { font-size: 13px; padding: 6px 14px; }
+.ts-flow-state { font-style: normal; color: var(--ink-3); margin-left: 6px; }
+.ts-flow-state.warn { color: #8a5a00; }
+[data-theme="dark"] .ts-flow-state.warn { color: #fbb315; }
+.ts-preflight { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid #fbb315; background: color-mix(in srgb, #fbb315 14%, var(--panel)); font-size: 13px; font-weight: 600; }
+.ts-preflight span { flex: 1; min-width: 220px; }
+.ts-preflight .ts-big { font-size: 13px; padding: 6px 12px; }

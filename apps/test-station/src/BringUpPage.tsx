@@ -3,6 +3,7 @@ import { SimBench, type Bench, type Log } from "./bench";
 import type { FixtureFile, Sequence, Station } from "./model";
 import { KITS, applyKit, type Kit } from "./kits";
 import { CHECKS, runCheck, bringupReport, measuredProbes, type CheckResult, type Check, type SimHands } from "./bringup";
+import { TIP } from "./tips";
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/markdown" }));
@@ -12,13 +13,13 @@ function download(name: string, text: string) {
 const GROUPS = ["Setup", "Power supply", "Meter", "Relays", "UART"] as const;
 
 /** Pick a hardware kit, then prove each instrument works before a board goes on. */
-export function BringUpPage({ pkey, fx, seq, st, setSt, makeBench, running, log, goBench }: {
-  pkey: string; fx: FixtureFile; seq: Sequence; st: Station; setSt: (s: Station) => void;
+export function BringUpPage({ onResults, pkey, fx, seq, st, setSt, makeBench, running, log, goBench }: {
+  onResults?: (r: Record<string, CheckResult>) => void; pkey: string; fx: FixtureFile; seq: Sequence; st: Station; setSt: (s: Station) => void;
   makeBench: () => Bench; running: boolean; log: Log; goBench: () => void;
 }) {
   const key = `ts.bringup.${pkey}`;
   const [results, setResults] = useState<Record<string, CheckResult>>(() => { try { return JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { return {}; } });
-  useEffect(() => { localStorage.setItem(key, JSON.stringify(results)); }, [results]);
+  useEffect(() => { localStorage.setItem(key, JSON.stringify(results)); onResults?.(results); }, [results]);
   const [busy, setBusy] = useState<string | null>(null);
   const [ask, setAsk] = useState<{ text: string; answer: (ok: boolean) => void } | null>(null);
   const [confirmKit, setConfirmKit] = useState<Kit | null>(null);
@@ -64,7 +65,7 @@ export function BringUpPage({ pkey, fx, seq, st, setSt, makeBench, running, log,
           <div className="ts-kits">
             {KITS.map((k) => (
               <article key={k.id} className={`ts-kit ${st.kit === k.id ? "on" : ""}`}>
-                <header><h4>{k.name}</h4><span className="ts-kit-tag">{k.tag}</span><span className="ts-kit-cost" title="Relative cost">{k.cost}</span></header>
+                <header><h4>{k.name}</h4><span className="ts-kit-tag">{k.tag}</span><span className="ts-kit-cost" data-tip="Relative cost: $ cheapest, $$$ most expensive">{k.cost}</span></header>
                 <p>{k.summary}</p>
                 <table className="ts-wiring">
                   <tbody>{k.parts.map((p) => <tr key={p.role}><td className="dim">{p.role}</td><td><b>{p.model}</b><small>{p.link}{p.note ? ` · ${p.note}` : ""}</small></td></tr>)}</tbody>
@@ -77,7 +78,7 @@ export function BringUpPage({ pkey, fx, seq, st, setSt, makeBench, running, log,
                   ? <button className="lab-open small on" disabled>In use</button>
                   : confirmKit?.id === k.id
                     ? <div className="ts-kit-confirm"><span>Replaces the Bench page's links, presets and meter map, and clears calibration.</span><button className="lab-open small" onClick={() => useKit(k)}>Use it</button><button className="lab-clear" onClick={() => setConfirmKit(null)}>cancel</button></div>
-                    : <button className="lab-open small" disabled={running || !!busy} onClick={() => setConfirmKit(k)}>Use this kit</button>}
+                    : <button className="lab-open small" disabled={running || !!busy} onClick={() => setConfirmKit(k)} data-tip={TIP.useKit}>Use this kit</button>}
               </article>
             ))}
           </div>
@@ -90,14 +91,14 @@ export function BringUpPage({ pkey, fx, seq, st, setSt, makeBench, running, log,
           <h3>2 · Bring it up</h3>
           <span className="lab-spacer" />
           <span className="dim ts-part">{["pass", "warn", "fail", "error", "skip"].filter((s) => counts[s]).map((s) => `${counts[s]} ${s}`).join(" · ") || "not run yet"}</span>
-          {Object.keys(results).length > 0 && <button className="lab-clear" onClick={() => download(`${fx.board.replace(/\.[^.]+$/, "")}-bringup.md`, bringupReport(results, st, fx, kit?.name))}>export report</button>}
+          {Object.keys(results).length > 0 && <button className="lab-clear" onClick={() => download(`${fx.board.replace(/\.[^.]+$/, "")}-bringup.md`, bringupReport(results, st, fx, kit?.name))} data-tip={TIP.report}>export report</button>}
         </div>
         <div className="lab-body">
           <p className="ts-note">Do these with <b>no board on the fixture</b>. Each check asks before anything you need to wire or watch, keeps the supply at a few volts with a 20–50 mA limit, never turns AC mains on, and switches everything off when it finishes. On sim they show the flow; pick a kit and connect real instruments to test them.</p>
           <div className="ts-cal-bar">
-            <button className="lab-open small" disabled={running || !!busy} onClick={runAll}>Run all</button>
+            <button className="lab-open small" disabled={running || !!busy} onClick={runAll} data-tip={TIP.runAll}>Run all</button>
             {busy && <button className="lab-clear" onClick={() => { stopAll.current = true; ask?.answer(false); }}>stop after this check</button>}
-            <label className="dim">Loopback channel <select value={probe} onChange={(e) => setProbe(e.target.value)}>{probes.map((p) => <option key={p.name} value={p.name}>{p.name} · {p.net} · input {st.meter.map[p.name]}</option>)}</select></label>
+            <label className="dim" data-tip={TIP.loopChannel}>Loopback channel <select value={probe} onChange={(e) => setProbe(e.target.value)}>{probes.map((p) => <option key={p.name} value={p.name}>{p.name} · {p.net} · input {st.meter.map[p.name]}</option>)}</select></label>
           </div>
           {ask && (
             <div className="ts-ask">
@@ -118,7 +119,7 @@ export function BringUpPage({ pkey, fx, seq, st, setSt, makeBench, running, log,
                       <b>{c.title}</b>
                       <small>{c.why}</small>
                       {r && <span className="ts-bu-detail">{r.status.toUpperCase()} · {r.detail}</span>}
-                      {r?.cal && <button className="lab-open small" style={{ marginTop: 4, alignSelf: "start" }} onClick={() => saveCal(r)}>Save as {r.cal.probe}'s calibration</button>}
+                      {r?.cal && <button className="lab-open small" style={{ marginTop: 4, alignSelf: "start" }} onClick={() => saveCal(r)} data-tip={TIP.saveLoopCal}>Save as {r.cal.probe}'s calibration</button>}
                     </div>
                     <button className="lab-open small" disabled={running || !!busy} onClick={() => run(c)}>{busy === c.id ? "running…" : r ? "Run again" : "Run"}</button>
                   </div>

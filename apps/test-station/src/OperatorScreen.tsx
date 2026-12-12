@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Result, Run, Sequence } from "./model";
 import { checkSerial, explain, opHint, pinHash, pinOk, type Op, type OpCfg } from "./operator";
+import { TIP } from "./tips";
 
 /* ---------- the operator's screen ---------- */
 
@@ -118,18 +119,18 @@ export function OperatorSetup({ cfg, setCfg, hasPin, setPin, lock, running }: {
   return (
     <section className="panel ts-opsetup">
       <div className="panel-head"><h3>Operator mode</h3>
-        <button className="ts-big go" disabled={!hasPin || running} title={hasPin ? "" : "Set a PIN first"} onClick={lock}>Lock to operator screen</button>
+        <button className="ts-big go" disabled={!hasPin || running} data-tip={hasPin ? TIP.lock : "Set a PIN first, below."} onClick={lock}>Lock to operator screen</button>
       </div>
       <div className="lab-body">
         <p className="ts-note">A screen for testing boards all day: scan the label, close the lid, read PASS or FAIL. The sequence, wiring and bench pages are hidden until an engineer enters the PIN.</p>
         <div className="ts-opsetup-grid">
-          <label>Label mask</label>
+          <label>Label mask<i className="tk-tip-mark" data-tip={TIP.mask} tabIndex={0} aria-label="About the label mask">?</i></label>
           <span><input className="mono" value={cfg.mask} placeholder="e.g. EP-######" onChange={(e) => setCfg({ ...cfg, mask: e.target.value })} />
             <em className="ts-note"># digit · @ letter · * any character · anything else must match as is. Empty: any label.</em></span>
           <label>Try a label</label>
           <span><input className="mono" value={test} onChange={(e) => setTest(e.target.value)} placeholder="scan one here" />
             {test && <em className={check ? "ts-op-err" : "ts-ok"}>{check ?? "accepted"}</em>}</span>
-          <label>Start</label>
+          <label>Start<i className="tk-tip-mark" data-tip={TIP.autoStart} tabIndex={0} aria-label="About auto start">?</i></label>
           <span><label className="ts-check"><input type="checkbox" checked={cfg.autoStart} onChange={(e) => setCfg({ ...cfg, autoStart: e.target.checked })} /> when the lid closes after a scan</label>
             <em className="ts-note">{cfg.autoStart ? "The lid has to open between boards, so a board can't be tested twice by accident." : "The scan starts the test straight away."}</em></span>
           <label>Lot</label>

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { readFixture, type FixtureFile, type Run } from "./model";
 import { STAGES, numbered, formatBuild, nextBuilds, checkProject, buildsOf, type Build, type Project, type Stage } from "./projects";
 import { loadRuns } from "./history";
+import { TIP } from "./tips";
 
 export interface NewProject { name: string; build: Build; version: string; fixture: FixtureFile; copyFrom?: string }
 
@@ -55,7 +56,7 @@ function BuildPicker({ build, set }: { build: Build; set: (b: Build) => void }) 
       <select value={build.stage} onChange={(e) => { const stage = e.target.value as Stage; set({ stage, n: numbered(stage) ? build.n ?? 1 : undefined }); }}>
         {STAGES.map((s) => <option key={s}>{s}</option>)}
       </select>
-      <input className="ts-num" type="number" min={1} value={build.n ?? ""} placeholder={numbered(build.stage) ? "1" : "—"} title={numbered(build.stage) ? "Build number" : "Optional build number"}
+      <input className="ts-num" type="number" min={1} value={build.n ?? ""} placeholder={numbered(build.stage) ? "1" : "—"} data-tip={numbered(build.stage) ? "Build number: PB builds are numbered (PB1, PB2…)." : "Optional build number, for example EB1, EB2."}
         onChange={(e) => set({ ...build, n: e.target.value === "" ? undefined : Math.max(0, Math.floor(+e.target.value)) })} />
       <b className="mono">{formatBuild(build)}</b>
     </span>
@@ -77,7 +78,7 @@ function CurrentProject({ p, projects, update, running }: { p: Project; projects
           <label>Name</label><span><input value={d.name} onChange={(e) => setD({ ...d, name: e.target.value })} /></span>
           <label>Build</label>
           <span><BuildPicker build={d.build} set={(build) => setD({ ...d, build })} />
-            {nextBuilds(p.build).map((b) => <button key={formatBuild(b)} className="lab-clear" onClick={() => setD({ ...d, build: b })}>→ {formatBuild(b)}</button>)}</span>
+            {nextBuilds(p.build).map((b) => <button key={formatBuild(b)} className="lab-clear" data-tip={TIP.nextBuild} onClick={() => setD({ ...d, build: b })}>→ {formatBuild(b)}</button>)}</span>
           <label>Board version</label>
           <span><input className="mono" value={d.version} placeholder="e.g. A, 1.2, R03" onChange={(e) => setD({ ...d, version: e.target.value })} />
             <em className="ts-note">As your team writes it: PCB revision, hardware version, BOM variant.</em></span>
@@ -104,7 +105,7 @@ function ProjectRow({ p, isCurrent, only, running, open, duplicate, remove }: {
       <td className="mono dim">{p.fixture.board}</td>
       <td className="ts-row-btns">
         {!isCurrent && <button className="lab-clear" disabled={running} onClick={() => open(p.id)}>Open</button>}
-        <button className="lab-clear" disabled={running} onClick={() => duplicate(p.id)}>Duplicate</button>
+        <button className="lab-clear" disabled={running} onClick={() => duplicate(p.id)} data-tip={TIP.duplicate}>Duplicate</button>
         {!isCurrent && !only && <button className="lab-clear" disabled={running} onClick={() => setConfirm(!confirm)}>Delete…</button>}
       </td>
     </tr>

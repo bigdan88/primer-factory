@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { FixtureFile, Sequence, Station } from "./model";
 import { dividerCal } from "./cal";
 import { buildInterface, defaultWiring, dividers, interfaceJson, pinoutCsv, wireListCsv, netlist, kicadNetlist, ROLES, type Role, type Wiring, type Connector, type Pad } from "./wiring";
+import { TIP } from "./tips";
 
 function download(name: string, text: string, type = "text/plain") {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -26,7 +27,7 @@ export function WiringPage({ fx, seq, st, setSt }: { fx: FixtureFile; seq: Seque
     <div className="ts-wiring-page">
       <div className="ts-wire-top">
         <section className="panel">
-          <div className="panel-head"><h3>Probe roles</h3><button className="lab-clear" onClick={() => setSt({ ...st, wiring: undefined })}>guess again</button></div>
+          <div className="panel-head"><h3>Probe roles</h3><button className="lab-clear" onClick={() => setSt({ ...st, wiring: undefined })} data-tip={TIP.guessRoles}>guess again</button></div>
           <div className="lab-body">
             <table className="ts-wiring">
               <thead><tr><th>Pad</th><th>Probe</th><th>Net</th><th>Role</th><th>Meter</th></tr></thead>
@@ -58,15 +59,15 @@ export function WiringPage({ fx, seq, st, setSt }: { fx: FixtureFile; seq: Seque
           <div className="panel-head"><h3>Checks</h3></div>
           <div className="lab-body">
             <ul className="ts-checks">{board.checks.map((c, i) => <li key={i} className={c.level}>{c.text}</li>)}</ul>
-            {unscaled.length > 0 && <button className="lab-open small" style={{ marginTop: 8 }} onClick={scaleDividers}>Scale for these dividers ({unscaled.map((d) => d.probe).join(", ")})</button>}
+            {unscaled.length > 0 && <button className="lab-open small" style={{ marginTop: 8 }} onClick={scaleDividers} data-tip={TIP.scaleDividers}>Scale for these dividers ({unscaled.map((d) => d.probe).join(", ")})</button>}
             {divs.length > 0 && unscaled.length === 0 && <p className="ts-note">Divider channels are scaled. Calibrate them on the Bench page against a reference meter.</p>}
           </div>
           <div className="panel-head"><h3>Export</h3></div>
           <div className="lab-body ts-exports">
             <button className="lab-open small" onClick={() => download(`${base}-interface-pinout.csv`, pinoutCsv(board), "text/csv")}>Pinout CSV</button>
             <button className="lab-open small" onClick={() => download(`${base}-wire-list.csv`, wireListCsv(board), "text/csv")}>Wire list CSV</button>
-            <button className="lab-open small" onClick={() => download(`${base}-interface.json`, interfaceJson(board, fx), "application/json")}>Interface JSON (nets)</button>
-            <button className="lab-open small" onClick={() => download(`${base}-interface.net`, kicadNetlist(board, fx), "text/plain")}>KiCad netlist (.net)</button>
+            <button className="lab-open small" onClick={() => download(`${base}-interface.json`, interfaceJson(board, fx), "application/json")} data-tip={TIP.interfaceJson}>Interface JSON (nets)</button>
+            <button className="lab-open small" onClick={() => download(`${base}-interface.net`, kicadNetlist(board, fx), "text/plain")} data-tip={TIP.kicad}>KiCad netlist (.net)</button>
             <button className="lab-open small" onClick={() => window.print()}>Print</button>
             <p className="ts-note">KiCad: in the PCB editor, <b>File → Import → Netlist…</b> brings in a pad per probe and J1–J5 with their nets and standard-library footprints, ready to place and route. The JSON has the same nets for other tools.</p>
           </div>

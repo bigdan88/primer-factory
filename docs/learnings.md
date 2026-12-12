@@ -72,6 +72,9 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | `git gc`/repack: "Filename too long" (Windows) | Deep `node_modules` paths | `git config core.longpaths true` (still to do; see the backlog). The commits themselves were fine. |
 | The Vite dev server kept serving an old version of a file edited by a script | Its file watcher missed the write (seen twice on Windows, both times after `sed -i`) | `touch` the file, or restart the dev server. The production build reads from disk and wasn't affected. |
 | A modal dialog rendered as an inline strip at the side | Test Station's Bring-up prompt reused the class name `.ts-ask` of the Run page's pop-up, and the later rule won | Give each component its own class prefix (the pop-up is now `.ts-modal`). Grep `extra.css` for a class name before reusing it. |
+| The tour's card stayed off-screen | A `useEffect` reset its position after the `useLayoutEffect` had placed it (effects run after layout effects), and nothing re-ran the layout effect | Don't reset layout state in a later effect; let the layout effect own it (kit `Tour.tsx`). |
+| A hover tip popped up on the Run page with nothing hovered | The page focuses the serial box itself, and inputs match `:focus-visible` even on programmatic focus | Show focus tips only after a Tab key press (kit `Tips.tsx`). |
+| `innerText` didn't match "Relay board" in a browser check | `text-transform: uppercase` changes `innerText` | Match case-insensitively, or use `textContent`. |
 | A pass rate was labelled "first-pass yield" | Retests of the same serial count as extra runs | First-pass yield is per board: its first completed run. Compute it from serials (`yieldOf` in Test Station's `history.ts`). |
 
 ## Deploy

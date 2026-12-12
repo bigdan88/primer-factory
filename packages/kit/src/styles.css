@@ -344,3 +344,31 @@ kbd { display: inline-block; min-width: 20px; margin-right: 4px; padding: 1px 5p
 .kscope-ch.coral { --ch: #ff8063; }
 .kscope-ch.cyan { --ch: #6fd3ff; }
 .kscope-ch.violet { --ch: #c39bff; }
+
+/* ---------- hover tips (Tips.tsx): any element with data-tip ---------- */
+.tk-tip { position: fixed; z-index: 1000; max-width: 300px; padding: 7px 10px; border-radius: 6px; pointer-events: none;
+  background: var(--ink); color: var(--paper); font: 400 12.5px/1.4 var(--font-body); box-shadow: 0 4px 14px rgba(0, 0, 0, .18); }
+[data-tip] { cursor: help; }
+button[data-tip], a[data-tip], select[data-tip], input[data-tip], label[data-tip] { cursor: pointer; }
+input[type="text"][data-tip], input:not([type])[data-tip], input[type="number"][data-tip] { cursor: text; }
+.tk-tip-mark { display: inline-grid; place-items: center; width: 15px; height: 15px; margin-left: 4px; border-radius: 50%; border: 1px solid var(--line-2);
+  font: 700 10px/1 var(--font-body); color: var(--ink-3); vertical-align: 1px; cursor: help; }
+
+/* ---------- guided tour (Tour.tsx) ---------- */
+.tk-tour { position: fixed; inset: 0; z-index: 900; }
+.tk-tour-dim { position: fixed; inset: 0; background: rgba(10, 14, 30, .45); }
+.tk-tour-hole { position: fixed; border-radius: 8px; box-shadow: 0 0 0 9999px rgba(10, 14, 30, .45); outline: 2px solid var(--accent); transition: all .25s var(--ease-out); pointer-events: none; }
+.tk-tour-card { position: fixed; width: min(360px, calc(100vw - 16px)); padding: 14px 16px 12px; border-radius: 10px; background: var(--panel); color: var(--ink);
+  border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .28); outline: none; }
+.tk-tour-count { font: 600 11px var(--font-mono); color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
+.tk-tour-card h3 { margin: 4px 0 6px; font: 700 18px/1.2 var(--font-display); }
+.tk-tour-body { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.tk-tour-body p { margin: 0 0 6px; }
+.tk-tour-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.tk-tour-row button { font: 600 12.5px var(--font-body); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line-2); background: transparent; color: var(--ink); cursor: pointer; }
+.tk-tour-row .tk-tour-next { background: var(--ink); color: var(--paper); border-color: var(--ink); }
+.tk-tour-row .tk-tour-skip { border: none; padding-left: 0; color: var(--ink-3); }
+.tk-tour-dots { flex: 1; display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
+.tk-tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); }
+.tk-tour-dots i.on { background: var(--accent); }
+@media (prefers-reduced-motion: reduce) { .tk-tour-hole { transition: none; } }
