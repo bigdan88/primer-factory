@@ -12,7 +12,7 @@ export const NAV_TIPS: Record<View, string> = {
 };
 
 export const TIP = {
-  tour: "A short guided tour of the station, page by page.",
+  tour: "Take the guided tour of the station, page by page. Shortcut: ?",
   setup: "What's left before testing real boards. Click a step to go there.",
   projectSelect: "Switch project: its fixture, sequence, bench settings and history come with it.",
   replaceFixture: "Load a new fixture.json from Fixture Lab into this project. The sequence is kept; check the Wiring page if probes changed.",

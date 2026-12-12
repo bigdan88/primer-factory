@@ -361,14 +361,19 @@ input[type="text"][data-tip], input:not([type])[data-tip], input[type="number"][
 .tk-tour-card { position: fixed; width: min(360px, calc(100vw - 16px)); padding: 14px 16px 12px; border-radius: 10px; background: var(--panel); color: var(--ink);
   border: 1px solid var(--line-2); box-shadow: 0 10px 30px rgba(0, 0, 0, .28); outline: none; }
 .tk-tour-count { font: 600 11px var(--font-mono); color: var(--ink-3); text-transform: uppercase; letter-spacing: .06em; }
-.tk-tour-card h3 { margin: 4px 0 6px; font: 700 18px/1.2 var(--font-display); }
+.tk-tour-card h3 { padding-right: 30px; margin: 4px 0 6px; font: 700 18px/1.2 var(--font-display); }
 .tk-tour-body { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
 .tk-tour-body p { margin: 0 0 6px; }
 .tk-tour-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .tk-tour-row button { font: 600 12.5px var(--font-body); padding: 6px 12px; border-radius: 6px; border: 1px solid var(--line-2); background: transparent; color: var(--ink); cursor: pointer; }
 .tk-tour-row .tk-tour-next { background: var(--ink); color: var(--paper); border-color: var(--ink); }
-.tk-tour-row .tk-tour-skip { border: none; padding-left: 0; color: var(--ink-3); }
-.tk-tour-dots { flex: 1; display: flex; gap: 4px; justify-content: center; flex-wrap: wrap; }
-.tk-tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--line-2); }
-.tk-tour-dots i.on { background: var(--accent); }
+.tk-tour-row .tk-tour-skip { color: var(--ink-2); }
+.tk-tour-x { position: absolute; top: 8px; right: 8px; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--line-2); background: transparent; color: var(--ink-2); font: 400 18px/1 var(--font-body); cursor: pointer; }
+.tk-tour-x:hover { background: var(--panel-2); color: var(--ink); }
+.tk-tour { cursor: pointer; }
+.tk-tour-card { cursor: default; }
+.tk-tour-dots { flex: 1; display: flex; gap: 5px; justify-content: center; flex-wrap: wrap; }
+.tk-tour-dots button { width: 8px; height: 8px; padding: 0; border-radius: 50%; border: none; background: var(--line-2); cursor: pointer; }
+.tk-tour-dots button:hover { background: var(--ink-3); }
+.tk-tour-dots button.on { background: var(--accent); }
 @media (prefers-reduced-motion: reduce) { .tk-tour-hole { transition: none; } }

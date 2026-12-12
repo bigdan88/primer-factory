@@ -11,7 +11,8 @@ import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "re
  *
  * `before` runs when the step opens (switch a page, open a panel); the tour then waits up to
  * 1.5 s for the target to appear. A missing target shows the card centred. Keys: → / Enter
- * next, ← back, Escape ends. The card takes focus so keyboard users start in it.
+ * next, ← back, Escape exits; so do the card's × and "Exit tour" buttons and a click on the dimmed
+ * page. The dots jump to any step. The card takes focus so keyboard users start in it.
  */
 export interface TourStep {
   /** CSS selector of the element to point at; none: a centred card */
@@ -83,18 +84,19 @@ export function Tour({ steps, open, onClose, label = "Tour" }: { steps: TourStep
   function next() { if (last) onClose(); else setI((n) => n + 1); }
   const pad = 6;
   return (
-    <div className="tk-tour" aria-live="polite">
+    <div className="tk-tour" aria-live="polite" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       {rect
         ? <div className="tk-tour-hole" style={{ left: rect.left - pad, top: rect.top - pad, width: rect.width + pad * 2, height: rect.height + pad * 2 }} />
         : <div className="tk-tour-dim" />}
       <div ref={card} className="tk-tour-card" role="dialog" aria-modal="true" aria-labelledby="tk-tour-title" tabIndex={-1}
         style={cardPos ?? { left: -9999, top: 0 }}>
+        <button className="tk-tour-x" onClick={onClose} aria-label={`Exit the ${label.toLowerCase()}`} data-tip="Exit (Esc). Replay it any time.">×</button>
         <div className="tk-tour-count">{label} · {i + 1} of {steps.length}</div>
         <h3 id="tk-tour-title">{step.title}</h3>
         <div className="tk-tour-body">{step.body}</div>
         <div className="tk-tour-row">
-          <button className="tk-tour-skip" onClick={onClose}>{last ? "Close" : "End tour"}</button>
-          <span className="tk-tour-dots" aria-hidden>{steps.map((_, k) => <i key={k} className={k === i ? "on" : ""} />)}</span>
+          <button className="tk-tour-skip" onClick={onClose}>{last ? "Close" : `Exit ${label.toLowerCase()}`}</button>
+          <span className="tk-tour-dots">{steps.map((st, k) => <button key={k} className={k === i ? "on" : ""} onClick={() => setI(k)} aria-label={`Step ${k + 1}: ${st.title}`} aria-current={k === i ? "step" : undefined} data-tip={`${k + 1}. ${st.title}`} />)}</span>
           {i > 0 && <button onClick={() => setI(i - 1)}>Back</button>}
           <button className="tk-tour-next" onClick={next}>{last ? "Done" : "Next"}</button>
         </div>

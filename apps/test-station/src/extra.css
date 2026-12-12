@@ -420,7 +420,7 @@ details { display: grid; gap: 6px; }
 .lab-layout button { position: relative; }
 .ts-navdot { position: absolute; top: 3px; right: 3px; width: 7px; height: 7px; border-radius: 50%; background: #2370cd; }
 .ts-navdot.warn { background: #fbb315; }
-.ts-tourbtn { font-weight: 700; }
+
 .ts-setup .panel-head { align-items: center; }
 .ts-flow { list-style: none; margin: 0; padding: 4px 6px 6px; display: flex; flex-direction: column; gap: 2px; }
 .ts-flow button { width: 100%; display: grid; grid-template-columns: 22px 74px 1fr; align-items: center; gap: 6px; padding: 5px 6px; border: none; border-radius: 6px; background: transparent; color: var(--ink); text-align: left; cursor: pointer; font-size: 12.5px; }
@@ -443,3 +443,8 @@ details { display: grid; gap: 6px; }
 .ts-preflight { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; padding: 10px 12px; border-radius: var(--radius); border: 1px solid #fbb315; background: color-mix(in srgb, #fbb315 14%, var(--panel)); font-size: 13px; font-weight: 600; }
 .ts-preflight span { flex: 1; min-width: 220px; }
 .ts-preflight .ts-big { font-size: 13px; padding: 6px 12px; }
+.ts-tourbtn { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px 5px 6px; border-radius: 999px; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--ink); font: 700 12.5px var(--font-body); cursor: pointer; }
+.ts-tourbtn i { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: #fff; font: 800 11px/1 var(--font-body); font-style: normal; }
+.ts-tourbtn:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.ts-replay { margin: 0 12px 10px; }
+kbd { font: 600 11px var(--font-mono); padding: 1px 5px; border: 1px solid var(--line-2); border-bottom-width: 2px; border-radius: 4px; background: var(--panel-2); }

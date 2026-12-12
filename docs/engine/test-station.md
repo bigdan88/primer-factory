@@ -8,7 +8,7 @@
 - **The Setup checklist** in the side panel follows the same steps (`setupFlow` in `workflow.ts`): ✓ done, **!** needs attention, a number for still to do, **~** simulated. Click a step to go there. Project wants a board version; Sequence warns if nothing can fail; Wiring counts errors; Bench names serial devices that aren't connected and warns if some parts are still simulated; Bring-up wants its checks run (optional on the simulator); Run is ready when nothing above blocks it. A sequence that can't fail warns but doesn't block.
 - **A next-step bar** at the bottom of each setup page goes to the next page, and to the first unfinished step if that's somewhere else.
 - **The Run page warns before a run** when the bench settings use a serial device that isn't connected, with a button to the Bench page.
-- **Tour** (header) replays a 14-step guided tour that switches pages as it goes. It opens by itself on the first visit (`ts.tour.seen`), never in operator mode.
+- **Tour** (header) replays a 14-step guided tour that switches pages as it goes; so do **Replay the tour** under the Setup checklist and the **?** key (not while typing in a box). Exit with ×, Exit tour, Escape or a click outside the card; the dots jump to a step. It opens by itself on the first visit (`ts.tour.seen`), never in operator mode.
 - **Hover explanations** on the controls that need one: the simulated faults, limits, UART patterns, SCPI templates, the bridge, kits, yield, Cpk, the label mask and more. The wording lives in `tips.ts`. A small **?** marks labels with one. Keyboard users get them with Tab. See [help.md](help.md) for the kit components.
 
 ## Pages

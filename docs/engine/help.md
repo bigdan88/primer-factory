@@ -36,8 +36,9 @@ const steps: TourStep[] = [
 
 - Each step dims the page and outlines its target, with a card beside it (below, above, right or left, whichever fits).
 - `before` runs as the step opens: switch the page or open a panel there. The tour then waits up to 1.5 s for the target to appear, and centres the card if it never does.
-- Keys: → or Enter for next, ← for back, Escape to end. The card takes focus.
+- Exit any time: the **×** in the card's corner, the **Exit tour** button, Escape, or a click on the dimmed page. The dots jump straight to a step.
+- Keys: → or Enter for next, ← for back, Escape to exit. The card takes focus.
 - Point at something small and typical (one measure row, one card), not a whole page, or the outline covers the screen.
-- Opening it on the first visit: keep a "seen" flag in localStorage and set it in `onClose` (Test Station uses `ts.tour.seen`). Always offer a button to replay it.
+- Opening it on the first visit: keep a "seen" flag in localStorage and set it in `onClose` (Test Station uses `ts.tour.seen`). Always offer a way to replay it that people can find again: Test Station has a **Tour** button in the header, **Replay the tour** under its Setup checklist, and the **?** key.
 
 Styles for both are in `packages/kit/src/styles.css` (`.tk-tip`, `.tk-tour-*`) and follow the theme in light and dark.

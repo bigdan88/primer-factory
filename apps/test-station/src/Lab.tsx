@@ -23,6 +23,15 @@ export function Lab() {
   const [tour, setTour] = useState(() => !localStorage.getItem("ts.tour.seen") && localStorage.getItem("ts.op.locked") !== "1");
   const closeTour = () => { setTour(false); localStorage.setItem("ts.tour.seen", "1"); };
   const steps = useMemo(() => tourSteps(setView), []);
+  // "?" opens the tour from anywhere, unless you're typing
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement;
+      if ((e.key === "?" || (e.key === "/" && e.shiftKey)) && !e.ctrlKey && !e.metaKey && !e.altKey && !locked && !(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable)) { e.preventDefault(); setTour(true); }
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [locked]);
 
   return (
     <div className="lab">
@@ -50,11 +59,11 @@ export function Lab() {
             );
           })}
         </nav>}
-        {!locked && <button className="lab-clear ts-tourbtn" data-tour="tour" data-tip={TIP.tour} onClick={() => setTour(true)}>Tour</button>}
+        {!locked && <button className="ts-tourbtn" data-tour="tour" data-tip={TIP.tour} onClick={() => setTour(true)}><i aria-hidden>?</i>Tour</button>}
         {!locked && <a className="hub-link" href={HUB_URL} data-tip="Every demo in one place">All demos</a>}
         <button className="lab-theme" onClick={() => setDark(!dark)} aria-label="Light or dark theme" data-tip="Light / dark">{dark ? "☀" : "☾"}</button>
       </header>
-      <TestStation view={view} setView={setView} locked={locked} setLocked={setLocked} onFlow={setFlow} />
+      <TestStation view={view} setView={setView} locked={locked} setLocked={setLocked} onFlow={setFlow} onTour={() => setTour(true)} />
       <Tour open={tour && !locked} onClose={closeTour} steps={steps} label="Tour" />
       <TipLayer />
     </div>
@@ -63,7 +72,7 @@ export function Lab() {
 
 function tourSteps(go: (v: View) => void): TourStep[] {
   return [
-    { title: "Welcome to Test Station", body: <><p>It runs a production test on a board from the browser: power it, measure every test point, talk to its firmware over UART, and say PASS or FAIL.</p><p>Everything runs on a <b>simulated bench</b> until you connect instruments, so you can try it all now.</p></> },
+    { title: "Welcome to Test Station", body: <><p>It runs a production test on a board from the browser: power it, measure every test point, talk to its firmware over UART, and say PASS or FAIL.</p><p>Everything runs on a <b>simulated bench</b> until you connect instruments, so you can try it all now.</p><p className="dim">Exit with × or Esc whenever you like; the Tour button brings it back.</p></> },
     { target: "[data-tour=nav]", title: "Pages, in setup order", body: <><p>Left to right is the order you set up a new station: Project, Sequence, Wiring, Bench, Bring-up, then Run and History.</p><p>A dot on a page means something there needs you. Hover any page for what it's for.</p></> },
     { target: "[data-tour=project]", title: "The project", body: <p>One project per product. Switch here; its fixture, sequence, bench settings and history come with it. The build (PB1… MP) and board version are recorded on every run.</p> },
     { target: "[data-tour=setup]", title: "What's left to do", body: <p>This checklist follows your setup: ✓ done, <b>!</b> needs attention, a number still to do, ~ simulated. Click any step to go there.</p> },
@@ -76,6 +85,6 @@ function tourSteps(go: (v: View) => void): TourStep[] {
     { target: ".ts-fault", before: () => go("run"), title: "Try a failing board", body: <p>On the simulated bench, pick a fault here and run again to see how a failure looks.</p> },
     { target: ".ts-opsetup", before: () => go("run"), title: "Operator mode", body: <p>For the production line: a locked full-screen PASS/FAIL. Scan, close the lid, read the result. Only the engineer PIN leaves it.</p> },
     { target: ".ts-filters", before: () => go("history"), title: "History", body: <p>Every run is stored in this browser: yield, why boards fail, the spread of each measurement and Cpk. Export CSVs to share.</p> },
-    { target: "[data-tour=tour]", title: "That's it", body: <p>Replay this tour any time from here. Hover a button, or a <b className="tk-tip-mark" style={{ cursor: "default" }}>?</b>, for an explanation.</p> },
+    { target: "[data-tour=tour]", title: "That's it", body: <><p>Replay this tour any time: this <b>Tour</b> button, <b>Replay the tour</b> under the Setup checklist, or press <kbd>?</kbd>.</p><p>Hover a button, or a <b className="tk-tip-mark" style={{ cursor: "default" }}>?</b>, for an explanation.</p></> },
   ];
 }

@@ -35,7 +35,7 @@ function download(name: string, text: string, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function TestStation({ view, setView, locked, setLocked, onFlow }: { view: View; setView: (v: View) => void; locked: boolean; setLocked: (on: boolean) => void; onFlow: (f: FlowStep[]) => void }) {
+export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }: { view: View; setView: (v: View) => void; locked: boolean; setLocked: (on: boolean) => void; onFlow: (f: FlowStep[]) => void; onTour: () => void }) {
   const [fx, setFx] = useState<FixtureFile | null>(null);
   const [seq, setSeq] = useState<Sequence | null>(null);
   const [st, setSt] = useState<Station>(() => defaultStation());
@@ -320,6 +320,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow }: { view
             ))}
           </ol>
           {flow.some((f) => f.state === "demo") && <p className="ts-note ts-pad">~ simulated: fine for learning and demos. Connect real instruments on the Bench page to test boards.</p>}
+          <button className="lab-clear ts-replay" onClick={onTour} data-tip="Walk through the station again, page by page. Shortcut: ?">Replay the tour</button>
         </section>
 
         <section className="panel">
