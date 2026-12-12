@@ -2,6 +2,10 @@
 
 `apps/test-station` is step 2 after [Fixture Lab](fixture-lab.md). It loads the `fixture.json` Fixture Lab exports, builds a first test sequence from it, and runs that sequence on real instruments or a simulated bench. Run it with `npm run dev -w apps/test-station` (port 5182). Live: https://test-station-seven.vercel.app (the simulated bench works there as is; real instruments need Chrome or Edge on the station PC).
 
+## Hardware to buy
+
+[../playbook/station-hardware.md](../playbook/station-hardware.md) is the shopping list for a station shared by many projects: the three kits, a Raspberry Pi 5 as the station computer, a starting stock of fixture parts, the per-project fixture, station-side wiring, mains safety, storage and tools.
+
 ## Getting around
 
 - **Pages run left to right in setup order:** Project, Sequence, Wiring, Bench, Bring-up, then Run and History. A blue dot on a page means something there is still to do, an amber one that something needs attention. Hovering a page says what it's for and where it stands.

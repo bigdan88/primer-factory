@@ -10,6 +10,7 @@ A **primer** is an interactive, illustrated tutorial. It has isometric drawings 
 |---|---|
 | Build a new tutorial or talk | [playbook/new-tutorial.md](playbook/new-tutorial.md) |
 | Present one live | [playbook/presenting.md](playbook/presenting.md) |
+| Buy the hardware for a test station shared by many projects | [playbook/station-hardware.md](playbook/station-hardware.md) |
 | Publish it | [playbook/deploying.md](playbook/deploying.md) |
 | Plan lessons that teach well | [playbook/lesson-design.md](playbook/lesson-design.md) |
 | Draw things with the iso engine | [engine/iso-engine.md](engine/iso-engine.md) |
