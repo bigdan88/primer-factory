@@ -190,6 +190,8 @@ export class SimBench implements Bench {
     const v = nominal(p.net);
     const rails = this.fx.probes.filter((q) => nominal(q.net) != null);
     if (this.fault === "rail" && rails.length && p.name === (rails.find((q) => nominal(q.net)! < 2) ?? rails[0]).name) return v! * 0.84;
+    // an uncalibrated channel: the meter reads 7 % high on the first 3.3 V rail
+    if (this.fault === "gain" && v != null && p.name === rails.find((q) => nominal(q.net) === 3.3)?.name) return v * 1.07 * (1 + this.noise() * 0.004);
     if (v != null) return v * (1 + this.noise() * 0.008);
     return 1.65 + this.noise() * 0.01; // signals: mid-rail
   }

@@ -33,6 +33,17 @@ Each probe's receptacle is wired to a pad on the interface board, `P<fixture cha
 
 Wires inside the fixture: 22 AWG red for power, black for ground, 26 AWG blue for measurement, orange for UART, green for relays.
 
+## Scaling and calibration
+
+Every reading goes through a straight line per channel: **volts at the probe = raw × gain + offset**. Raw is what the scanner or DMM reads, or for the Numato ADC, counts × volts per count at the ADC pin (3.3/1023). A channel with no calibration uses the raw reading as it is.
+
+- **Dividers.** With the 3.3 V ADC, the Wiring page suggests a divider for every rail that could go over 3 V and, with **Scale for these dividers**, sets each channel's gain to (Rt+Rb)/Rb. That ratio is kept as the channel's *expected* gain.
+- **Calibration** (Bench page). Power the board with **Supply on** (it copies the sequence's first supply step), measure a probe's test point with a meter you trust, type that in, press **Read**, then **Add**. Save after one point to correct gain (offset kept), or add a second point at a different voltage to correct gain and offset. Points too close together, or a reading near 0 V, are refused.
+- **Warnings:** a gain more than 10 % from the expected one (usually wiring, the wrong divider or a bad reference, not drift), or an offset over 50 mV (a ground loop, or a shared ground probe carrying supply current).
+- **Records.** Each measured result notes the raw reading and the calibration used (`raw 3.532 V · cal ×0.9349 +0.000 V · 1-point at 3.300 V · 2026-12-11`), so the results CSV is traceable. The calibration table exports as CSV. Calibration is saved with the bench, per board, in this browser.
+- **Reset** keeps a divider's ratio and drops the calibration.
+- On sim, the fault **meter reads 7 % high on 3V3A** fails that rail until it's calibrated.
+
 ## The first sequence
 
 Built from the fixture: lid closed, CH1 5 V with a 0.5 A limit, 500 ms settle, supply current 20–400 mA, then one measurement per non-ground probe. A net named like a rail (`3V3`, `1V8`, `5VA`, `12VA`, `VCC_3V3`) gets ±5 % limits; anything else is recorded without limits. Then three UART steps for a **made-up demo firmware** (`READY` at boot, `VER?`, `SELFTEST`), and power off. Replace the supply settings and the UART commands with your board's: the Elk Pi sample is a Raspberry Pi hat with no firmware of its own.
@@ -81,11 +92,13 @@ Check specs and prices with the vendors. The station PC needs Chrome or Edge, pl
 | `src/App.tsx` | Run, Sequence and Bench pages, the station diagram. |
 | `src/wiring.ts` | `defaultWiring` (roles from nets), `buildInterface` (pads, J1–J5, wires, checks), the pinout and wire list CSVs, the netlist, interface JSON and `kicadNetlist`. |
 | `src/WiringPage.tsx` | The Wiring page and the pinout drawing. |
+| `src/cal.ts` | `applyCal`, `fromPoints` (1- and 2-point), `dividerCal`, warnings, the calibration CSV. |
+| `src/CalPanel.tsx` | The Calibration panel on the Bench page. |
 | `src/equipment.ts` | The buying list. |
 | `scripts/bridge.mjs` | The LAN bridge. |
 | `scripts/make-sample.ts` | Regenerates `public/samples/elkpi-fixture.json` with Fixture Lab's own code. |
 
-`npm run check:station -w apps/test-station` runs 31 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA. The KiCad netlist is parsed back: balanced, version E, a footprint per pad and connector with unique ids, the same nets and GND nodes as the board, escaping, and the same output twice. It hasn't been opened in KiCad itself yet.
+`npm run check:station -w apps/test-station` runs 42 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA. The KiCad netlist is parsed back: balanced, version E, a footprint per pad and connector with unique ids, the same nets and GND nodes as the board, escaping, and the same output twice. It hasn't been opened in KiCad itself yet. Calibration: 1- and 2-point maths, refusing points too close together or a dead channel, divider gain, the expected-ratio warning, the five dividers on the ADC and their warnings clearing, and an uncalibrated channel that fails until a 1-point calibration makes it pass, with the raw reading in the result.
 
 ## Not tested on hardware yet
 

@@ -6,11 +6,14 @@
 import type { Bench, Log } from "./bench";
 import { sleep } from "./bench";
 import type { Result, Run, Sequence, Step } from "./model";
+import { applyCal, isIdentity, describeCal, type Cal } from "./cal";
 
 export interface Hooks {
   log: Log;
   step(i: number, r: Result | null): void; // null: starting step i
   prompt(text: string): Promise<boolean>;
+  /** a probe's calibration: readings become raw × gain + offset (see cal.ts) */
+  cal?(probe: string): Cal | undefined;
 }
 
 const fmt = (v: number, unit: string) => {
@@ -40,8 +43,11 @@ async function doStep(s: Step, bench: Bench, h: Hooks, signal: AbortSignal): Pro
       return { status: hasLimits(s) ? (within(v, s) ? "pass" : "fail") : "info", value: fmt(v, "A"), limits: limitsOf(s, "A") };
     }
     case "measure": {
-      const v = await bench.measure(s.probe ?? "");
-      return { status: hasLimits(s) ? (within(v, s) ? "pass" : "fail") : "info", value: fmt(v, "V"), limits: limitsOf(s, "V") };
+      const raw = await bench.measure(s.probe ?? "");
+      const c = h.cal?.(s.probe ?? "");
+      const v = applyCal(raw, c);
+      const note = isIdentity(c) ? undefined : `raw ${fmt(raw, "V")} · cal ${describeCal(c)}`;
+      return { status: hasLimits(s) ? (within(v, s) ? "pass" : "fail") : "info", value: fmt(v, "V"), limits: limitsOf(s, "V"), note };
     }
     case "wait": await sleep(s.ms ?? 0, signal); return { status: "info", value: `${s.ms} ms` };
     case "relay": await bench.relay(s.ch ?? 0, !!s.on); return { status: "info", value: `relay ${s.ch} ${s.on ? "on" : "off"}` };

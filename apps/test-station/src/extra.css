@@ -255,3 +255,10 @@ details { display: grid; gap: 6px; }
   .lab, .lab-body-grid, .ts-main { display: block; height: auto; overflow: visible; padding: 0; }
   .ts-print { break-inside: avoid; margin-bottom: 10px; }
 }
+
+/* Calibration */
+.ts-cal-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 8px 0; font-size: 12px; }
+.ts-cal-err { color: #e5484d; font-size: 12px; }
+.ts-cal td { vertical-align: middle; }
+.ts-cal-pts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.ts-cal-pts .ts-chip { font: 500 11px var(--font-mono); padding: 1px 6px; border-radius: 4px; background: var(--panel-2); border: 1px solid var(--line-2); }

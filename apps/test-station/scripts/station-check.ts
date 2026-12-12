@@ -4,7 +4,8 @@ import { readFileSync } from "fs";
 import { readFixture, defaultSequence, defaultStation, nominal, type Fault } from "../src/model";
 import { SimBench } from "../src/bench";
 import { runSequence } from "../src/runner";
-import { defaultWiring, buildInterface, netlist, pinoutCsv, kicadNetlist } from "../src/wiring";
+import { defaultWiring, buildInterface, netlist, pinoutCsv, kicadNetlist, dividers } from "../src/wiring";
+import { applyCal, fromPoints, dividerCal, calWarnings, describeCal, type Cal } from "../src/cal";
 
 let fails = 0;
 const ok = (c: boolean, what: string) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) fails++; };
@@ -17,12 +18,12 @@ const seq = defaultSequence(fx);
 ok(seq.steps.filter((s) => s.kind === "measure").length === 9, `one measure step per non-ground probe (${seq.steps.filter((s) => s.kind === "measure").length})`);
 ok(Object.keys(defaultStation(fx).meter.map).length === 9, "scanner channels for the nine non-ground probes");
 
-const go = async (fault: Fault, abortAfter?: number) => {
+const go = async (fault: Fault, abortAfter?: number, cal?: Record<string, Cal>) => {
   const lines: string[] = [];
   const bench = new SimBench(fx, fault, (l) => lines.push(l));
   const ac = new AbortController();
   if (abortAfter != null) setTimeout(() => ac.abort(), abortAfter);
-  const run = await runSequence(seq, bench, "SN1", { log: (l) => lines.push(l), step() {}, prompt: async () => true }, ac.signal);
+  const run = await runSequence(seq, bench, "SN1", { log: (l) => lines.push(l), step() {}, prompt: async () => true, cal: (p) => cal?.[p] }, ac.signal);
   return { run, lines };
 };
 
@@ -104,5 +105,40 @@ const quoted = kicadNetlist({ ...ib, pads: [{ ...ib.pads[0], probe: 'TP"1', net:
 try { parse(quoted); ok(true, "quotes and backslashes in names are escaped"); } catch { ok(false, "quotes and backslashes in names are escaped"); }
 const short = buildInterface(fx, { ...w, TP4: "power1" }, st, seq);
 ok(short.checks.some((c) => c.level === "error" && /shorts them together/.test(c.text)), "error when one supply channel feeds two different nets");
+
+/* calibration */
+const near = (a: number, b: number, e = 1e-6) => Math.abs(a - b) <= e;
+const one = fromPoints([{ raw: 3.531, ref: 3.3 }], undefined, new Date(0));
+ok(near(one.gain, 3.3 / 3.531) && one.offset === 0 && near(applyCal(3.531, one), 3.3), `1-point: gain ${one.gain.toFixed(4)}, 3.531 V reads 3.300 V`);
+const two = fromPoints([{ raw: 3.40, ref: 3.3 }, { raw: 0.62, ref: 0.5 }], undefined, new Date(0));
+ok(near(applyCal(0.62, two), 0.5) && near(applyCal(3.40, two), 3.3) && two.offset < 0, `2-point: both points land, offset ${two.offset.toFixed(4)} V (${describeCal(two)})`);
+let threw = "";
+try { fromPoints([{ raw: 1.00, ref: 1 }, { raw: 1.02, ref: 1.02 }], undefined); } catch (e) { threw = (e as Error).message; }
+ok(/too close/.test(threw), "2 points too close together are refused");
+threw = "";
+try { fromPoints([{ raw: 0.002, ref: 3.3 }], undefined); } catch (e) { threw = (e as Error).message; }
+ok(/too close to 0/.test(threw), "a 1-point calibration from a dead channel is refused");
+const div = dividerCal(33000, 10000, "33k over 10k");
+ok(near(div.gain, 4.3) && near(applyCal(12 / 4.3, div), 12), "divider 33k/10k: ×4.3, 2.791 V at the ADC reads 12 V");
+const onDiv = fromPoints([{ raw: 2.75, ref: 12.0 }], div, new Date(0));
+ok(near(onDiv.nominal ?? 0, 4.3) && calWarnings("TP8", onDiv).length === 0, `calibrating a divider channel keeps its expected ratio (×${onDiv.gain.toFixed(4)}, no warning)`);
+ok(calWarnings("TP4", { gain: 1.3, offset: 0 }).some((w) => /30 %/.test(w)), "warns when gain is far from the expected ratio");
+
+const numSt = { ...st, meter: { ...st.meter, link: "numato" as const } };
+const ds = dividers(fx, w, numSt);
+ok(ds.length === 5 && ds.some((d) => d.probe === "TP8" && d.rt === 33000), `dividers for the 5 rails over 3 V on the ADC (${ds.map((d) => d.probe).join(", ")})`);
+const scaled = { ...numSt, meter: { ...numSt.meter, cal: Object.fromEntries(ds.map((d) => [d.probe, dividerCal(d.rt, d.rb, d.label)])) } };
+ok(!buildInterface(fx, w, scaled, seq).checks.some((c) => /over the ADC/.test(c.text)), "the divider warnings go once the channels are scaled");
+
+const gain = await go("gain");
+const g = gain.run.results.find((r) => r.status === "fail");
+ok(!gain.run.pass && !!g && /3V3A/.test(g.name), `uncalibrated channel fails 3V3A (${g?.name} ${g?.value})`);
+const tp4 = defaultSequence(fx).steps.find((s) => s.kind === "measure" && /3V3A/.test(s.name))!.probe!;
+const sim = new SimBench(fx, "gain", () => {});
+await sim.psuSet(1, 5, 0.5); await sim.psuOut(1, true);
+const rawTp4 = await sim.measure(tp4);
+const fixed = await go("gain", undefined, { [tp4]: fromPoints([{ raw: rawTp4, ref: 3.3 }], undefined) });
+const fr = fixed.run.results.find((r) => /3V3A/.test(r.name))!;
+ok(fixed.run.pass && /raw .* cal ×0\.9/.test(fr.note ?? ""), `after a 1-point calibration it passes, and the result notes the raw reading and cal (${fr.value}; ${fr.note})`);
 
 process.exit(fails ? 1 : 0);

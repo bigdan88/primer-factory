@@ -8,6 +8,7 @@ import { SimBench, SerialLine, realBench, type Ports } from "./bench";
 import { runSequence, limitsOf } from "./runner";
 import { GEAR } from "./equipment";
 import { WiringPage } from "./WiringPage";
+import { CalPanel } from "./CalPanel";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/elkpi-fixture.json`;
 type LogLine = { t: number; text: string; kind: string };
@@ -68,6 +69,7 @@ export function TestStation({ view }: { view: View }) {
         log: addLog,
         step: (i, r) => { setCurrent(i); if (r) setLive((l) => { const n = [...l]; n[i] = r; return n; }); },
         prompt: (text) => new Promise((res) => setAsk({ text, answer: (ok) => { setAsk(null); res(ok); } })),
+        cal: (probe) => st.meter.cal?.[probe],
       }, ac.signal);
       setLast(run);
       setRuns((rs) => [run, ...rs]);
@@ -107,7 +109,8 @@ export function TestStation({ view }: { view: View }) {
         )}
         {view === "sequence" && seq && fx && <SequencePage seq={seq} setSeq={setSeq} fx={fx} running={running} />}
         {view === "wiring" && fx && seq && <WiringPage fx={fx} seq={seq} st={st} setSt={setSt} />}
-        {view === "bench" && fx && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect} />}
+        {view === "bench" && fx && seq && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
+          cal={<CalPanel st={st} setSt={setSt} fx={fx} seq={seq} running={running} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />} />}
         {error && <div className="lab-error ts-error" onClick={() => setError("")}>{error} <small>(click to close)</small></div>}
         {ask && (
           <div className="ts-ask">
@@ -200,7 +203,7 @@ function RunPage({ seq, live, current, running, last, log, logBox, serial, setSe
       {sim && (
         <div className="ts-fault">
           <span>Simulated board:</span>
-          {([["none", "good board"], ["rail", "1V8 rail low"], ["current", "short on the supply"], ["uart", "firmware silent"]] as [Fault, string][]).map(([k, label]) => (
+          {([["none", "good board"], ["rail", "1V8 rail low"], ["current", "short on the supply"], ["uart", "firmware silent"], ["gain", "meter reads 7 % high on 3V3A"]] as [Fault, string][]).map(([k, label]) => (
             <button key={k} className={fault === k ? "on" : ""} disabled={running} onClick={() => setFault(k)}>{label}</button>
           ))}
         </div>
@@ -306,8 +309,8 @@ function SequencePage({ seq, setSeq, fx, running }: { seq: Sequence; setSeq: (s:
 
 /* ---------- Bench ---------- */
 
-function BenchPage({ st, setSt, fx, ports, connect, disconnect }: {
-  st: Station; setSt: (s: Station) => void; fx: FixtureFile; ports: Ports;
+function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
+  st: Station; setSt: (s: Station) => void; fx: FixtureFile; ports: Ports; cal: React.ReactNode;
   connect: (w: keyof Ports, baud: number) => void; disconnect: (w: keyof Ports) => void;
 }) {
   const up = <K extends keyof Station>(k: K, patch: Partial<Station[K]>) => setSt({ ...st, [k]: { ...(st[k] as object), ...patch } });
@@ -347,7 +350,7 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect }: {
             {(st.meter.link === "scanner" || st.meter.link === "dmm-mux") && <>
               <Row label="Address"><input className="ts-txt" value={st.meter.host} onChange={(e) => up("meter", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.meter.port} onChange={(e) => up("meter", { port: +e.target.value })} /></Row>
               <Row label="Command"><input className="ts-txt wide" value={st.meter.cmd} onChange={(e) => up("meter", { cmd: e.target.value })} /></Row></>}
-            {st.meter.link === "numato" && <Row label="V per count"><input className="ts-num" type="number" step={0.0001} value={st.meter.scale} onChange={(e) => up("meter", { scale: +e.target.value })} /><em className="ts-note">3.3/1023 with no divider. 10-bit: rough checks only.</em></Row>}
+            {st.meter.link === "numato" && <Row label="V per count"><input className="ts-num" type="number" step={0.0001} value={st.meter.scale} onChange={(e) => up("meter", { scale: +e.target.value })} /><em className="ts-note">At the ADC pin: 3.3/1023. Dividers are scaled per channel (Wiring page), then calibrated below. 10-bit: rough checks only.</em></Row>}
             <p className="ts-note">Every probe is measured against the fixture's GND probe, wired to the meter's LO.</p>
           </div>
         </section>
@@ -411,6 +414,8 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect }: {
           </table>
         </div>
       </section>
+
+      {cal}
 
       <section className="panel">
         <div className="panel-head"><h3>How it connects</h3></div>

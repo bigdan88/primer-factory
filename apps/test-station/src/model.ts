@@ -2,6 +2,7 @@
  * The test station's data: the fixture (from Fixture Lab), the bench (which instruments,
  * how they're reached) and the sequence (what to do to each board).
  */
+import type { Cal } from "./cal";
 
 /* ---------- fixture.json, as Fixture Lab writes it ---------- */
 
@@ -92,12 +93,14 @@ export interface MeterCfg {
   host: string; port: number; preset: string;
   cmd: string;                       // scanner: with {chan}; DMM: plain
   map: Record<string, string>;       // probe name → scanner channel, mux relay, or ADC input
-  scale: number;                     // Numato: volts per count (divider included)
+  scale: number;                     // Numato: volts per count at the ADC pin (3.3/1023); dividers go in cal
+  /** probe → gain and offset applied to every reading (see cal.ts); missing: raw reading as is */
+  cal?: Record<string, Cal>;
 }
 export interface RelayCfg { link: "sim" | "numato"; interlock: number /* input that reads 1 with the lid shut */ }
 export interface MainsCfg { link: "none" | "relay" | "lan"; relay: number; host: string; port: number; volts: number; on: string; off: string }
 export interface UartCfg { link: "sim" | "serial"; baud: number; eol: "\r\n" | "\n" | "\r" }
-export type Fault = "none" | "rail" | "current" | "uart";
+export type Fault = "none" | "rail" | "current" | "uart" | "gain";
 export interface Station {
   psu: PsuCfg; meter: MeterCfg; relay: RelayCfg; mains: MainsCfg; uart: UartCfg; bridge: string; fault: Fault;
   /** probe name → role on the interface board (see wiring.ts); missing: guessed from the nets */

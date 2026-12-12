@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import type { FixtureFile, Sequence, Station } from "./model";
-import { buildInterface, defaultWiring, interfaceJson, pinoutCsv, wireListCsv, netlist, kicadNetlist, ROLES, type Role, type Wiring, type Connector, type Pad } from "./wiring";
+import { dividerCal } from "./cal";
+import { buildInterface, defaultWiring, dividers, interfaceJson, pinoutCsv, wireListCsv, netlist, kicadNetlist, ROLES, type Role, type Wiring, type Connector, type Pad } from "./wiring";
 
 function download(name: string, text: string, type = "text/plain") {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -17,6 +18,9 @@ export function WiringPage({ fx, seq, st, setSt }: { fx: FixtureFile; seq: Seque
   const setChan = (probe: string, chan: string) => setSt({ ...st, meter: { ...st.meter, map: { ...st.meter.map, [probe]: chan } } });
   const base = fx.board.replace(/\.[^.]+$/, "");
   const nets = useMemo(() => netlist(board), [board]);
+  const divs = useMemo(() => dividers(fx, wiring, st), [fx, wiring, st]);
+  const unscaled = divs.filter((d) => { const c = st.meter.cal?.[d.probe]; return !c || Math.abs(c.gain / ((d.rt + d.rb) / d.rb) - 1) >= 0.1; });
+  const scaleDividers = () => setSt({ ...st, meter: { ...st.meter, cal: { ...st.meter.cal, ...Object.fromEntries(unscaled.map((d) => [d.probe, dividerCal(d.rt, d.rb, d.label)])) } } });
 
   return (
     <div className="ts-wiring-page">
@@ -54,6 +58,8 @@ export function WiringPage({ fx, seq, st, setSt }: { fx: FixtureFile; seq: Seque
           <div className="panel-head"><h3>Checks</h3></div>
           <div className="lab-body">
             <ul className="ts-checks">{board.checks.map((c, i) => <li key={i} className={c.level}>{c.text}</li>)}</ul>
+            {unscaled.length > 0 && <button className="lab-open small" style={{ marginTop: 8 }} onClick={scaleDividers}>Scale for these dividers ({unscaled.map((d) => d.probe).join(", ")})</button>}
+            {divs.length > 0 && unscaled.length === 0 && <p className="ts-note">Divider channels are scaled. Calibrate them on the Bench page against a reference meter.</p>}
           </div>
           <div className="panel-head"><h3>Export</h3></div>
           <div className="lab-body ts-exports">

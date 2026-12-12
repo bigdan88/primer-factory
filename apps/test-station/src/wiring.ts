@@ -180,16 +180,32 @@ export function buildInterface(fx: FixtureFile, wiring: Wiring, st: Station, seq
     if (s.kind === "measure" && s.probe && role(s.probe) === "unused") checks.push({ level: "warn", text: `The sequence measures ${s.probe}, which isn't wired.` });
     if (s.kind === "relay" && !relayed.some((p) => role(p.name) === `relay${s.ch}`)) checks.push({ level: "warn", text: `The sequence switches relay ${s.ch}, which no probe is wired to (fine if it drives something else).` });
   }
-  if (meter === "numato") for (const p of measured) {
-    const v = nominal(p.net);
-    if (v != null && v * 1.1 > 3.3) {
-      const k = 3.0 / (v * 1.1), rb = 10000, rt = e24(rb * (1 / k - 1));
-      checks.push({ level: "warn", text: `${p.name} (${p.net}) is over the ADC's 3.3 V: put a divider on the interface board, ${ohms(rt)} over ${ohms(rb)} (×${(rb / (rt + rb)).toFixed(3)}), and scale that channel.` });
-    }
+  for (const d of dividers(fx, wiring, st)) {
+    const c = st.meter.cal?.[d.probe];
+    const ratio = (d.rt + d.rb) / d.rb;
+    if (c && Math.abs(c.gain / ratio - 1) < 0.1) continue; // scaled for its divider (and maybe calibrated)
+    checks.push({ level: "warn", text: `${d.probe} (${d.net}) is over the ADC's 3.3 V: put a divider on the interface board, ${d.label} (×${(1 / ratio).toFixed(3)}), and press "Scale for these dividers" so readings are multiplied back by ${ratio.toFixed(2)}.` });
   }
   if (!checks.some((c) => c.level !== "ok")) checks.push({ level: "ok", text: `${pads.length} probes wired, ${measured.length} measured, power and ground in place.` });
 
   return { pads, connectors, wires, checks };
+}
+
+export interface Divider { probe: string; net: string; rt: number; rb: number; label: string }
+/** With the 3.3 V Numato ADC: a divider for every measured rail that could go over 3 V (10 % high).
+ *  Nearest E24 top resistor over a 10 k bottom. */
+export function dividers(fx: FixtureFile, wiring: Wiring, st: Station): Divider[] {
+  if (st.meter.link !== "numato") return [];
+  const out: Divider[] = [];
+  for (const p of fx.probes) {
+    const r = wiring[p.name] ?? "measure";
+    if (r === "ground" || r === "unused" || !st.meter.map[p.name]) continue;
+    const v = nominal(p.net);
+    if (v == null || v * 1.1 <= 3.3) continue;
+    const k = 3.0 / (v * 1.1), rb = 10000, rt = e24(rb * (1 / k - 1));
+    out.push({ probe: p.name, net: p.net, rt, rb, label: `${ohms(rt)} over ${ohms(rb)}` });
+  }
+  return out;
 }
 
 /* ---------- exports ---------- */
