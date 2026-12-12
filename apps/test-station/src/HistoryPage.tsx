@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { FixtureFile, Run } from "./model";
 import { reportCsv } from "./model";
+import { buildsOf } from "./projects";
 import { loadRuns, clearRuns, yieldOf, perDay, pareto, measuredSteps, spreadOf, histogram, valueOf, statsCsv, type Spread } from "./history";
 
 function download(name: string, text: string, type = "text/csv") {
@@ -17,17 +18,20 @@ const fmtNum = (v: number, unit: string) => (unit === "A" && Math.abs(v) < 1 ? `
 type Tip = { x: number; y: number; value: string; label: string } | null;
 
 /** Every run on this board: yield, why boards fail, and how each measurement spreads. */
-export function HistoryPage({ fx, version, demo, canDemo }: {
-  fx: FixtureFile; version: number; canDemo: boolean;
+export function HistoryPage({ pkey, name, fx, version, demo, canDemo }: {
+  pkey: string; name: string; fx: FixtureFile; version: number; canDemo: boolean;
   demo: (n: number, progress: (done: number, of: number) => void, signal: AbortSignal) => Promise<void>;
 }) {
   const [all, setAll] = useState<Run[]>([]);
   const [reload, setReload] = useState(0);
-  useEffect(() => { loadRuns(fx.board).then(setAll).catch(() => setAll([])); }, [fx.board, version, reload]);
+  useEffect(() => { loadRuns(pkey).then(setAll).catch(() => setAll([])); }, [pkey, version, reload]);
   const [range, setRange] = useState<Range>("all");
   const [lot, setLot] = useState("");
   const [sim, setSim] = useState(true);
   const [q, setQ] = useState("");
+  const [ver, setVer] = useState("");
+  const [build, setBuild] = useState("");
+  const [bver, setBver] = useState("");
   const [open, setOpen] = useState<string | null>(null);
   const [confirm, setConfirm] = useState<"sim" | "all" | null>(null);
   const [batch, setBatch] = useState<{ done: number; of: number } | null>(null);
@@ -45,10 +49,14 @@ export function HistoryPage({ fx, version, demo, canDemo }: {
   });
 
   const lots = useMemo(() => [...new Set(all.map((r) => r.lot).filter(Boolean) as string[])].sort(), [all]);
+  const builds = useMemo(() => buildsOf(all), [all]);
+  const bvers = useMemo(() => [...new Set(all.filter((r) => !build || (r.build ?? "") === build).map((r) => r.version).filter(Boolean) as string[])].sort(), [all, build]);
+  const vers = useMemo(() => [...new Set(all.map((r) => r.seqVer).filter(Boolean) as string[])], [all]);
   const runs = useMemo(() => {
     const from = since(range);
-    return all.filter((r) => (!from || r.started >= from) && (!lot || r.lot === lot) && (sim || !r.sim) && (!q || r.serial.toLowerCase().includes(q.toLowerCase())));
-  }, [all, range, lot, sim, q]);
+    return all.filter((r) => (!from || r.started >= from) && (!lot || r.lot === lot) && (!ver || r.seqVer === ver) && (!build || (r.build ?? "") === build) && (!bver || r.version === bver) && (sim || !r.sim) && (!q || r.serial.toLowerCase().includes(q.toLowerCase())));
+  }, [all, range, lot, ver, build, bver, sim, q]);
+  const byBuild = useMemo(() => buildsOf(runs).map((b) => ({ ...b, y: yieldOf(runs.filter((r) => (r.build ?? "") === b.build)) })), [runs]);
   const y = useMemo(() => yieldOf(runs), [runs]);
   const days = useMemo(() => perDay(runs), [runs]);
   const why = useMemo(() => pareto(runs), [runs]);
@@ -64,13 +72,16 @@ export function HistoryPage({ fx, version, demo, canDemo }: {
     try { await demo(20, (done, of) => { setBatch({ done, of }); setReload((n) => n + 1); }, ac.signal); } catch { /* stopped */ }
     setBatch(null); setReload((n) => n + 1);
   };
-  const clear = async (which: "sim" | "all") => { await clearRuns(fx.board, which); setConfirm(null); setReload((n) => n + 1); };
+  const clear = async (which: "sim" | "all") => { await clearRuns(pkey, which); setConfirm(null); setReload((n) => n + 1); };
 
   return (
     <div className="ts-history" ref={wrap}>
       <div className="ts-filters">
         <div className="seg ts-range">{RANGES.map(([k, l]) => <button key={k} className={range === k ? "on" : ""} onClick={() => setRange(k)}>{l}</button>)}</div>
+        {builds.length > 1 && <label>Build <select value={build} onChange={(e) => { setBuild(e.target.value); setBver(""); }}><option value="">all builds</option>{builds.map((b) => <option key={b.build} value={b.build}>{b.build || "none"} · {b.runs} runs</option>)}</select></label>}
+        {bvers.length > 1 && <label>Version <select value={bver} onChange={(e) => setBver(e.target.value)}><option value="">all versions</option>{bvers.map((v) => <option key={v}>{v}</option>)}</select></label>}
         <label>Lot <select value={lot} onChange={(e) => setLot(e.target.value)}><option value="">all lots</option>{lots.map((l) => <option key={l}>{l}</option>)}</select></label>
+        {vers.length > 1 && <label title="Changes whenever a step or limit in the sequence changes">Sequence <select value={ver} onChange={(e) => setVer(e.target.value)}><option value="">all versions</option>{vers.map((v) => <option key={v} value={v}>v{v} · {all.filter((r) => r.seqVer === v).length} runs</option>)}</select></label>}
         <label><input type="checkbox" checked={sim} onChange={(e) => setSim(e.target.checked)} /> simulated runs</label>
         <input className="ts-txt" placeholder="serial contains…" value={q} onChange={(e) => setQ(e.target.value)} />
         <span className="lab-spacer" />
@@ -82,7 +93,7 @@ export function HistoryPage({ fx, version, demo, canDemo }: {
 
       {!all.length && !batch && (
         <section className="panel"><div className="lab-body">
-          <p className="ts-note">No runs stored for {fx.board} yet. Every run on the Run page is kept here, in this browser.{canDemo ? " For a demo, run a batch of 20 simulated boards: some fail, and the failures are retested." : ""}</p>
+          <p className="ts-note">No runs stored for {name} yet. Every run on the Run page is kept here, in this browser.{canDemo ? " For a demo, run a batch of 20 simulated boards: some fail, and the failures are retested." : ""}</p>
           {canDemo && <button className="lab-open small" onClick={runDemo}>Run a demo batch</button>}
         </div></section>
       )}
@@ -96,6 +107,18 @@ export function HistoryPage({ fx, version, demo, canDemo }: {
           <Tile label="Final yield" value={pct(y.final, y.boards)} sub={`${y.final} pass on their latest run`} />
           <Tile label="Median test time" value={`${y.medianSeconds.toFixed(1)} s`} sub="completed runs" />
         </div>
+        {byBuild.length > 1 && (
+          <section className="panel">
+            <div className="panel-head"><h3>Yield by build</h3></div>
+            <div className="lab-body">
+              <table className="ts-wiring">
+                <thead><tr><th>Build</th><th>Board versions</th><th>Boards</th><th>First-pass yield</th><th>Final yield</th><th>Runs</th></tr></thead>
+                <tbody>{byBuild.map((b) => <tr key={b.build}><td className="mono">{b.build || "none"}</td><td className="mono">{b.versions.join(", ") || "—"}</td><td>{b.y.boards}</td><td>{pct(b.y.firstPass, b.y.boards)}</td><td>{pct(b.y.final, b.y.boards)}</td><td>{b.y.runs}</td></tr>)}</tbody>
+              </table>
+              <p className="ts-note">With the filters above. Before comparing builds, check they ran the same sequence version (the Sequence filter): a changed limit changes yield too.</p>
+            </div>
+          </section>
+        )}
 
         <div className="ts-charts">
           <section className="panel">
@@ -138,18 +161,19 @@ export function HistoryPage({ fx, version, demo, canDemo }: {
           </div>
           <div className="lab-body">
             <table className="ts-wiring ts-runtable">
-              <thead><tr><th>Result</th><th>Serial</th><th>Lot</th><th>Started</th><th>Time</th><th>First failure</th></tr></thead>
+              <thead><tr><th>Result</th><th>Serial</th><th>Build</th><th>Lot</th><th>Started</th><th>Time</th><th>First failure</th></tr></thead>
               <tbody>{runs.slice(0, 300).map((r) => {
                 const f = r.results.find((x) => x.status === "fail" || x.status === "error");
                 const res = r.aborted ? "aborted" : r.pass ? "pass" : "fail";
                 return [
                   <tr key={r.id} className={`ts-run-row ${open === r.id ? "open" : ""}`} onClick={() => setOpen(open === r.id ? null : r.id!)}>
                     <td><span className={`ts-badge ${res}`}>{r.aborted ? "■ ABORT" : r.pass ? "✓ PASS" : "✕ FAIL"}</span>{r.sim && <span className="ts-badge sim">sim</span>}</td>
-                    <td className="mono">{r.serial || "—"}</td><td className="mono dim">{r.lot ?? ""}</td>
+                    <td className="mono">{r.serial || "—"}</td><td className="mono">{r.build ?? ""}{r.version ? <span className="dim"> · {r.version}</span> : ""}</td><td className="mono dim">{r.lot ?? ""}</td>
                     <td className="mono dim">{new Date(r.started).toLocaleString()}</td><td>{r.seconds.toFixed(1)} s</td>
                     <td>{f ? `${f.name}${f.value ? `: ${f.value}` : ""}` : ""}</td>
                   </tr>,
-                  open === r.id && <tr key={`${r.id}-d`} className="ts-run-detail"><td colSpan={6}>
+                  open === r.id && <tr key={`${r.id}-d`} className="ts-run-detail"><td colSpan={7}>
+                    {r.seqVer && <p className="ts-note">{r.sequence} · sequence v{r.seqVer}</p>}
                     <table className="ts-wiring"><tbody>{r.results.map((x, i) => <tr key={i} className={x.status}><td>{x.name}</td><td className="mono">{x.value ?? ""}</td><td className="dim">{x.limits ?? ""}</td><td><span className={`ts-badge ${x.status === "info" ? "skip" : x.status}`}>{x.status}</span></td><td className="dim">{x.note ?? ""}</td></tr>)}</tbody></table>
                   </td></tr>,
                 ];

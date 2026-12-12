@@ -6,12 +6,14 @@
 
 | Page | What it's for |
 |---|---|
+| **Project** | Create, open, duplicate and delete projects, and set the build and board version being tested. See below. |
 | **Run** | Scan or type a serial number and press Enter: the sequence runs, each step shows its reading, limits and result, the console shows every command sent (→) and reply (←), and a big banner says PASS or FAIL with the first failure. **Abort** stops at once. On the simulated bench, pick a fault (1V8 low, a short on the supply, silent firmware) to show a failing board. |
 | **Sequence** | Edit the steps: lid closed, power supply, supply current, wait, measure a probe, relay, AC mains, UART send/expect, operator check. Reorder, delete, add. Stop at the first failure, or run everything. Export/import as JSON. Saved per board in the browser. |
 | **Wiring** | The interface board between the probes and the instruments: give each probe a role, see the pinout drawing (hover a net to follow it), the table for each connector, the wire list and every net. Export the pinout and wire list as CSV, the board as a KiCad netlist, the nets as JSON, or print it. |
+| **Operator mode** | A locked screen for the production line, set up and entered from the bottom of the Run page. See below. |
 | **Bench** | Pick how each instrument is reached, connect serial devices, set SCPI commands, wire each probe to a meter input, see the station diagram and the buying list. |
 
-The side panel shows the fixture, each instrument's state (green connected, amber simulated, red not connected) and this session's runs with first-pass yield. **export CSV** writes one row per step per run.
+The side panel shows the open project (switch it there), its build and version, its fixture, each instrument's state (green connected, amber simulated, red not connected) and this session's runs with first-pass yield. **export CSV** writes one row per step per run.
 
 ## The interface board (Wiring page)
 
@@ -32,6 +34,35 @@ Each probe's receptacle is wired to a pad on the interface board, `P<fixture cha
 **KiCad.** **KiCad netlist (.net)** writes the board as the S-expression netlist Eeschema exports (version "E"): a one-pin pad `P<n>` per probe and J1–J5, each with a footprint from KiCad's standard libraries (`TestPoint_THTPad_D2.0mm_Drill1.0mm`, `IDC-Header_2x10_P2.54mm_Vertical`, Phoenix MKDS 5.08 mm terminal blocks, 2.54 mm pin headers), and every net with its pins. In the PCB editor, **File → Import → Netlist…** loads it, ready to place and route. Footprint ids are stable, so importing a later export updates the same footprints. The footprint names are in `FOOTPRINTS` in `wiring.ts`, or change them in Pcbnew after import. It's a PCB netlist: Eeschema can't import one, so there's no schematic sheet. All ground probes join one board ground (named after the first ground probe's net). Two different rails on one supply channel is an error.
 
 Wires inside the fixture: 22 AWG red for power, black for ground, 26 AWG blue for measurement, orange for UART, green for relays.
+
+## Projects, builds and board versions
+
+A **project** is one product the station tests. Each has its own fixture, sequence, bench settings, operator settings, bring-up results and run history; switching projects (the side panel's list, or **Open** on the Project page) swaps all of them. The engineer PIN and the session's lot are shared by the station.
+
+- **Build**, in order: PB (numbered: PB1, PB2…), FOT, EB, PP, MB, MP. The other stages take an optional number too (EB1, EB2). The Project page offers the usual next build as a button (PB2 → PB3 or FOT).
+- **Board version**: free text, as the team writes it (PCB revision, hardware version, BOM variant).
+- **Every run records both**, and runs already stored keep the ones they were tested with. The results CSV has *build* and *board version* columns. History gets **Build** and **Version** filters once there's more than one, a **Yield by build** table, and a Build column in the run list. The Project page lists the builds and versions tested so far. The operator screen shows the build and version but can't change them.
+- **New project**: a name (unique), build, version, and the fixture: the open project's, a fixture.json from Fixture Lab, or the sample. It can start from the open project's sequence, bench and operator settings. **Duplicate** does the same with a copied name.
+- **Replace fixture.json** in the side panel changes the open project's fixture and keeps its sequence; check the Wiring page if probes changed.
+- **Delete** (not the open project, and never the last one) removes its settings and its stored runs, after a confirm that says how many runs go. Export History's CSV first to keep them.
+- **Older data.** On the first visit after projects arrived, the station makes one project named after the sample board, with the board's name as its id. Settings and runs stored under that board name before projects (all keyed by it) belong to it, with no copying. Those runs show as "no build".
+
+Projects live in this browser's localStorage (`ts.projects`, open one in `ts.project`); each project's settings are under `ts.seq.<id>`, `ts.bench.<id>`, `ts.op.<id>`, `ts.bringup.<id>`.
+
+## Operator mode
+
+The engineer sets it up at the bottom of the Run page, then presses **Lock to operator screen**. The header's page buttons disappear, and only the operator screen shows until someone enters the engineer PIN (**Engineer…**). Reloading the page keeps it locked.
+
+- **Scan.** A USB barcode scanner types like a keyboard and ends with Enter, so it needs no setup. The scan box keeps the focus. A **label mask** refuses wrong labels before anything is powered: `#` a digit, `@` a letter, `*` any one character, anything else literal (`EP-######`). A label with a space is always refused. **Try a label** on the setup panel shows what a scan would do.
+- **Start.** With **start when the lid closes** on (the default), a scan arms the station and closing the lid starts the run. The lid must have been open since the last run, so a board can't be tested twice without being handled, and a lid that stays shut never starts a second run. With it off, the scan starts the run at once. While armed, **Wrong board? Cancel** disarms.
+- **The lid** is read from the relay board's lid-switch input every 400 ms while the station is idle, and never during a run, when the run owns the relay board. If the read fails, the screen says so. On a simulated relay board, an **Open the lid / Close the lid** button stands in for it.
+- **Result.** A full-screen PASS, FAIL or STOPPED with the serial. A FAIL says what failed in plain words (`explain` in `operator.ts`): a reading with the allowed range and whether it was too low or too high, the command the firmware didn't answer, an open lid. An instrument error is labelled as a station fault rather than a board fault, so a good board isn't scrapped for a station problem. Scanning a board that has run before shows how many times and the last result.
+- **Lot.** Optional, or required before scanning (**the operator must fill in a lot first**).
+- **Full screen** uses the browser's full-screen mode. Kiosk setups can also start Chrome with `--kiosk`.
+
+**The PIN** is 4–8 digits, stored as a SHA-256 hash in the browser. It stops accidental changes; it isn't security, because anyone with the browser's developer tools can clear it. If the PIN is forgotten, clearing the site's data removes it, along with the stored settings and history, so export the CSVs first.
+
+**Sequence version.** Every run stores a 6-character fingerprint of the sequence (`seqVersion`): its steps, settings, limits and order, but not the internal step ids. Any change to a limit gives a new version. The Run page and the operator screen show it, the results CSV has a column for it, and History gets a **Sequence** filter once there's more than one version, so yield before and after a limit change can be compared.
 
 ## Run history (History page)
 
@@ -144,13 +175,17 @@ Check specs and prices with the vendors. The station PC needs Chrome or Edge, pl
 | `src/kits.ts` | The three hardware kits, `applyKit`, `relayClashes`. |
 | `src/bringup.ts` | The bring-up checks, `runCheck` (always leaves the bench safe), the report. |
 | `src/BringUpPage.tsx` | The Bring-up page. |
+| `src/projects.ts` | Projects and builds: stages, `formatBuild`/`parseBuild`/`compareBuild`/`nextBuilds`, `checkProject`, `buildsOf`, which project a run belongs to, localStorage helpers. |
+| `src/ProjectPage.tsx` | The Project page: this project, builds tested, all projects, new project. |
+| `src/operator.ts` | Operator mode logic, all pure: the label mask, the scan → lid → run → result state machine (`nextOp`), plain-words failure text (`explain`), retest count, PIN hash, sequence version. |
+| `src/OperatorScreen.tsx` | The operator screen, the PIN dialog and the setup panel. |
 | `src/history.ts` | IndexedDB storage; `yieldOf`, `perDay`, `pareto`, `spreadOf` (Cpk), `histogram`, the statistics CSV. |
 | `src/HistoryPage.tsx` | The History page and its charts. |
 | `src/equipment.ts` | The buying list. |
 | `scripts/bridge.mjs` | The LAN bridge. |
 | `scripts/make-sample.ts` | Regenerates `public/samples/elkpi-fixture.json` with Fixture Lab's own code. |
 
-`npm run check:station -w apps/test-station` runs 65 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA. The KiCad netlist is parsed back: balanced, version E, a footprint per pad and connector with unique ids, the same nets and GND nodes as the board, escaping, and the same output twice. It hasn't been opened in KiCad itself yet. Calibration: 1- and 2-point maths, refusing points too close together or a dead channel, divider gain, the expected-ratio warning, the five dividers on the ADC and their warnings clearing, and an uncalibrated channel that fails until a 1-point calibration makes it pass, with the raw reading in the result. Kits and bring-up: each kit's settings, relay clashes, every check passing on a good sim bench, the loopback finding a 7 % gain error, No skipping hands-on checks, and the sim's jumper and lid reset afterwards. History: first-pass and final yield with retests and an aborted run, empty days filled in, the Pareto, parsing older runs' values, mean, σ and Cpk against hand-worked numbers, histogram bins, and runs storing numbers with limits.
+`npm run check:station -w apps/test-station` runs 95 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA. The KiCad netlist is parsed back: balanced, version E, a footprint per pad and connector with unique ids, the same nets and GND nodes as the board, escaping, and the same output twice. It hasn't been opened in KiCad itself yet. Calibration: 1- and 2-point maths, refusing points too close together or a dead channel, divider gain, the expected-ratio warning, the five dividers on the ADC and their warnings clearing, and an uncalibrated channel that fails until a 1-point calibration makes it pass, with the raw reading in the result. Kits and bring-up: each kit's settings, relay clashes, every check passing on a good sim bench, the loopback finding a 7 % gain error, No skipping hands-on checks, and the sim's jumper and lid reset afterwards. History: first-pass and final yield with retests and an aborted run, empty days filled in, the Pareto, parsing older runs' values, mean, σ and Cpk against hand-worked numbers, histogram bins, and runs storing numbers with limits. Operator mode: the label mask, refusing blank, spaced and wrong labels, the lid flow (one run as the lid shuts, no restart with the lid left shut after a run, scan after the lid shut, a wrong label never arming, cancel disarming, scan-to-start without the lid), plain-words text for low, high and silent-firmware failures, station errors blamed on the station, retest counts, the PIN rules and hash, and the sequence version ignoring step ids but changing with a limit. Projects: the stage order, printing and parsing builds, sorting PB1 < PB2 < PB10 < FOT < EB < EB2 < PP < MB < MP, the next-build suggestions, names required and unique, PB needing a number, builds and versions seen in a project's runs, and older runs belonging to the project named after their board.
 
 ## Not tested on hardware yet
 

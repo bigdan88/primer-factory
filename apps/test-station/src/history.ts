@@ -4,6 +4,7 @@
  * each measurement against its limits.
  */
 import type { Result, Run } from "./model";
+import { runProject } from "./projects";
 
 /* ---------- storage ---------- */
 
@@ -26,8 +27,9 @@ const tx = async <T,>(mode: IDBTransactionMode, f: (s: IDBObjectStore) => IDBReq
   });
 };
 export const saveRun = (run: Run) => tx("readwrite", (s) => { s.put(run); });
-export const loadRuns = (board: string) => tx<Run[]>("readonly", (s) => s.index("board").getAll(board)).then((rs) => rs.sort((a, b) => b.started.localeCompare(a.started)));
-export const clearRuns = (board: string, which: "all" | "sim") => loadRuns(board).then((rs) =>
+/** A project's runs, newest first (runs from before projects count under the project named after their board). */
+export const loadRuns = (project: string) => tx<Run[]>("readonly", (s) => s.getAll()).then((rs) => rs.filter((r) => runProject(r) === project).sort((a, b) => b.started.localeCompare(a.started)));
+export const clearRuns = (project: string, which: "all" | "sim") => loadRuns(project).then((rs) =>
   tx("readwrite", (s) => { for (const r of rs) if (which === "all" || r.sim) s.delete(r.id!); }));
 
 /* ---------- statistics (pure) ---------- */

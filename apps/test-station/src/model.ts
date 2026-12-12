@@ -152,11 +152,15 @@ export interface Run {
   serial: string; started: string; seconds: number; pass: boolean; aborted: boolean; results: Result[];
   /** set when the run is stored in history */
   id?: string; board?: string; lot?: string; sequence?: string; sim?: boolean;
+  /** the sequence's version (operator.ts seqVersion): changes whenever a step or limit changes */
+  seqVer?: string;
+  /** the project (projects.ts) and the build and board version it was testing */
+  project?: string; build?: string; version?: string;
 }
 
 export function reportCsv(runs: Run[]): string {
-  const rows = [["serial", "lot", "started", "result", "simulated", "step", "kind", "status", "value", "limits", "ms", "note"]];
+  const rows = [["serial", "build", "board version", "lot", "started", "result", "simulated", "sequence version", "step", "kind", "status", "value", "limits", "ms", "note"]];
   for (const r of runs) for (const s of r.results)
-    rows.push([r.serial, r.lot ?? "", r.started, r.aborted ? "ABORTED" : r.pass ? "PASS" : "FAIL", r.sim ? "yes" : "no", s.name, s.kind, s.status, s.value ?? "", s.limits ?? "", String(s.ms), s.note ?? ""]);
+    rows.push([r.serial, r.build ?? "", r.version ?? "", r.lot ?? "", r.started, r.aborted ? "ABORTED" : r.pass ? "PASS" : "FAIL", r.sim ? "yes" : "no", r.seqVer ?? "", s.name, s.kind, s.status, s.value ?? "", s.limits ?? "", String(s.ms), s.note ?? ""]);
   return rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\r\n") + "\r\n";
 }

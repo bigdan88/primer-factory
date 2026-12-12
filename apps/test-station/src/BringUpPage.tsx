@@ -12,11 +12,11 @@ function download(name: string, text: string) {
 const GROUPS = ["Setup", "Power supply", "Meter", "Relays", "UART"] as const;
 
 /** Pick a hardware kit, then prove each instrument works before a board goes on. */
-export function BringUpPage({ fx, seq, st, setSt, makeBench, running, log, goBench }: {
-  fx: FixtureFile; seq: Sequence; st: Station; setSt: (s: Station) => void;
+export function BringUpPage({ pkey, fx, seq, st, setSt, makeBench, running, log, goBench }: {
+  pkey: string; fx: FixtureFile; seq: Sequence; st: Station; setSt: (s: Station) => void;
   makeBench: () => Bench; running: boolean; log: Log; goBench: () => void;
 }) {
-  const key = `ts.bringup.${fx.board}`;
+  const key = `ts.bringup.${pkey}`;
   const [results, setResults] = useState<Record<string, CheckResult>>(() => { try { return JSON.parse(localStorage.getItem(key) ?? "{}"); } catch { return {}; } });
   useEffect(() => { localStorage.setItem(key, JSON.stringify(results)); }, [results]);
   const [busy, setBusy] = useState<string | null>(null);

@@ -9,6 +9,8 @@ import { KITS, applyKit, relayClashes } from "../src/kits";
 import { CHECKS, runCheck, relaysInUse, loopVolts, type Ctx } from "../src/bringup";
 import { yieldOf, perDay, pareto, valueOf, spreadOf, histogram, measuredSteps } from "../src/history";
 import type { Run, Result } from "../src/model";
+import { checkSerial, maskRegex, nextOp, initialOp, explain, priorRuns, pinHash, pinOk, seqVersion, type Op } from "../src/operator";
+import { STAGES, formatBuild, parseBuild, compareBuild, nextBuilds, checkProject, buildsOf, runProject, type Project } from "../src/projects";
 import { applyCal, fromPoints, dividerCal, calWarnings, describeCal, type Cal } from "../src/cal";
 
 let fails = 0;
@@ -207,5 +209,59 @@ const hh = histogram([1, 2, 2, 3, 10], 0, 12);
 ok(hh.counts.reduce((a, c) => a + c.n, 0) === 5 && hh.from <= 0 && hh.to >= 12, "histogram: every value in a bin, the range covers the limits");
 ok(measuredSteps([good.run]).length === 10, `measured steps from a real run: supply current and 9 probes (${measuredSteps([good.run]).length})`);
 ok(typeof good.run.results.find((r) => r.kind === "current")?.num === "number" && good.run.results.find((r) => /3V3A/.test(r.name))?.hi === 3.465, "runs store each reading as a number with its limits");
+
+/* operator mode */
+ok(maskRegex("EP-######").test("EP-000123") && !maskRegex("EP-######").test("EP-00012") && !maskRegex("EP-######").test("XEP-000123"), "serial mask: # is a digit, the whole label must match");
+ok(maskRegex("@@*.#").test("ab-.1") && !maskRegex("@@*.#").test("ab-x1"), "serial mask: @ letter, * anything, other characters literal (a dot is a dot)");
+ok(checkSerial("", "") != null && checkSerial("EP 1", "") != null && checkSerial("anything", "") === null && /doesn't look like/.test(checkSerial("123", "EP-###") ?? ""), "serial check: blank, spaces and wrong labels are refused, with a reason");
+const fire = (o: Op, ...evs: Parameters<typeof nextOp>[1][]) => { const starts: number[] = []; evs.forEach((e, i) => { const r = nextOp(o, e); o = r.op; if (r.start) { starts.push(i); o = nextOp(o, { type: "start" }).op; } }); return { o, starts }; };
+const scan = (serial: string, autoStart = true) => ({ type: "scan" as const, serial, mask: "EP-###", autoStart });
+let f1 = fire(initialOp(), { type: "lid", closed: false }, scan("EP-001"), { type: "lid", closed: true });
+ok(f1.starts.join() === "2" && f1.o.phase === "running", "auto-start: lid open, scan, lid shut → one run starts as it shuts");
+f1 = fire(f1.o, { type: "done" }, scan("EP-002"), { type: "lid", closed: true });
+ok(f1.starts.length === 0 && f1.o.phase === "armed", "after a run, scanning with the lid still shut doesn't start: the board can't have been swapped");
+f1 = fire(f1.o, { type: "lid", closed: false }, { type: "lid", closed: true });
+ok(f1.starts.join() === "1", "…open and shut the lid and it starts");
+f1 = fire(initialOp(), { type: "lid", closed: false }, { type: "lid", closed: true }, scan("EP-003"));
+ok(f1.starts.join() === "2", "auto-start: board loaded and lid shut first, then the scan starts it");
+f1 = fire(initialOp(), scan("XX"), { type: "lid", closed: false }, { type: "lid", closed: true });
+ok(f1.starts.length === 0 && f1.o.phase === "scan" && !!f1.o.error, "a wrong label never arms the station");
+f1 = fire(initialOp(), scan("EP-004", false));
+ok(f1.starts.join() === "0", "without auto-start the scan itself starts the run");
+f1 = fire(initialOp(), { type: "lid", closed: false }, scan("EP-005"), { type: "cancel" }, { type: "lid", closed: true });
+ok(f1.starts.length === 0 && f1.o.phase === "scan", "cancel disarms: shutting the lid afterwards does nothing");
+const failRun = (r: Partial<Result>, extra: Partial<Run> = {}): Run => ({ serial: "x", started: "", seconds: 1, pass: false, aborted: false, results: [{ id: "a", name: "1V8 rail", kind: "measure", status: "fail", ms: 1, ...r }], ...extra });
+ok(/too low/.test(explain(failRun({ num: 1.5, lo: 1.71, hi: 1.89, unit: "V" }), seq.steps)!.detail) && /between 1.71 V and 1.89 V/.test(explain(failRun({ num: 1.5, lo: 1.71, hi: 1.89, unit: "V" }), seq.steps)!.detail), "plain words: a low rail says too low and the allowed range");
+ok(/too high/.test(explain(failRun({ name: "Supply current", kind: "current", num: 0.52, hi: 0.4, lo: 0.02, unit: "A" }), seq.steps)!.detail) && /520 mA/.test(explain(failRun({ kind: "current", num: 0.52, hi: 0.4, lo: 0.02, unit: "A" }), seq.steps)!.detail), "plain words: current in mA, too high");
+ok(explain(failRun({ status: "error", note: "PSU timed out" }), seq.steps)!.who === "station", "an instrument error is blamed on the station, not the board");
+ok(explain(failRun({}, { aborted: true }), seq.steps)!.who === "operator" && explain({ ...failRun({}), pass: true }, seq.steps) === null, "aborted runs say test again; passes need no explanation");
+const uartStep = seq.steps.find((s) => s.send === "VER?")!;
+ok(/didn't answer "VER\?"/.test(explain(failRun({ id: uartStep.id, kind: "uart", name: uartStep.name }), seq.steps)!.detail), "plain words: a silent UART names the command it sent");
+const pr = priorRuns([mk("EP-1", "b", false), mk("EP-1", "a", true), mk("EP-1", "c", false, { aborted: true }), mk("EP-2", "a", true)], "EP-1");
+ok(pr.count === 2 && pr.last?.started === "b", "retest count ignores aborted runs and other boards");
+ok(pinOk("1234") && pinOk("12345678") && !pinOk("123") && !pinOk("12a4"), "PIN: 4–8 digits");
+ok((await pinHash("1234")) === (await pinHash("1234")) && (await pinHash("1234")) !== (await pinHash("1235")) && (await pinHash("1234")).length === 64, "PIN is stored as a SHA-256 hash");
+const v0 = seqVersion(seq), seq2 = JSON.parse(JSON.stringify(seq));
+seq2.steps.forEach((s: { id: string }, i: number) => { s.id = `other${i}`; });
+ok(seqVersion(seq2) === v0 && /^[0-9a-f]{6}$/.test(v0), `sequence version ignores step ids (${v0})`);
+seq2.steps.find((s: { kind: string }) => s.kind === "measure").max += 0.01;
+ok(seqVersion(seq2) !== v0, "…and changes when a limit changes");
+
+/* projects and builds */
+ok(STAGES.join(" ") === "PB FOT EB PP MB MP", "build stages in order: PB, FOT, EB, PP, MB, MP");
+ok(formatBuild({ stage: "PB", n: 2 }) === "PB2" && formatBuild({ stage: "FOT" }) === "FOT", "builds print as PB2, FOT");
+ok(JSON.stringify(parseBuild("pb 3")) === '{"stage":"PB","n":3}' && parseBuild("EB-1")?.n === 1 && parseBuild("MP")?.stage === "MP" && parseBuild("PB0") === null && parseBuild("DVT") === null, "builds parse (pb 3, EB-1, MP) and nonsense doesn't");
+const order = ["MP", "PB10", "FOT", "PB2", "EB2", "EB", "PP", "MB", "PB1"].sort(compareBuild);
+ok(order.join(" ") === "PB1 PB2 PB10 FOT EB EB2 PP MB MP", `builds sort by stage then number (${order.join(" ")})`);
+ok(nextBuilds({ stage: "PB", n: 2 }).map(formatBuild).join() === "PB3,FOT" && nextBuilds({ stage: "FOT" }).map(formatBuild).join() === "EB" && nextBuilds({ stage: "MP" }).length === 0, "next build: PB2 → PB3 or FOT, FOT → EB, nothing after MP");
+const fake = (id: string, name: string): Project => ({ id, name, build: { stage: "PB", n: 1 }, version: "A", fixture: fx, created: "" });
+const plist = [fake("a", "Blender"), fake("b", "Kettle")];
+ok(checkProject({ id: "", name: " ", build: { stage: "PB", n: 1 }, version: "" }, plist) != null && /already/.test(checkProject({ id: "", name: "kettle", build: { stage: "PB", n: 1 }, version: "" }, plist) ?? ""), "projects need a name, unique ignoring case");
+ok(checkProject({ id: "b", name: "Kettle", build: { stage: "PB", n: 2 }, version: "B" }, plist) === null, "a project can keep its own name when edited");
+ok(/numbered/.test(checkProject({ id: "", name: "New", build: { stage: "PB" }, version: "" }, plist) ?? "") && checkProject({ id: "", name: "New", build: { stage: "FOT" }, version: "" }, plist) === null, "PB builds need a number, FOT doesn't");
+const pr2: Run[] = [mk("1", "a", true, { build: "FOT", version: "B" }), mk("2", "b", true, { build: "PB2", version: "A" }), mk("3", "c", false, { build: "PB2", version: "A2" }), mk("4", "d", true)];
+const bo = buildsOf(pr2);
+ok(bo.map((b) => b.build).join() === "PB2,FOT," && bo[0].versions.join() === "A,A2" && bo[0].runs === 2, `builds seen, in order (runs with no build last), with their versions (${bo.map((b) => `${b.build || "none"}:${b.versions}`).join(" ")})`);
+ok(runProject(mk("x", "a", true, { board: "ElkPi.PcbDoc" })) === "ElkPi.PcbDoc" && runProject(mk("x", "a", true, { board: "ElkPi.PcbDoc", project: "p-1" })) === "p-1", "runs from before projects belong to the project named after their board");
 
 process.exit(fails ? 1 : 0);

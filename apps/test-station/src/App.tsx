@@ -11,7 +11,11 @@ import { WiringPage } from "./WiringPage";
 import { CalPanel } from "./CalPanel";
 import { BringUpPage } from "./BringUpPage";
 import { HistoryPage } from "./HistoryPage";
-import { saveRun } from "./history";
+import { saveRun, loadRuns, clearRuns } from "./history";
+import { defaultOp, initialOp, nextOp, priorRuns, pinHash, seqVersion, type Op, type OpCfg, type OpEvent } from "./operator";
+import { OperatorScreen, OperatorSetup } from "./OperatorScreen";
+import { ProjectPage, type NewProject } from "./ProjectPage";
+import { loadProjects, saveProjects, projectId, copySettings, removeSettings, formatBuild, type Project } from "./projects";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/elkpi-fixture.json`;
 type LogLine = { t: number; text: string; kind: string };
@@ -27,7 +31,7 @@ function download(name: string, text: string, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function TestStation({ view, setView }: { view: View; setView: (v: View) => void }) {
+export function TestStation({ view, setView, locked, setLocked }: { view: View; setView: (v: View) => void; locked: boolean; setLocked: (on: boolean) => void }) {
   const [fx, setFx] = useState<FixtureFile | null>(null);
   const [seq, setSeq] = useState<Sequence | null>(null);
   const [st, setSt] = useState<Station>(() => defaultStation());
@@ -48,45 +52,130 @@ export function TestStation({ view, setView }: { view: View; setView: (v: View) 
   const serialBox = useRef<HTMLInputElement>(null);
   const logBox = useRef<HTMLDivElement>(null);
 
-  /* fixture, and the sequence and bench saved for it */
-  const load = (f: FixtureFile) => {
-    setFx(f);
-    setSeq(stored(`ts.seq.${f.board}`, () => defaultSequence(f)));
-    setSt({ ...defaultStation(f), ...stored<Partial<Station>>(`ts.bench.${f.board}`, () => ({})), fault: "none" });
-    setLive([]); setLast(null); setError("");
+  /* operator mode */
+  const [opCfg, setOpCfg] = useState<OpCfg>(defaultOp);
+  const [pin, setPin] = useState(() => localStorage.getItem("ts.op.pin") ?? "");
+  useEffect(() => { if (pin) localStorage.setItem("ts.op.pin", pin); }, [pin]);
+  const [op, setOp] = useState<Op>(initialOp);
+  const opRef = useRef(op);
+  const [simLid, setSimLid] = useState(true);
+  const [lidErr, setLidErr] = useState("");
+  const [prior, setPrior] = useState<{ count: number; last?: Run } | null>(null);
+  const ver = useMemo(() => (seq ? seqVersion(seq) : ""), [seq]);
+
+  /* projects: each has its fixture, and the sequence, bench and operator settings saved under its id */
+  const [projects, setProjects] = useState<Project[]>([]);
+  const [pid, setPid] = useState("");
+  const project = projects.find((p) => p.id === pid) ?? null;
+  const [sample, setSample] = useState<FixtureFile | null>(null);
+  const openProject = (p: Project) => {
+    setPid(p.id);
+    setFx(p.fixture);
+    setSeq(stored(`ts.seq.${p.id}`, () => defaultSequence(p.fixture)));
+    setSt({ ...defaultStation(p.fixture), ...stored<Partial<Station>>(`ts.bench.${p.id}`, () => ({})), fault: "none" });
+    setOpCfg({ ...defaultOp(), ...stored<Partial<OpCfg>>(`ts.op.${p.id}`, () => ({})) });
+    setLive([]); setLast(null); setRuns([]); setError("");
   };
-  const loadText = (text: string) => { try { load(readFixture(text)); } catch (e) { setError((e as Error).message); } };
-  useEffect(() => { fetch(SAMPLE).then((r) => r.text()).then(loadText).catch((e) => setError(String(e))); }, []);
-  useEffect(() => { if (fx && seq) localStorage.setItem(`ts.seq.${fx.board}`, JSON.stringify(seq)); }, [seq]);
-  useEffect(() => { if (fx) localStorage.setItem(`ts.bench.${fx.board}`, JSON.stringify({ ...st, fault: "none" })); }, [st]);
+  useEffect(() => {
+    const saved = loadProjects();
+    fetch(SAMPLE).then((r) => r.text()).then((text) => {
+      const f = readFixture(text);
+      setSample(f);
+      if (saved.projects.length) { setProjects(saved.projects); openProject(saved.projects.find((p) => p.id === saved.current) ?? saved.projects[0]); return; }
+      // first visit, or data from before projects: one project named after the board keeps its settings and runs
+      const first: Project = { id: f.board, name: "Elk Pi (sample)", build: { stage: "PB", n: 1 }, version: "A", fixture: f, created: new Date().toISOString() };
+      setProjects([first]); openProject(first);
+    }).catch((e) => setError(String(e)));
+  }, []);
+  useEffect(() => { if (projects.length) saveProjects(projects, pid); }, [projects, pid]);
+  const updateProject = (p: Project) => setProjects((ps) => ps.map((q) => (q.id === p.id ? p : q)));
+  const createProject = (n: NewProject) => {
+    const p: Project = { id: projectId(), name: n.name, build: n.build, version: n.version, fixture: n.fixture, created: new Date().toISOString() };
+    if (n.copyFrom) copySettings(n.copyFrom, p.id);
+    setProjects((ps) => [...ps, p]); openProject(p);
+  };
+  const duplicateProject = (id: string) => {
+    const src = projects.find((p) => p.id === id); if (!src) return;
+    let name = `${src.name} copy`, i = 2;
+    while (projects.some((p) => p.name.toLowerCase() === name.toLowerCase())) name = `${src.name} copy ${i++}`;
+    createProject({ name, build: src.build, version: src.version, fixture: src.fixture, copyFrom: id });
+  };
+  const removeProject = async (id: string) => {
+    if (id === pid || projects.length < 2) return;
+    try { await clearRuns(id, "all"); } catch (e) { setError(`Couldn't delete the runs: ${(e as Error).message}`); return; }
+    removeSettings(id);
+    setProjects((ps) => ps.filter((p) => p.id !== id));
+  };
+  // the side panel's "Open fixture.json" replaces the open project's fixture
+  const loadText = (text: string) => {
+    try { const f = readFixture(text); if (project) { updateProject({ ...project, fixture: f }); setFx(f); } }
+    catch (e) { setError((e as Error).message); }
+  };
+  useEffect(() => { if (pid && seq) localStorage.setItem(`ts.seq.${pid}`, JSON.stringify(seq)); }, [seq]);
+  useEffect(() => { if (pid) localStorage.setItem(`ts.bench.${pid}`, JSON.stringify({ ...st, fault: "none" })); }, [st]);
+  useEffect(() => { if (pid) localStorage.setItem(`ts.op.${pid}`, JSON.stringify(opCfg)); }, [opCfg]);
+  const tags = () => ({ project: pid, build: project ? formatBuild(project.build) : undefined, version: project?.version || undefined });
   useEffect(() => { logBox.current?.scrollTo(0, logBox.current.scrollHeight); }, [log]);
 
   const addLog = (text: string, kind = "info") => setLog((l) => [...l.slice(-400), { t: Date.now(), text, kind }]);
 
   /* run */
-  const start = async () => {
+  const start = async (sn = serial) => {
     if (!fx || !seq || running) return;
     const ac = new AbortController();
     abort.current = ac;
     setRunning(true); setLive([]); setLast(null); setLog([]);
     try {
       const bench = allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog);
-      const run = await runSequence(seq, bench, serial.trim(), {
+      if (locked && bench instanceof SimBench) bench.lidOpen = !simLid;
+      const run = await runSequence(seq, bench, sn.trim(), {
         log: addLog,
         step: (i, r) => { setCurrent(i); if (r) setLive((l) => { const n = [...l]; n[i] = r; return n; }); },
         prompt: (text) => new Promise((res) => setAsk({ text, answer: (ok) => { setAsk(null); res(ok); } })),
         cal: (probe) => st.meter.cal?.[probe],
       }, ac.signal);
-      const stored: Run = { ...run, id: newId(), board: fx.board, lot: lot.trim() || undefined, sequence: seq.name, sim: usesSim(st) };
+      const stored: Run = { ...run, id: newId(), board: fx.board, ...tags(), lot: lot.trim() || undefined, sequence: seq.name, seqVer: ver, sim: usesSim(st) };
       setLast(stored);
       setRuns((rs) => [stored, ...rs]);
       saveRun(stored).then(() => setSaved((n) => n + 1)).catch((e) => addLog(`Couldn't store the run in history: ${(e as Error).message}`, "warn"));
     } catch (e) { addLog(`Station error: ${(e as Error).message}`, "warn"); }
     setRunning(false); setCurrent(-1); setAsk(null);
+    if (locked) fireOp({ type: "done" });
     setSerial("");
     setTimeout(() => serialBox.current?.focus(), 50);
   };
   const stop = () => { abort.current?.abort(); ask?.answer(false); };
+
+  /* operator mode: scan → lid → run → result (operator.ts) */
+  const fireOp = (ev: OpEvent) => {
+    const r = nextOp(opRef.current, ev);
+    let o = r.op;
+    if (r.start) o = nextOp(o, { type: "start" }).op;
+    opRef.current = o; setOp(o);
+    if (ev.type === "scan" && o.phase === "armed" && fx) { setPrior(null); loadRuns(pid).then((rs) => setPrior(priorRuns(rs, o.serial))).catch(() => {}); }
+    if (r.start) start(o.serial);
+  };
+  const fireRef = useRef(fireOp);
+  fireRef.current = fireOp;
+  const scanOp = (sn: string) => fireOp({ type: "scan", serial: sn, mask: opCfg.mask, autoStart: opCfg.autoStart });
+  // the simulated lid
+  useEffect(() => { if (locked && st.relay.link === "sim") fireOp({ type: "lid", closed: simLid }); }, [locked, simLid, st.relay.link]);
+  // the real lid switch: poll it while nothing else is using the relay board
+  useEffect(() => {
+    if (!locked || !opCfg.autoStart || running || st.relay.link === "sim" || !fx) { setLidErr(""); return; }
+    const bench = realBench(st, fx, ports, () => {});
+    let busy = false, alive = true;
+    const t = setInterval(async () => {
+      if (busy) return;
+      busy = true;
+      try { const closed = await bench.interlock(); if (alive) { setLidErr(""); if (closed !== opRef.current.lid) fireRef.current({ type: "lid", closed }); } }
+      catch (e) { if (alive) setLidErr((e as Error).message); }
+      busy = false;
+    }, 400);
+    return () => { alive = false; clearInterval(t); };
+  }, [locked, opCfg.autoStart, running, st, fx, ports]);
+  const unlock = async (p: string) => { if ((await pinHash(p)) !== pin) return false; setLocked(false); opRef.current = initialOp(); setOp(opRef.current); return true; };
+  const lock = () => { opRef.current = initialOp(); setOp(opRef.current); setLast(null); setLive([]); setLocked(true); };
 
   /* a demo batch for the History page: simulated boards, some faulty; failures are reworked and retested once */
   const demoBatch = async (n: number, progress: (done: number, of: number) => void, signal: AbortSignal) => {
@@ -96,7 +185,7 @@ export function TestStation({ view, setView }: { view: View; setView: (v: View) 
     const quiet = { log: () => {}, step: () => {}, prompt: async () => true, cal: (p: string) => st.meter.cal?.[p] };
     const one = async (sn: string, fault: Fault) => {
       const r = await runSequence(seq, new SimBench(fx, fault, () => {}), sn, quiet, signal);
-      await saveRun({ ...r, id: newId(), board: fx.board, lot: lotName, sequence: seq.name, sim: true });
+      await saveRun({ ...r, id: newId(), board: fx.board, ...tags(), lot: lotName, sequence: seq.name, seqVer: ver, sim: true });
       return r;
     };
     const stamp = Date.now().toString(36).slice(-4).toUpperCase();
@@ -125,49 +214,65 @@ export function TestStation({ view, setView }: { view: View; setView: (v: View) 
     setPorts((p) => { const n = { ...p }; delete n[which]; return n; });
   };
 
+  const askBox = ask && (
+    <div className="ts-modal">
+      <div className="panel">
+        <div className="panel-head"><h3>Operator check</h3></div>
+        <div className="lab-body">
+          <p>{ask.text}</p>
+          <div className="ts-modal-row">
+            <button className="ts-big pass" onClick={() => ask.answer(true)}>Pass</button>
+            <button className="ts-big fail" onClick={() => ask.answer(false)}>Fail</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+  if (locked && fx && seq) return (
+    <div className="ts-oplayout">
+      <OperatorScreen seq={seq} ver={ver} project={{ name: project?.name ?? fx.board, build: project ? formatBuild(project.build) : "", version: project?.version ?? "" }} op={op} cfg={opCfg} lot={lot} setLot={setLot} running={running} live={live} current={current} last={last}
+        prior={prior} scan={scanOp} cancel={() => fireOp({ type: "cancel" })} abort={stop} lidErr={lidErr} unlock={unlock} sim={usesSim(st)} ask={!!ask}
+        simLid={st.relay.link === "sim" ? { closed: simLid, set: setSimLid } : null} />
+      {askBox}
+    </div>
+  );
+
   const passed = runs.filter((r) => r.pass).length;
   const sim = usesSim(st);
 
   return (
     <div className="lab-body-grid ts-grid">
-      <main className="ts-main">
+      <main className="ts-main" key={pid}>
         {view === "run" && seq && (
           <RunPage seq={seq} live={live} current={current} running={running} last={last} log={log} logBox={logBox}
-            serial={serial} setSerial={setSerial} serialBox={serialBox} start={start} stop={stop} lot={lot} setLot={setLot}
-            sim={sim} fault={st.fault} setFault={(f) => setSt({ ...st, fault: f })} />
+            serial={serial} setSerial={setSerial} serialBox={serialBox} start={() => start()} stop={stop} lot={lot} setLot={setLot} ver={ver}
+            sim={sim} fault={st.fault} setFault={(f) => setSt({ ...st, fault: f })}
+            setup={<OperatorSetup cfg={opCfg} setCfg={setOpCfg} hasPin={!!pin} setPin={setPin} lock={lock} running={running} />} />
         )}
+        {view === "project" && project && <ProjectPage projects={projects} current={project} update={updateProject} open={(id) => { const p = projects.find((q) => q.id === id); if (p) openProject(p); }}
+          create={createProject} remove={removeProject} duplicate={duplicateProject} running={running} sample={sample} version={saved} />}
         {view === "sequence" && seq && fx && <SequencePage seq={seq} setSeq={setSeq} fx={fx} running={running} />}
         {view === "wiring" && fx && seq && <WiringPage fx={fx} seq={seq} st={st} setSt={setSt} />}
-        {view === "bringup" && fx && seq && <BringUpPage fx={fx} seq={seq} st={st} setSt={setSt} running={running} goBench={() => setView("bench")}
+        {view === "bringup" && fx && seq && <BringUpPage pkey={pid} fx={fx} seq={seq} st={st} setSt={setSt} running={running} goBench={() => setView("bench")}
           log={(t, k) => addLog(t, k)} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />}
-        {view === "history" && fx && <HistoryPage fx={fx} version={saved} canDemo={allSim(st) && !!seq} demo={demoBatch} />}
+        {view === "history" && fx && <HistoryPage pkey={pid} name={project?.name ?? fx.board} fx={fx} version={saved} canDemo={allSim(st) && !!seq} demo={demoBatch} />}
         {view === "bench" && fx && seq && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
           cal={<CalPanel st={st} setSt={setSt} fx={fx} seq={seq} running={running} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />} />}
         {error && <div className="lab-error ts-error" onClick={() => setError("")}>{error} <small>(click to close)</small></div>}
-        {ask && (
-          <div className="ts-ask">
-            <div className="panel">
-              <div className="panel-head"><h3>Operator check</h3></div>
-              <div className="lab-body">
-                <p>{ask.text}</p>
-                <div className="ts-ask-row">
-                  <button className="ts-big pass" onClick={() => ask.answer(true)}>Pass</button>
-                  <button className="ts-big fail" onClick={() => ask.answer(false)}>Fail</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
+        {askBox}
       </main>
 
       <aside className="lab-side">
-        <section className="panel">
-          <div className="panel-head"><h3>Fixture</h3>
-            <label className="lab-open small">Open fixture.json<input type="file" accept=".json" onChange={async (e) => { const f = e.target.files?.[0]; if (f) loadText(await f.text()); }} /></label>
-          </div>
-          <div className="lab-file">{fx ? `${fx.board} · ${fx.probes.length} probes · probing the ${fx.side}` : "—"}</div>
+        <section className="panel ts-projpanel">
+          <div className="panel-head"><h3>Project</h3><button className="lab-clear" onClick={() => setView("project")}>manage</button></div>
           <div className="lab-body">
-            <p className="ts-note">Make one in <a href="https://fixture-lab.vercel.app" target="_blank" rel="noreferrer">Fixture Lab</a> (Export → JSON). The sample is the Elk Pi's fixture.</p>
+            <select className="ts-projsel" value={pid} disabled={running} aria-label="Open project" onChange={(e) => { const p = projects.find((q) => q.id === e.target.value); if (p) openProject(p); }}>
+              {projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+            {project && <p className="ts-projtags"><span>Build <b className="mono">{formatBuild(project.build)}</b></span><span>Version <b className="mono">{project.version || "—"}</b></span></p>}
+            <p className="ts-note">{fx ? `Fixture: ${fx.board} · ${fx.probes.length} probes · probing the ${fx.side}` : "—"}</p>
+            <label className="lab-open small">Replace fixture.json<input type="file" accept=".json" disabled={running} onChange={async (e) => { const f = e.target.files?.[0]; if (f) loadText(await f.text()); }} /></label>
+            <p className="ts-note">Make one in <a href="https://fixture-lab.vercel.app" target="_blank" rel="noreferrer">Fixture Lab</a> (Export → JSON).</p>
           </div>
         </section>
 
@@ -209,8 +314,8 @@ function Gear({ name, link, ok, detail }: { name: string; link: string; ok: bool
 
 /* ---------- Run ---------- */
 
-function RunPage({ seq, live, current, running, last, log, logBox, serial, setSerial, serialBox, start, stop, sim, fault, setFault, lot, setLot }: {
-  lot: string; setLot: (s: string) => void;
+function RunPage({ seq, live, current, running, last, log, logBox, serial, setSerial, serialBox, start, stop, sim, fault, setFault, lot, setLot, ver, setup }: {
+  lot: string; setLot: (s: string) => void; ver: string; setup: React.ReactNode;
   seq: Sequence; live: (Result | undefined)[]; current: number; running: boolean; last: Run | null; log: LogLine[];
   logBox: React.RefObject<HTMLDivElement>; serial: string; setSerial: (s: string) => void; serialBox: React.RefObject<HTMLInputElement>;
   start: () => void; stop: () => void; sim: boolean; fault: Fault; setFault: (f: Fault) => void;
@@ -245,7 +350,7 @@ function RunPage({ seq, live, current, running, last, log, logBox, serial, setSe
       )}
       <div className="ts-split">
         <div className="panel ts-steps">
-          <div className="panel-head"><h3>{seq.name}</h3></div>
+          <div className="panel-head"><h3>{seq.name}</h3><span className="mono dim" title="Sequence version: changes whenever a step or limit changes">v{ver}</span></div>
           <table>
             <thead><tr><th>#</th><th>Step</th><th>Reading</th><th>Limits</th><th /></tr></thead>
             <tbody>
@@ -271,6 +376,7 @@ function RunPage({ seq, live, current, running, last, log, logBox, serial, setSe
           </div>
         </div>
       </div>
+      {setup}
     </div>
   );
 }
