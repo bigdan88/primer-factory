@@ -47,10 +47,11 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 
 ## Fixture Lab (`apps/fixture-lab`)
 
-Step 1 (the fixture) is built. Next, in order:
+Step 1 (the fixture) and step 2 (the test station, `apps/test-station`) are built. Next:
 
-- **Step 2, wiring:** an interface board or connector pinout from the probe map; group probes onto a header in channel order.
-- **Step 3, the test station:** a test sequence editor (power up, measure rails on probes, send UART commands, check replies), run from the browser with Web Serial, with a pass/fail report per board. `fixture.json` already carries channel, net and position for each probe.
+- **Wiring:** an interface board or connector pinout from the probe map; group probes onto a header in channel order.
+- **Test Station:** firmware flashing as a step (through the bridge, calling the vendor's CLI); UART steps that capture a value (serial number, MAC) into the report; measurement limits with units other than volts (resistance, frequency on a DAQ); a run history saved to disk or a shared database; operator login; label printing on pass.
+- **Test Station drivers:** LabJack (Modbus TCP through the bridge), USB-TMC instruments without LAN (WebUSB, or the bridge with a VISA library), a Pico-based DAQ firmware for cheap stations.
 - Add a probe by net: pick a net and the lab chooses the best reachable pad or via on it.
 - A lever/toggle-clamp lid with hinge holes, instead of the corner guide rods.
 - Read the pads' solder mask (tented vias can't be probed) and Altium's assembly testpoint flag, not only the fabrication one.

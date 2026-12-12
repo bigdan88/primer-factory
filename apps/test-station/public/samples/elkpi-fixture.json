@@ -1,0 +1,210 @@
+{
+  "format": "fixture-lab/1",
+  "board": "ElkPi.PcbDoc",
+  "side": "bottom",
+  "units": "mm",
+  "size": [
+    166.20220410000002,
+    123.70073208
+  ],
+  "probe": {
+    "type": "100",
+    "hole": 1.75,
+    "pitch": 2.54,
+    "tipFree": 8,
+    "compress": 2.5
+  },
+  "probes": [
+    {
+      "channel": 1,
+      "name": "TP1",
+      "net": "VCOMAD",
+      "fixture": [
+        94.694,
+        70.885
+      ],
+      "board": [
+        134.453,
+        97.074
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 2,
+      "name": "TP2",
+      "net": "CVIN_ADC1",
+      "fixture": [
+        126.6,
+        56.153
+      ],
+      "board": [
+        166.358,
+        82.342
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 3,
+      "name": "TP3",
+      "net": "CVIN_ADC2",
+      "fixture": [
+        129.699,
+        56.16
+      ],
+      "board": [
+        169.457,
+        82.348
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 4,
+      "name": "TP4",
+      "net": "3V3A",
+      "fixture": [
+        129.699,
+        53.232
+      ],
+      "board": [
+        169.457,
+        79.421
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 5,
+      "name": "TP5",
+      "net": "3V3",
+      "fixture": [
+        125.557,
+        26.457
+      ],
+      "board": [
+        165.316,
+        52.646
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 6,
+      "name": "TP6",
+      "net": "1V8",
+      "fixture": [
+        67.9,
+        50.273
+      ],
+      "board": [
+        107.659,
+        76.462
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 7,
+      "name": "TP7",
+      "net": "5VA",
+      "fixture": [
+        132.65,
+        56.16
+      ],
+      "board": [
+        172.409,
+        82.348
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 8,
+      "name": "TP8",
+      "net": "12VA",
+      "fixture": [
+        120.8,
+        36.182
+      ],
+      "board": [
+        160.559,
+        62.371
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 9,
+      "name": "TP9",
+      "net": "14V",
+      "fixture": [
+        140.3,
+        32.382
+      ],
+      "board": [
+        180.059,
+        58.571
+      ],
+      "pad": 1.8
+    },
+    {
+      "channel": 10,
+      "name": "TP10",
+      "net": "GND",
+      "fixture": [
+        132.65,
+        53.232
+      ],
+      "board": [
+        172.409,
+        79.421
+      ],
+      "pad": 1.8
+    }
+  ],
+  "tooling": [
+    {
+      "fixture": [
+        147.1,
+        103.227
+      ],
+      "dowel": 2.5
+    },
+    {
+      "fixture": [
+        19.1,
+        20.482
+      ],
+      "dowel": 2.5
+    }
+  ],
+  "plates": [
+    {
+      "name": "Probe plate",
+      "thickness": 6,
+      "z": 0
+    },
+    {
+      "name": "Nest",
+      "thickness": 3,
+      "z": 10.116
+    },
+    {
+      "name": "Lid",
+      "thickness": 6,
+      "z": 25.116
+    }
+  ],
+  "standoffs": [
+    {
+      "label": "Probe plate → nest",
+      "length": 4.116
+    },
+    {
+      "label": "Nest → lid (lid stop)",
+      "length": 12
+    },
+    {
+      "label": "Push fingers, below the lid",
+      "length": 12
+    },
+    {
+      "label": "Tooling dowels, 2.5 mm (full depth of the probe plate)",
+      "length": 15.116
+    }
+  ]
+}

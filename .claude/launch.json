@@ -120,6 +120,21 @@
         "--strictPort"
       ],
       "port": 5181
+    },
+    {
+      "name": "test-station",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "-w",
+        "apps/test-station",
+        "--",
+        "--port",
+        "5182",
+        "--strictPort"
+      ],
+      "port": 5182
     }
   ]
 }

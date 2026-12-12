@@ -33,6 +33,7 @@ Every demo is listed on the hub, **https://primer-hub-wine.vercel.app** (`apps/p
 | Learn Git | three areas · history · branch · merge · undo · remotes | https://learn-git-pi-six.vercel.app |
 | Board Lab (experiment) | An Altium `.PcbDoc` and its `.SchDoc` schematic side by side, cross-probed by part and net; explode the layer stack, cut a section, trace a net, take a guided tour of its blocks | https://board-lab-two.vercel.app |
 | Fixture Lab (experiment) | An Altium `.PcbDoc` turned into a bed-of-nails test fixture: finds the test points, places probes, tooling pins and push fingers, checks spacing and part clearance, exports DXF/SVG per plate plus a probe map. See [engine/fixture-lab.md](engine/fixture-lab.md) | https://fixture-lab.vercel.app |
+| Test Station (experiment) | Runs a board test from a fixture.json: power, measure every probe, talk UART, switch relays and AC mains; sequence editor, pass/fail banner, yield and CSV report; a simulated bench with faults for demos. See [engine/test-station.md](engine/test-station.md) | not deployed yet |
 | Device Lab (experiment) | Open a STEP assembly, explode it, cut it on x/y/z, isolate a part, animated take-apart with labels | https://device-lab-taupe.vercel.app |
 | Learn Power Supplies | meet · rectify · smooth · buck · boost · flyback · feedback | https://learn-power-supplies.vercel.app |
 
