@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { HUB_URL, TipLayer, Tour, type TourStep } from "@primer/kit";
+import { GalleryMark, useGalleryTheme, ThemeButton, HUB_URL, TipLayer, Tour, type TourStep } from "@primer/kit";
 import { TestStation } from "./App";
 import { NAV_TIPS, TIP } from "./tips";
 import type { FlowStep } from "./workflow";
@@ -11,13 +11,12 @@ const PAGES: [View, string][] = [["project", "Project"], ["sequence", "Sequence"
 
 /** Test Station: one header, one lab. */
 export function Lab() {
-  const [dark, setDark] = useState(false);
+  const [dark, setDark] = useGalleryTheme();
   const [view, setView] = useState<View>(() => (PAGES.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) as View : "run"));
   useEffect(() => { history.replaceState(null, "", `#${view}`); }, [view]);
   // operator mode survives a reload: only the PIN unlocks it
   const [locked, setLocked] = useState(() => localStorage.getItem("ts.op.locked") === "1");
   useEffect(() => { localStorage.setItem("ts.op.locked", locked ? "1" : "0"); if (locked) setView("run"); }, [locked]);
-  useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   const [flow, setFlow] = useState<FlowStep[]>([]);
   // the tour opens by itself on the first visit
   const [tour, setTour] = useState(() => !localStorage.getItem("ts.tour.seen") && localStorage.getItem("ts.op.locked") !== "1");
@@ -34,14 +33,9 @@ export function Lab() {
   }, [locked]);
 
   return (
-    <div className="lab">
+    <div className="lab" data-demo="test-station">
       <header className="lab-head">
-        <svg className="lab-logo" viewBox="0 0 40 40" aria-hidden>
-          <rect x="4" y="8" width="20" height="16" rx="2" fill="none" stroke="var(--ink)" strokeWidth="2" />
-          <path d="M8 19l4-5 3 3 5-6" fill="none" stroke="var(--accent-2)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-          <rect x="27" y="8" width="9" height="16" rx="2" fill="var(--accent)" opacity=".3" />
-          <path d="M14 24v6M31 24v6M6 32h28" stroke="var(--ink)" strokeWidth="2" strokeLinecap="round" />
-        </svg>
+        <GalleryMark slug="test-station" />
         <div>
           <h1>Test Station</h1>
           <p>Power · measure · talk UART · pass or fail</p>
@@ -61,7 +55,7 @@ export function Lab() {
         </nav>}
         {!locked && <button className="ts-tourbtn" data-tour="tour" data-tip={TIP.tour} onClick={() => setTour(true)}><i aria-hidden>?</i>Tour</button>}
         {!locked && <a className="hub-link" href={HUB_URL} data-tip="Every demo in one place">All demos</a>}
-        <button className="lab-theme" onClick={() => setDark(!dark)} aria-label="Light or dark theme" data-tip="Light / dark">{dark ? "☀" : "☾"}</button>
+        <ThemeButton dark={dark} change={setDark} />
       </header>
       <TestStation view={view} setView={setView} locked={locked} setLocked={setLocked} onFlow={setFlow} onTour={() => setTour(true)} />
       <Tour open={tour && !locked} onClose={closeTour} steps={steps} label="Tour" />

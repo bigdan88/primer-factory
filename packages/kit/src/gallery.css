@@ -1,0 +1,480 @@
+/* Shared drafting-paper surfaces for lessons and lab workspaces. */
+[data-demo="circuit-lab"] {
+  --tint: #aee4d5;
+}
+[data-demo="learn-power-supplies"] {
+  --tint: #bde6e2;
+}
+[data-demo="learn-git"] {
+  --tint: #ffd3b4;
+}
+[data-demo="learn-arduino"] {
+  --tint: #d7d4f6;
+}
+[data-demo="board-lab"] {
+  --tint: #f7e4a8;
+}
+[data-demo="fixture-lab"] {
+  --tint: #ccdef8;
+}
+[data-demo="test-station"] {
+  --tint: #d7e7b8;
+}
+[data-demo="device-lab"] {
+  --tint: #ffccba;
+}
+:is(.lab, .app, .circuit) {
+  --ink-3: color-mix(in srgb, var(--ink) 69%, var(--sheet));
+  --wash: color-mix(in srgb, var(--tint, #bde6e2) 36%, var(--sheet));
+  --radius: 12px;
+  --shadow: 0 3px 0 #17223d0b;
+  --line-2: color-mix(in srgb, var(--ink) 24%, transparent);
+}
+[data-theme="dark"] :is(.lab, .app, .circuit) {
+  --wash: color-mix(in srgb, var(--tint, #bde6e2) 11%, var(--sheet));
+}
+.gallery-mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 82px;
+  height: 50px;
+  border: 1px solid #19283b45;
+  border-radius: 10px;
+  background-color: var(--tint, #bde6e2);
+  background-size: 10px 10px;
+  background-image:
+    linear-gradient(#19283b0c 1px, transparent 1px), linear-gradient(90deg, #19283b0c 1px, transparent 1px);
+}
+.gallery-mark .artwork {
+  width: 100%;
+  height: 100%;
+  max-height: 48px;
+}
+.gallery-mark .digits {
+  font: 650 14px var(--technical);
+}
+.gallery-mark .mini-label {
+  font: 600 12px var(--technical);
+}
+.app .brand,
+.lab .lab-head,
+.circuit .lab-head {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+.app .brand h1,
+.lab .lab-head h1,
+.circuit .lab-head h1 {
+  margin: 0;
+  font: 700 clamp(23px, 2vw, 30px) / 1.1 var(--display);
+  letter-spacing: -0.052em;
+  text-transform: none;
+}
+.app .tagline,
+.lab .lab-head p,
+.circuit .lab-head p {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 5px 0 0 2px;
+  color: var(--ink-2);
+  font: 600 10.5px/1.4 var(--technical);
+  letter-spacing: 0.035em;
+  text-transform: uppercase;
+}
+.app .tagline::before,
+.lab .lab-head p::before,
+.circuit .lab-head p::before,
+.app .lessons h4::before {
+  content: "";
+  width: 17px;
+  height: 11px;
+  flex: none;
+  transform: skewX(-20deg);
+  background: repeating-linear-gradient(90deg, var(--signal) 0 4px, transparent 4px 6px);
+}
+.lab .lab-head,
+.app .top,
+.circuit .lab-head {
+  padding: 3px 3px 13px;
+  border-bottom: 1px solid var(--line);
+}
+.app .top {
+  margin-bottom: 13px;
+}
+.app .top-right {
+  gap: 12px;
+}
+.app .progress-card {
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+  padding: 4px 10px;
+}
+.app .pc-label {
+  font: 600 11px var(--technical);
+  letter-spacing: 0.05em;
+}
+.app .clock {
+  letter-spacing: 0;
+  font-size: 11px;
+  padding-left: 16px;
+  border-left: 1px solid var(--line);
+}
+:is(.lab, .app, .circuit) .hub-link,
+button.gallery-theme {
+  color: var(--ink);
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 36px;
+  flex: none;
+  text-transform: none;
+  letter-spacing: 0;
+  box-shadow: var(--shadow);
+  font: 650 13px var(--font-body);
+  white-space: nowrap;
+}
+button.gallery-theme {
+  width: 36px;
+}
+.lab .hub-link::before,
+.circuit .hub-link::before {
+  content: "←";
+  font-size: 17px;
+}
+:is(.lab, .app, .circuit) .hub-link:hover,
+button.gallery-theme:hover {
+  border-color: var(--ink);
+}
+.app .rail {
+  background: var(--card);
+}
+.app .rail-toggle,
+.app .rail-btn.on {
+  background: var(--ink);
+  color: var(--card);
+}
+.app .rail-label,
+.app .fl-text b,
+.app .fly-head h3,
+.app .glossary dt,
+.app .control {
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 650;
+}
+.app .control {
+  font-size: 13px;
+}
+.app .stage-wrap,
+.lab .lab-stage {
+  background-color: color-mix(in srgb, var(--wash) 65%, var(--sheet));
+  background-image:
+    linear-gradient(var(--line) 0.65px, transparent 0.65px),
+    linear-gradient(90deg, var(--line) 0.65px, transparent 0.65px);
+  background-size: 24px 24px;
+  border-radius: 14px;
+  border: 1px solid var(--line-2);
+  box-shadow: var(--shadow);
+}
+.app .stage-wrap {
+  background-image: none;
+}
+.lab .lab-stage {
+  --draft-line: color-mix(in srgb, var(--ink) 7%, transparent);
+  background-image:
+    linear-gradient(var(--draft-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--draft-line) 1px, transparent 1px);
+}
+.app .stage-tools {
+  bottom: 14px;
+}
+.app .toolbar,
+.lab .lab-tools {
+  border-radius: 10px;
+  padding: 4px;
+  background: var(--card);
+}
+.app .toolbar button,
+.lab .lab-tools button {
+  border-radius: 6px;
+}
+.app .toolbar button.on {
+  background: var(--ink);
+  color: var(--card);
+}
+.app .panel,
+.lab .panel {
+  background: var(--card);
+  border-radius: 13px;
+}
+.app .panel-head,
+.lab .panel-head {
+  background: var(--wash);
+  border-radius: 12px 12px 0 0;
+  padding: 11px 14px;
+}
+.app .panel-head h3,
+.lab .panel-head h3 {
+  font: 700 16px/1.2 var(--display);
+  letter-spacing: -0.03em;
+  text-transform: none;
+}
+.app .tabs button {
+  font: 650 13px var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 13px 9px 11px;
+}
+.app .tabs button.on {
+  border-color: var(--signal);
+}
+.app .overview h2 {
+  font: 700 22px/1.15 var(--display);
+  text-transform: none;
+  letter-spacing: -0.045em;
+}
+.app .bicon {
+  border-radius: 9px;
+  background: var(--wash);
+}
+.app .bullets li:nth-child(2n) .bicon {
+  background: color-mix(in srgb, #ffb684 28%, var(--card));
+}
+.app .code-panel .code {
+  border-radius: 8px;
+}
+.app .lessons h4 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font: 700 13px var(--technical);
+  margin: 1px 3px 7px;
+}
+.app .lessons h4 span {
+  font-size: 11px;
+  color: var(--ink-2);
+  letter-spacing: 0;
+}
+.app .lesson-card {
+  background: var(--card);
+  height: 78px;
+  border-radius: 12px;
+}
+.app .lesson-card.on {
+  outline-color: var(--ink);
+  box-shadow: 0 3px 0 var(--signal);
+}
+.app .strip {
+  padding-bottom: 5px;
+}
+.app .lesson-card .thumb {
+  background: var(--wash);
+  border-radius: 7px;
+}
+.app .lesson-card:nth-child(3n + 2) .thumb {
+  background: color-mix(in srgb, #ffb684 37%, var(--card));
+}
+.app .lesson-card:nth-child(3n) .thumb {
+  background: color-mix(in srgb, #a8a1ff 30%, var(--card));
+}
+.app .lc-title {
+  font: 700 14px/1.2 var(--display);
+  text-transform: none;
+  letter-spacing: -0.02em;
+}
+.app .lc-title span {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 11px var(--technical);
+  color: var(--ink-2);
+}
+.lab .lab-layout.seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  background: var(--card);
+  border-radius: 10px;
+}
+.lab .lab-layout.seg button {
+  border: 0;
+  border-radius: 7px;
+  white-space: nowrap;
+  padding: 7px 12px;
+  font: 650 13px var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.lab .lab-layout.seg button.on {
+  background: var(--ink);
+  color: var(--card);
+}
+.lab .lab-open,
+.lab .lab-stats dt,
+.lab .lab-range,
+.lab .ts-steps th {
+  letter-spacing: 0;
+  text-transform: none;
+  font: 600 12px var(--font-body);
+}
+.lab .lab-open {
+  background: var(--card);
+  color: var(--ink);
+}
+.lab .lab-open:hover {
+  background: var(--wash);
+}
+.lab .lab-stats div {
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.lab .ts-steps tr:nth-child(even):not(.now, .fail, .error) {
+  background: color-mix(in srgb, var(--wash) 45%, transparent);
+}
+@media (max-width: 1390px) {
+  .lab[data-demo="test-station"] .lab-head p {
+    display: none;
+  }
+  .lab[data-demo="test-station"] .lab-head {
+    gap: 8px;
+  }
+  .lab[data-demo="test-station"] .lab-layout.seg button {
+    padding: 7px 9px;
+  }
+}
+@media (max-width: 1170px) {
+  .lab[data-demo="test-station"] .lab-head {
+    flex-wrap: wrap;
+  }
+  .lab[data-demo="test-station"] .lab-layout.seg {
+    order: 5;
+    flex: 1 0 100%;
+  }
+  .lab[data-demo="test-station"] .lab-layout.seg button {
+    flex: 1;
+  }
+  .app .clock {
+    display: none;
+  }
+}
+@media (max-width: 970px) {
+  .lab .lab-head p,
+  .app .tagline {
+    display: none;
+  }
+  .app .progress-card {
+    display: none;
+  }
+}
+@media (max-width: 900px) {
+  .app.app {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .app .top {
+    margin: 0;
+  }
+  .lab.lab {
+    height: auto;
+    min-height: 100%;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto;
+  }
+  .lab .lab-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .lab .lab-layout.seg {
+    order: 5;
+    flex: 1 0 100%;
+  }
+  .lab .lab-layout.seg button {
+    flex: 1;
+  }
+  .lab .lab-body-grid:is(.with-sch, .sch-only),
+  .lab .lab-body-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 55vh auto;
+  }
+  .lab .lab-body-grid.with-sch {
+    grid-template-rows: 50vh 50vh auto;
+  }
+  .lab .lab-body-grid.with-sch .lab-side {
+    grid-row: auto;
+    grid-column: auto;
+  }
+}
+@media (max-width: 650px) {
+  .app .stage-hint {
+    display: none;
+  }
+  .app .top-right,
+  .app .brand,
+  .circuit .lab-head {
+    gap: 7px;
+  }
+  .app .brand h1,
+  .lab .lab-head h1,
+  .circuit .lab-head h1 {
+    font-size: 21px;
+  }
+  .gallery-mark {
+    width: 54px;
+    height: 38px;
+  }
+  .app .hub-link span,
+  .lab .hub-link::before,
+  .circuit .hub-link::before,
+  .circuit .lab-head p {
+    display: none;
+  }
+  :is(.app, .lab, .circuit) .hub-link {
+    padding: 6px 8px;
+  }
+  .app .tabs button {
+    padding-inline: 5px;
+  }
+  .lab[data-demo="test-station"] .gallery-mark {
+    display: none;
+  }
+}
+.gallery-mark .fallback {
+  width: 80%;
+  color: #19283b;
+}
+@media screen and (max-width: 1100px) {
+  .lab .ts-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(235px, 1fr) minmax(165px, 1fr);
+  }
+  .lab .ts-run {
+    grid-template-rows: auto auto minmax(420px, 1fr);
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media screen and (max-width: 900px) {
+  .lab .lab-body-grid.ts-grid {
+    grid-template-rows: auto auto;
+  }
+  .lab .ts-seq-top {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .lab .ts-main,
+  .lab .ts-steps,
+  .lab .ts-console {
+    min-width: 0;
+  }
+  .lab .ts-split {
+    grid-template-rows: 315px 180px;
+  }
+}
+.app .experiment {
+  margin-top: 15px;
+  background: var(--wash);
+}

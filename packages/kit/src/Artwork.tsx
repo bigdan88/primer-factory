@@ -330,6 +330,35 @@ function Station() {
   );
 }
 
+function CircuitArt() {
+  return (
+    <g>
+      <g transform="translate(9 24) scale(.83)">
+        <Instrument station />
+      </g>
+      <path d="M151 147l87 22 88-41-88-22Z" fill={ink} stroke="none" opacity=".15" />
+      <g transform="matrix(1 .22 -.8 .48 215 82)">
+        <Block x={0} y={0} w={101} h={115} depth={10} top="#fff4d5" />
+        {row(11).map((i) => (
+          <path key={i} d={`M8 ${9 + i * 9}h35m12 0h38`} strokeDasharray="1 6" strokeWidth="2.6" />
+        ))}
+        <path d="M49 8V106" stroke="#b7ae95" strokeWidth="4" />
+        <path d="M27 89V71h54v18" fill="none" />
+        <rect x="37" y="64" width="33" height="14" rx="5" fill="#ffae60" />
+        <path d="M43 65v12m7-12v12m12-12v12" stroke={ink} strokeWidth="3" />
+      </g>
+      <Cable d="M159 104Q267 12 250 114" color={orange} />
+      <Cable d="M139 102Q103 72 192 132" color="#48b7ad" />
+      <g transform="translate(272 116)">
+        <path d="M-7 19V0H7V18" />
+        <path d="M-13 3V-13a13 13 0 0 1 26 0V3Q0 12-13 3Z" fill={orange} />
+        <path d="M-7-12v6" stroke={cream} strokeWidth="4" />
+        <path d="M-21-22l-7-7M-7-33l-3-10M7-33l4-10M22-21l9-7" />
+      </g>
+    </g>
+  );
+}
+
 const illustrations: Record<string, ReactNode> = {
   "learn-power-supplies": <Instrument />,
   "learn-git": <History />,
@@ -338,6 +367,7 @@ const illustrations: Record<string, ReactNode> = {
   "fixture-lab": <Stack fixture />,
   "test-station": <Station />,
   "device-lab": <Stack device />,
+  "circuit-lab": <CircuitArt />,
 };
 
 export function Artwork({ slug, fallback }: { slug: string; fallback: ReactNode }) {

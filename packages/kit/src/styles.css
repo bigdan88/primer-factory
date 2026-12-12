@@ -1,4 +1,36 @@
-@import url("https://fonts.googleapis.com/css2?family=Fira+Sans+Condensed:wght@500;600;700&family=Fira+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap");
+@import "./gallery.css";
+
+@font-face {
+  font-family: Grotesk;
+  src: url("@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2") format("woff2");
+  font-weight: 300 700;
+  font-display: swap;
+}
+@font-face {
+  font-family: Sans;
+  src: url("@fontsource-variable/dm-sans/files/dm-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 1000;
+  font-display: swap;
+}
+@font-face {
+  font-family: Mono;
+  src: url("@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 800;
+  font-display: swap;
+}
+
+:root {
+  --sheet: color-mix(in srgb, var(--paper) 49%, white);
+  --card: color-mix(in srgb, var(--panel) 47%, white);
+  --signal: #f45d30;
+  --technical: Mono, var(--font-mono);
+  --display: Grotesk, var(--font-display);
+}
+:root[data-theme="dark"] {
+  --sheet: var(--paper);
+  --card: var(--panel);
+  --signal: #ff8058;
+}
 
 /* ============ Design tokens ============ */
 :root {
@@ -22,9 +54,9 @@
   --shadow: 0 1px 0 rgba(255, 255, 255, 0.7) inset, 0 2px 0 rgba(30, 39, 68, 0.06);
   --iso-ink: #161d36;
   --radius: 6px;
-  --font-display: "Fira Sans Condensed", "Arial Narrow", sans-serif;
-  --font-body: "Fira Sans", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --font-display: Grotesk, "Arial Narrow", sans-serif;
+  --font-body: Sans, system-ui, sans-serif;
+  --font-mono: Mono, ui-monospace, monospace;
   color-scheme: light;
 }
 
@@ -50,11 +82,10 @@
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
 body {
-  background: var(--paper);
+  background: var(--sheet);
   color: var(--ink);
   font: 14px/1.5 var(--font-body);
   -webkit-font-smoothing: antialiased;
-  background-image: radial-gradient(ellipse at 45% 45%, transparent 45%, var(--paper-2) 100%);
   overflow: hidden;
   transition: background-color 0.3s;
 }
@@ -83,8 +114,6 @@ code, .mono { font-family: var(--font-mono); }
   padding: 10px 14px 12px 0;
 }
 
-.traces { position: absolute; width: 220px; color: var(--ink); opacity: 0.08; pointer-events: none; }
-.traces { right: 10px; top: 0; transform: scaleX(-1); }
 
 /* rail: a collapsible menu that opens over the stage */
 .rail {

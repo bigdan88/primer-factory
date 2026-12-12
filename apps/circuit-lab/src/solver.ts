@@ -1,0 +1,223 @@
+import type { Design, Part, Kind } from "./model";
+
+export type Trace = { volts: number[]; amps: number[] };
+export type Result = { traces: Record<string, Trace>; dt: number; warnings: string[]; steps: number };
+type Branch = {
+  a: number;
+  b: number;
+  p: Part;
+  kind: Kind;
+  g: number;
+  j: number;
+  v: number;
+  i: number;
+  on: boolean;
+  gate: number;
+  sign: number;
+};
+const tau = Math.PI * 2;
+const leak = 1e-9;
+
+// Positive conductances and a small leakage to the reference make the
+// reduced nodal system positive definite, including during switching.
+function solve(m: Float64Array, n: number, x: Float64Array) {
+  const stride = n + 1;
+  for (let i = 0; i < n; i++) {
+    const pivot = i * stride + i;
+    for (let k = i + 1; k < n; k++) {
+      const row = k * stride,
+        f = m[row + i] / m[pivot];
+      if (!f) continue;
+      for (let j = i + 1; j <= n; j++) m[row + j] -= f * m[i * stride + j];
+    }
+  }
+  for (let i = n - 1; i >= 0; i--) {
+    let v = m[i * stride + n];
+    for (let j = i + 1; j < n; j++) v -= m[i * stride + j] * x[j];
+    x[i] = v / m[i * stride + i];
+  }
+}
+
+// All branches are Norton equivalents: i = g*(Va - Vb) + j.
+// Capacitors and inductors use backward Euler with the last accepted state.
+function prepare(b: Branch, t: number, dt: number, sync: number, gateV: number) {
+  const { p, kind } = b,
+    v = p.v;
+  b.j = 0;
+  switch (kind) {
+    case "r":
+    case "lamp":
+      b.g = 1 / v;
+      break;
+    case "sw":
+      b.g = v ? 50 : leak;
+      break;
+    case "pwm":
+      b.g = (t * p.hz + 1e-9) % 1 < v / 100 ? 50 : leak;
+      break;
+    case "ac":
+    case "dc":
+    case "pulse": {
+      const source =
+        kind === "dc"
+          ? v
+          : kind === "ac"
+            ? Math.SQRT2 * v * Math.sin(tau * p.hz * t)
+            : (t * p.hz + 1e-9) % 1 >= 0.5
+              ? v
+              : 0;
+      b.g = 20;
+      b.j = -source * b.g;
+      break;
+    }
+    case "c":
+      b.g = (v * 1e-6) / dt;
+      b.j = -b.g * b.v;
+      break;
+    case "l":
+      b.g = dt / (v * 1e-3);
+      b.j = b.i;
+      break;
+    case "triac": {
+      const phase = (2 * t * sync + 1e-9) % 1;
+      const fire = b.gate >= 0 ? Math.abs(gateV) > 0.9 : phase >= v / 180;
+      if (!b.on && fire) {
+        b.on = true;
+        b.sign = 0;
+      }
+      b.g = b.on ? 20 : leak;
+      break;
+    }
+  }
+}
+export function simulate(d: Design, cycles = 3, startup = false): Result {
+  const warnings = new Set<string>();
+  const ac = d.parts.find((p) => p.k === "ac");
+  const sync = ac?.hz ?? 50;
+  const freq = ac?.hz ?? d.parts.find((p) => p.k === "pwm" || p.k === "pulse")?.hz ?? 50;
+  const fastest = Math.max(freq, ...d.parts.filter((p) => ["ac", "pwm", "pulse"].includes(p.k)).map((p) => p.hz));
+  const steps = Math.min(1600, Math.max(360, Math.ceil((48 * fastest) / freq)));
+  const dt = 1 / (steps * freq);
+  const traces: Record<string, Trace> = {};
+  const result = () => ({ dt, traces, steps, warnings: [...warnings] });
+  if (!d.parts.length) return result();
+  const sources = d.parts.filter((p) => ["ac", "dc", "pulse"].includes(p.k));
+  if (!sources.length) warnings.add("Add an AC, DC, or pulse source.");
+  if (!ac && d.parts.some((p) => p.k === "triac" && !d.wires.flat().includes(p.id + ".2")))
+    warnings.add("Automatic firing needs an AC reference. Otherwise connect G.");
+  if (steps * freq < fastest * 32) warnings.add("Large frequency spread. Fast edges may be undersampled.");
+
+  // Merge only electrically joined terminals. Drawing positions never imply a connection.
+  const links = new Map<string, string>();
+  const root = (key: string): string => (links.has(key) ? root(links.get(key)!) : key);
+  for (const [a, b] of d.wires) if (root(a) !== root(b)) links.set(root(a), root(b));
+  const ground = root((sources[0] ?? d.parts[0]).id + ".1");
+  const nodes = new Map<string, number>([[ground, -1]]);
+  const connected = new Set(d.wires.flat());
+  const parts = d.parts.map((p) => {
+    const pins = Array.from({ length: p.k === "bridge" ? 4 : p.k === "triac" ? 3 : 2 }, (_, i) => {
+      const key = p.id + "." + i,
+        net = root(key);
+      if (!connected.has(key) && !(i === 2 && p.k === "triac")) warnings.add(p.id + " has an open terminal.");
+      if (!nodes.has(net)) nodes.set(net, nodes.size - 1);
+      return nodes.get(net)!;
+    });
+    if (sources.includes(p) && pins[0] === pins[1]) warnings.add(p.id + " is shorted. Remove the bypass wire.");
+    const trace: Trace = { volts: [], amps: [] };
+    traces[p.id] = trace;
+    const branch = (a: number, b: number, kind: Kind = p.k): Branch => ({
+      a: pins[a],
+      b: pins[b],
+      p,
+      kind,
+      g: 0,
+      j: 0,
+      v: 0,
+      i: 0,
+      on: false,
+      gate: p.k === "triac" && connected.has(p.id + ".2") ? pins[2] + 1 : -1,
+      sign: 0,
+    });
+    const branches =
+      p.k === "bridge"
+        ? [branch(0, 2, "diode"), branch(1, 2, "diode"), branch(3, 0, "diode"), branch(3, 1, "diode")]
+        : [branch(0, 1)];
+    return { p, pins, branches, trace };
+  });
+  const branches = parts.flatMap((p) => p.branches);
+  const n = nodes.size - 1,
+    stride = n + 1;
+  const m = new Float64Array(n * stride),
+    x = new Float64Array(n);
+  const voltage = (i: number) => (i === -1 ? 0 : x[i]);
+  const warm = startup ? 0 : (d.parts.some((p) => p.k === "pwm") ? 20 : 4) * steps;
+  let unsettled = 0;
+  for (let s = 0; s <= warm + steps * cycles; s++) {
+    for (const b of branches) prepare(b, s * dt, dt, sync, b.gate < 0 ? 0 : voltage(b.gate - 1) - voltage(b.b));
+    for (let iter = 0; iter < 18; iter++) {
+      m.fill(0);
+      for (let i = 0; i < n; i++) m[i * stride + i] = leak;
+      for (const b of branches) {
+        if (b.kind === "diode" || b.kind === "led") {
+          b.g = b.on ? 10 : leak;
+          b.j = b.on ? -b.g * b.p.v : 0;
+        }
+        const { a, b: z, g, j } = b;
+        if (a >= 0) {
+          m[a * stride + a] += g;
+          m[a * stride + n] -= j;
+        }
+        if (z >= 0) {
+          m[z * stride + z] += g;
+          m[z * stride + n] += j;
+        }
+        if (a >= 0 && z >= 0) {
+          m[a * stride + z] -= g;
+          m[z * stride + a] -= g;
+        }
+      }
+      solve(m, n, x);
+      let changed = false;
+      for (const b of branches) {
+        b.v = voltage(b.a) - voltage(b.b);
+        b.i = b.g * b.v + b.j;
+        if (b.kind === "diode" || b.kind === "led") {
+          if (b.on ? b.i < -1e-8 : b.v > b.p.v + 1e-8) {
+            b.on = !b.on;
+            changed = true;
+          }
+        }
+        if (b.kind === "triac" && b.on && b.sign && b.sign * b.i <= 1e-8) {
+          b.on = false;
+          b.g = leak;
+          changed = true;
+        }
+      }
+      if (!changed) break;
+      if (iter === 17) unsettled++;
+    }
+    for (const b of branches) if (b.kind === "triac" && b.on && Math.abs(b.i) > 1e-8) b.sign = Math.sign(b.i);
+    if (s < warm) continue;
+    for (const { p, branches: bs, pins, trace } of parts) {
+      const v = p.k === "bridge" ? voltage(pins[2]) - voltage(pins[3]) : bs[0].v;
+      const i = p.k === "bridge" ? bs[0].i + bs[1].i : bs[0].i;
+      if (!Number.isFinite(v + i) || Math.abs(v) > 1e6 || Math.abs(i) > 1e5) {
+        return {
+          traces: {},
+          steps,
+          dt,
+          warnings: ["Outside model range. Check open inductors and add a return path."],
+        };
+      }
+      trace.volts.push(v);
+      trace.amps.push(i);
+    }
+  }
+  if (unsettled) warnings.add("Switching did not converge at " + unsettled + " steps. Treat traces as approximate.");
+  return result();
+}
+
+export const mean = (a: number[]) => a.reduce((s, v) => s + v, 0) / a.length;
+export const rms = (a: number[]) => Math.sqrt(mean(a.map((v) => v * v)));
+export const span = (a: number[]) => Math.max(...a) - Math.min(...a);
+export const watts = (t: Trace) => mean(t.volts.map((v, i) => v * t.amps[i]));

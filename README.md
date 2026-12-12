@@ -13,7 +13,12 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 | [apps/fixture-lab](apps/fixture-lab) | An Altium board turned into a bed-of-nails test fixture: finds the test points, lays out acrylic plates, exports DXF for the CNC | https://fixture-lab.vercel.app |
 | [apps/test-station](apps/test-station) | Runs a board test from the browser, per project with its build (PB1… FOT, EB, PP, MB, MP) and board version recorded on every run: power supply, DAQ, relays, UART, AC mains; sequence editor, interface board pinout and wire list, hardware kits and bring-up checks, a locked operator screen (barcode scan, start on lid close, PIN), per-channel calibration, pass/fail, run history with first-pass yield, failure Pareto and Cpk, CSV report; a setup checklist, guided tour and hover explanations. Reads Fixture Lab's fixture.json | https://test-station-seven.vercel.app |
 | [apps/device-lab](apps/device-lab) | Open a STEP device and take it apart, with labels and section cuts | https://device-lab-taupe.vercel.app |
+| [apps/circuit-lab](apps/circuit-lab) | Wire circuits, adjust component values and compare simulated voltages and currents | Included in the hub build |
 | [apps/primer-hub](apps/primer-hub) | The central page linking every demo | https://primer-hub-wine.vercel.app |
+
+## Preview the whole suite
+
+Run `npm ci`, then `npm run build -w apps/primer-hub` and `npm run preview -w apps/primer-hub`. The hub's dist directory includes the eight workspaces as separate relative pages with their own sample files. Standalone builds still link back to the public hub. Use Node 24 to run `npm test -w apps/circuit-lab`.
 
 ## Knowledge base
 

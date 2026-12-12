@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { DEMOS, type Demo } from "./demos";
 import { Scope } from "./Scope";
-import { Artwork } from "./Artwork";
+import { Artwork } from "../../../packages/kit/src/Artwork";
 
 const icons = {
   tips: "M3 4h18v13H3z M12 17v3 M8 21h8 M9 8l5 2.5L9 13z",
@@ -140,7 +140,7 @@ function Header() {
 
 function Card({ demo: d }: { demo: Demo }) {
   return (
-    <article className={d.slug}>
+    <article data-demo={d.slug} className={d.slug}>
       <div className="card-art">
         <div className="drawing" aria-hidden="true">
           <Artwork slug={d.slug} fallback={d.logo} />
@@ -152,7 +152,7 @@ function Card({ demo: d }: { demo: Demo }) {
       </div>
       <div className="card-content">
         <h2>
-          <a href={d.url}>
+          <a href={import.meta.env.PROD ? `./${d.slug}/index.html` : d.url}>
             {d.title}
             <Icon name="open" size={21} />
           </a>

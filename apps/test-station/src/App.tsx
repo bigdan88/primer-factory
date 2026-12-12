@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "./Lab";
+import { inSuite } from "@primer/kit";
 import {
   readFixture, defaultSequence, defaultStation, newId, reportCsv, KINDS, PSU_PRESETS, METER_PRESETS, isGround,
   type FixtureFile, type Sequence, type Station, type Step, type Kind, type Result, type Run, type Fault,
@@ -303,7 +304,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
             {project && <p className="ts-projtags"><span>Build <b className="mono">{formatBuild(project.build)}</b></span><span>Version <b className="mono">{project.version || "—"}</b></span></p>}
             <p className="ts-note">{fx ? `Fixture: ${fx.board} · ${fx.probes.length} probes · probing the ${fx.side}` : "—"}</p>
             <label className="lab-open small" data-tip={TIP.replaceFixture}>Replace fixture.json<input type="file" accept=".json" disabled={running} onChange={async (e) => { const f = e.target.files?.[0]; if (f) loadText(await f.text()); }} /></label>
-            <p className="ts-note">Make one in <a href="https://fixture-lab.vercel.app" target="_blank" rel="noreferrer">Fixture Lab</a> (Export → JSON).</p>
+          <p className="ts-note">Make one in <a href={inSuite ? "../fixture-lab/index.html" : "https://fixture-lab.vercel.app"} target="_blank" rel="noreferrer">Fixture Lab</a> (Export → JSON).</p>
           </div>
         </section>
 

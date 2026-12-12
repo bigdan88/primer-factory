@@ -24,6 +24,16 @@ const mark = (children: ReactNode) => (
 
 export const DEMOS: Demo[] = [
   {
+    slug: "circuit-lab",
+    title: "Circuit Lab",
+    kind: "Lab",
+    summary: "Wire a power supply or TRIAC dimmer and measure its output on a live scope.",
+    blurb: "Drag in components, connect their terminals, and measure voltage and current on a two-channel scope. Start with a working design or a blank sheet.",
+    items: ["AC and DC sources", "Bridge rectifier", "TRIAC dimmer", "Buck converter", "Oscilloscope and CSV"],
+    url: "./circuit-lab/index.html",
+    logo: mark(<path d="M3 20H14l6-14 9 28 9-28 8 14h15"/>),
+  },
+  {
     slug: "learn-power-supplies",
     summary: "Follow AC power from the wall to a steady DC output with a live scope at every step.",
     title: "Learn Power Supplies",

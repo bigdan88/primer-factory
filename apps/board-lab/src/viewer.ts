@@ -173,7 +173,8 @@ export class BoardView {
     const w = this.host.clientWidth, h = this.host.clientHeight;
     if (!w || !h) return;
     this.renderer.setSize(w, h);
-    const a = w / h, s = this.size * 0.62;
+    // Fit the board to the shorter axis even in the tall split-screen pane.
+    const a = w / h, s = this.size * 0.64 / Math.min(1, a);
     Object.assign(this.camera, { left: -s * a, right: s * a, top: s, bottom: -s });
     this.camera.updateProjectionMatrix();
   }
@@ -559,7 +560,7 @@ export class BoardView {
     let w = 0, h = 0;
     for (const p of v) { const d = p.clone().sub(c); w = Math.max(w, Math.abs(d.dot(right))); h = Math.max(h, Math.abs(d.dot(up))); }
     const pad = pts.length ? 12 : 4; // room for the parts' own size
-    const s = this.size * 0.62, a = this.host.clientWidth / Math.max(1, this.host.clientHeight);
+    const s = this.camera.top, a = this.camera.right / s;
     const zoom = pts.length ? Math.min(2.4, Math.max(1, Math.min((s * a * (1 - shift)) / (w + pad), s / (h + pad)))) : 1;
     // put the subject at (0.5 + shift/2) of the width
     const target = c.clone().sub(right.clone().multiplyScalar(((s * a) / zoom) * shift));

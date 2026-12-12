@@ -1,5 +1,6 @@
+import {GalleryMark, ThemeButton, prefersDark} from "./Gallery";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { HUB_URL } from "./hub";
+import { HUB_URL, inSuite } from "./hub";
 import { CodePanel } from "./CodePanel";
 import { Icon, type AnyIcon } from "./Icon";
 import type { Label, V3 } from "./iso";
@@ -44,11 +45,15 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   const lesson = lessons[idx];
 
   const [settings, setSettings] = useStored<Settings>(`${primer.id}:settings`, {
-    labels: true, grid: true, turntable: false, reduceMotion: prefersReduced(), dark: false,
+    labels: true, grid: true, turntable: false, reduceMotion: prefersReduced(), dark: prefersDark(),
   });
-  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setSettings((s) => ({ ...s, [k]: v }));
+  const set = <K extends keyof Settings>(k: K, v: Settings[K]) => {
+    if (k === "dark") localStorage.setItem("hub-theme", v ? "dark" : "light");
+    setSettings((s) => ({ ...s, [k]: v }));
+  };
   // the theme used to live on its own key
   useEffect(() => {
+    if (localStorage.getItem("hub-theme")) set("dark", prefersDark());
     const old = localStorage.getItem(`${primer.id}:theme`);
     if (old) { set("dark", JSON.parse(old) === "dark"); localStorage.removeItem(`${primer.id}:theme`); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -209,8 +214,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   }
 
   return (
-    <div className="app">
-      <Traces />
+    <div className="app" data-demo={primer.id}>
       <nav className={`rail ${rail ? "open" : ""}`} aria-label="Main">
         <button className="rail-toggle" onClick={() => setRail((r) => !r)} title={rail ? "Collapse menu" : "Expand menu"}>
           <Icon name={rail ? "chevronL" : "chevron"} size={16} />
@@ -299,7 +303,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
 
       <header className="top">
         <div className="brand" onClick={() => go(0)}>
-          <div className="brand-logo">{primer.logo}</div>
+          <GalleryMark slug={primer.id} fallback={primer.logo} />
           <div>
             <h1>{primer.title}</h1>
             <div className="tagline">{(primer.tagline ?? ["Explore", "Understand", "Build"]).join(" · ")}</div>
@@ -321,6 +325,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
               </div>
             </div>
           </div>
+          <ThemeButton dark={settings.dark} change={v=>set("dark",v)} />
           <div className="clock">
             <div>{now.toLocaleDateString("en-US", { month: "short", day: "2-digit", year: "numeric" }).toUpperCase()}</div>
             <div>{now.toLocaleTimeString("en-GB")}</div>
@@ -351,13 +356,18 @@ export function PrimerApp({ primer }: { primer: Primer }) {
           </div>
           <div className="tab-body corner" key={`${lesson.id}:${tab}`}>
             {typeof current.content === "function" ? current.content(args) : current.content}
+            {inSuite && primer.id === "learn-power-supplies" && tab === 0 && ["rectify","smooth","buck"].includes(lesson.id) && (
+              <a className="hub-link experiment" href={`../circuit-lab/index.html#${lesson.id}`}>
+                <Icon name="wave" /> Try a related circuit →
+              </a>
+            )}
           </div>
         </section>
         <CodePanel key={lesson.id} code={lesson.code} params={params} defs={lesson.params} cycle={cycle} running={running} onRun={run} sim={sim} lang={lesson.codeLang} />
       </aside>
 
       <footer className="lessons">
-        <h4>Lessons</h4>
+        <h4>Lessons <span>{String(idx + 1).padStart(2,"0")} / {String(lessons.length).padStart(2,"0")}</span></h4>
         <LessonStrip lessons={lessons} idx={idx} done={done} go={go} justDone={justDone} />
       </footer>
     </div>
@@ -467,20 +477,4 @@ function useClock() {
     return () => clearInterval(id);
   }, []);
   return now;
-}
-
-/** Decorative PCB traces in the page corners. */
-function Traces() {
-  const trace = "M0 40 H60 L80 20 H140 M0 70 H40 L70 100 H160 M20 0 V30 L40 50 V120";
-  return (
-    <svg className="traces" viewBox="0 0 200 140" aria-hidden>
-      <path d={trace} fill="none" stroke="currentColor" strokeWidth="1.2" />
-      {[[140, 20], [160, 100], [40, 120], [60, 40]].map(([x, y], i) => (
-        <rect key={i} x={x - 3} y={y - 3} width="6" height="6" fill="none" stroke="currentColor" strokeWidth="1.2" />
-      ))}
-      {Array.from({ length: 12 }, (_, i) => (
-        <rect key={`s${i}`} x={110 + (i % 4) * 8} y={50 + Math.floor(i / 4) * 8} width="5" height="5" fill="currentColor" opacity={((i * 7) % 5) / 6} />
-      ))}
-    </svg>
-  );
 }
