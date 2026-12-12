@@ -9,6 +9,9 @@ import { runSequence, limitsOf } from "./runner";
 import { GEAR } from "./equipment";
 import { WiringPage } from "./WiringPage";
 import { CalPanel } from "./CalPanel";
+import { BringUpPage } from "./BringUpPage";
+import { HistoryPage } from "./HistoryPage";
+import { saveRun } from "./history";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/elkpi-fixture.json`;
 type LogLine = { t: number; text: string; kind: string };
@@ -24,13 +27,16 @@ function download(name: string, text: string, type = "text/plain") {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function TestStation({ view }: { view: View }) {
+export function TestStation({ view, setView }: { view: View; setView: (v: View) => void }) {
   const [fx, setFx] = useState<FixtureFile | null>(null);
   const [seq, setSeq] = useState<Sequence | null>(null);
   const [st, setSt] = useState<Station>(() => defaultStation());
   const [error, setError] = useState("");
   const [ports, setPorts] = useState<Ports>({});
   const [serial, setSerial] = useState("");
+  const [lot, setLot] = useState(() => localStorage.getItem("ts.lot") ?? "");
+  useEffect(() => { localStorage.setItem("ts.lot", lot); }, [lot]);
+  const [saved, setSaved] = useState(0);
   const [running, setRunning] = useState(false);
   const [current, setCurrent] = useState(-1);
   const [live, setLive] = useState<(Result | undefined)[]>([]);
@@ -71,14 +77,37 @@ export function TestStation({ view }: { view: View }) {
         prompt: (text) => new Promise((res) => setAsk({ text, answer: (ok) => { setAsk(null); res(ok); } })),
         cal: (probe) => st.meter.cal?.[probe],
       }, ac.signal);
-      setLast(run);
-      setRuns((rs) => [run, ...rs]);
+      const stored: Run = { ...run, id: newId(), board: fx.board, lot: lot.trim() || undefined, sequence: seq.name, sim: usesSim(st) };
+      setLast(stored);
+      setRuns((rs) => [stored, ...rs]);
+      saveRun(stored).then(() => setSaved((n) => n + 1)).catch((e) => addLog(`Couldn't store the run in history: ${(e as Error).message}`, "warn"));
     } catch (e) { addLog(`Station error: ${(e as Error).message}`, "warn"); }
     setRunning(false); setCurrent(-1); setAsk(null);
     setSerial("");
     setTimeout(() => serialBox.current?.focus(), 50);
   };
   const stop = () => { abort.current?.abort(); ask?.answer(false); };
+
+  /* a demo batch for the History page: simulated boards, some faulty; failures are reworked and retested once */
+  const demoBatch = async (n: number, progress: (done: number, of: number) => void, signal: AbortSignal) => {
+    if (!fx || !seq) return;
+    const d = new Date(), lotName = `DEMO-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+    const pick = (): Fault => { const r = Math.random(); return r < 0.06 ? "rail" : r < 0.09 ? "current" : r < 0.12 ? "uart" : r < 0.16 ? "gain" : "none"; };
+    const quiet = { log: () => {}, step: () => {}, prompt: async () => true, cal: (p: string) => st.meter.cal?.[p] };
+    const one = async (sn: string, fault: Fault) => {
+      const r = await runSequence(seq, new SimBench(fx, fault, () => {}), sn, quiet, signal);
+      await saveRun({ ...r, id: newId(), board: fx.board, lot: lotName, sequence: seq.name, sim: true });
+      return r;
+    };
+    const stamp = Date.now().toString(36).slice(-4).toUpperCase();
+    for (let i = 1; i <= n; i++) {
+      if (signal.aborted) break;
+      const sn = `DEMO-${stamp}-${String(i).padStart(3, "0")}`;
+      const r = await one(sn, pick());
+      if (!r.pass && !r.aborted && !signal.aborted) await one(sn, "none");
+      progress(i, n);
+    }
+  };
 
   /* Web Serial */
   const connect = async (which: keyof Ports, baud: number) => {
@@ -104,11 +133,14 @@ export function TestStation({ view }: { view: View }) {
       <main className="ts-main">
         {view === "run" && seq && (
           <RunPage seq={seq} live={live} current={current} running={running} last={last} log={log} logBox={logBox}
-            serial={serial} setSerial={setSerial} serialBox={serialBox} start={start} stop={stop}
+            serial={serial} setSerial={setSerial} serialBox={serialBox} start={start} stop={stop} lot={lot} setLot={setLot}
             sim={sim} fault={st.fault} setFault={(f) => setSt({ ...st, fault: f })} />
         )}
         {view === "sequence" && seq && fx && <SequencePage seq={seq} setSeq={setSeq} fx={fx} running={running} />}
         {view === "wiring" && fx && seq && <WiringPage fx={fx} seq={seq} st={st} setSt={setSt} />}
+        {view === "bringup" && fx && seq && <BringUpPage fx={fx} seq={seq} st={st} setSt={setSt} running={running} goBench={() => setView("bench")}
+          log={(t, k) => addLog(t, k)} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />}
+        {view === "history" && fx && <HistoryPage fx={fx} version={saved} canDemo={allSim(st) && !!seq} demo={demoBatch} />}
         {view === "bench" && fx && seq && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
           cal={<CalPanel st={st} setSt={setSt} fx={fx} seq={seq} running={running} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />} />}
         {error && <div className="lab-error ts-error" onClick={() => setError("")}>{error} <small>(click to close)</small></div>}
@@ -154,7 +186,7 @@ export function TestStation({ view }: { view: View }) {
         <section className="panel">
           <div className="panel-head"><h3>Runs · {runs.length}</h3>{runs.length > 0 && <button className="lab-clear" onClick={() => download(`${(fx?.board ?? "board").replace(/\.[^.]+$/, "")}-results.csv`, reportCsv(runs), "text/csv")}>export CSV</button>}</div>
           <div className="lab-body">
-            {runs.length ? <p className="ts-yield"><b>{Math.round(100 * passed / runs.length)}%</b> first-pass yield · {passed} pass · {runs.length - passed} fail</p> : <p className="ts-note">No runs yet.</p>}
+            {runs.length ? <p className="ts-yield"><b>{Math.round(100 * passed / runs.length)}%</b> passed this session · {passed} pass · {runs.length - passed} fail</p> : <p className="ts-note">No runs yet.</p>}
             <ul className="ts-runs">
               {runs.slice(0, 12).map((r, i) => (
                 <li key={i} className={r.aborted ? "aborted" : r.pass ? "pass" : "fail"}>
@@ -177,7 +209,8 @@ function Gear({ name, link, ok, detail }: { name: string; link: string; ok: bool
 
 /* ---------- Run ---------- */
 
-function RunPage({ seq, live, current, running, last, log, logBox, serial, setSerial, serialBox, start, stop, sim, fault, setFault }: {
+function RunPage({ seq, live, current, running, last, log, logBox, serial, setSerial, serialBox, start, stop, sim, fault, setFault, lot, setLot }: {
+  lot: string; setLot: (s: string) => void;
   seq: Sequence; live: (Result | undefined)[]; current: number; running: boolean; last: Run | null; log: LogLine[];
   logBox: React.RefObject<HTMLDivElement>; serial: string; setSerial: (s: string) => void; serialBox: React.RefObject<HTMLInputElement>;
   start: () => void; stop: () => void; sim: boolean; fault: Fault; setFault: (f: Fault) => void;
@@ -192,6 +225,8 @@ function RunPage({ seq, live, current, running, last, log, logBox, serial, setSe
           <label>Serial number</label>
           <input ref={serialBox} value={serial} disabled={running} autoFocus placeholder="scan or type, then Enter"
             onChange={(e) => setSerial(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") start(); }} />
+          <label>Lot</label>
+          <input className="ts-lot" value={lot} disabled={running} placeholder="optional" onChange={(e) => setLot(e.target.value)} />
         </div>
         <div className="ts-state">
           <b>{state === "running" ? `Testing… ${done}/${seq.steps.length}` : state === "idle" ? "Ready" : state.toUpperCase()}</b>
@@ -330,12 +365,14 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal }: {
           <div className="panel-head"><h3>Power supply</h3></div>
           <div className="lab-body">
             <Row label="Link"><select value={st.psu.link} onChange={(e) => up("psu", { link: e.target.value as Station["psu"]["link"] })}><option value="sim">sim</option><option value="lan">LAN (bridge)</option><option value="serial">Serial (Web Serial)</option></select>
-              {st.psu.link === "serial" && serialBtn("psu", 9600)}</Row>
-            <Row label="Model"><select value={st.psu.preset} onChange={(e) => { const p = PSU_PRESETS[e.target.value]; up("psu", { preset: e.target.value, port: p.port, set: p.set, out: p.out, measV: p.measV, measI: p.measI }); }}>
+              {st.psu.link === "serial" && serialBtn("psu", st.psu.baud ?? 9600)}</Row>
+            <Row label="Model"><select value={st.psu.preset} onChange={(e) => { const p = PSU_PRESETS[e.target.value]; up("psu", { preset: e.target.value, port: p.port, set: p.set, out: p.out, measV: p.measV, measI: p.measI, gap: p.gap ?? 0 }); }}>
               {Object.entries(PSU_PRESETS).map(([k, p]) => <option key={k} value={k}>{p.name}</option>)}</select></Row>
             {st.psu.link === "lan" && <Row label="Address"><input className="ts-txt" value={st.psu.host} onChange={(e) => up("psu", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.psu.port} onChange={(e) => up("psu", { port: +e.target.value })} /></Row>}
+            {st.psu.link === "serial" && <Row label="Baud"><select value={st.psu.baud ?? 9600} onChange={(e) => up("psu", { baud: +e.target.value })}>{[4800, 9600, 19200, 38400, 57600, 115200].map((b) => <option key={b}>{b}</option>)}</select><em className="ts-note">Match the supply's RS-232 setting, then reconnect.</em></Row>}
+            {st.psu.link !== "sim" && <Row label="Gap (ms)"><input className="ts-num" type="number" min={0} value={st.psu.gap ?? 0} onChange={(e) => up("psu", { gap: Math.max(0, +e.target.value) })} /><em className="ts-note">Wait after each command. Raise it if the supply misses commands.</em></Row>}
             <details><summary>SCPI commands</summary>
-              {(["set", "out", "measI"] as const).map((k) => <Row key={k} label={k}><textarea rows={k === "set" ? 2 : 1} value={st.psu[k]} onChange={(e) => up("psu", { [k]: e.target.value })} /></Row>)}
+              {(["set", "out", "measV", "measI"] as const).map((k) => <Row key={k} label={k}><textarea rows={k === "set" ? 2 : 1} value={st.psu[k]} onChange={(e) => up("psu", { [k]: e.target.value })} /></Row>)}
               <p className="ts-note">{"{ch} {v} {i} {ONOFF}"}. One command per line. From the family's programming guide: check them against your model's manual.</p>
             </details>
           </div>

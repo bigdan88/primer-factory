@@ -87,7 +87,11 @@ export function defaultSequence(fx: FixtureFile): Sequence {
 /* ---------- the bench ---------- */
 
 export type Link = "sim" | "lan" | "serial";
-export interface PsuCfg { link: Link; host: string; port: number; preset: string; set: string; out: string; measV: string; measI: string }
+export interface PsuCfg {
+  link: Link; host: string; port: number; preset: string; set: string; out: string; measV: string; measI: string;
+  gap?: number;   // ms to wait after each command: some supplies drop commands sent back to back
+  baud?: number;  // RS-232 link: must match the supply's own setting
+}
 export interface MeterCfg {
   link: "sim" | "scanner" | "dmm-mux" | "numato";
   host: string; port: number; preset: string;
@@ -105,13 +109,15 @@ export interface Station {
   psu: PsuCfg; meter: MeterCfg; relay: RelayCfg; mains: MainsCfg; uart: UartCfg; bridge: string; fault: Fault;
   /** probe name → role on the interface board (see wiring.ts); missing: guessed from the nets */
   wiring?: Record<string, string>;
+  /** the hardware kit picked on the Bring-up page (kits.ts) */
+  kit?: string;
 }
 
 /** SCPI templates. {ch} channel, {v} volts, {i} amps, {ONOFF}/{onoff}. Lines run in order.
  *  Taken from each family's programming guide; check them against your instrument's manual. */
-export const PSU_PRESETS: Record<string, Pick<PsuCfg, "port" | "set" | "out" | "measV" | "measI"> & { name: string }> = {
+export const PSU_PRESETS: Record<string, Pick<PsuCfg, "port" | "set" | "out" | "measV" | "measI" | "gap"> & { name: string }> = {
   rigol: { name: "Rigol DP800 (DP832)", port: 5555, set: ":APPL CH{ch},{v},{i}", out: ":OUTP CH{ch},{ONOFF}", measV: ":MEAS:VOLT? CH{ch}", measI: ":MEAS:CURR? CH{ch}" },
-  siglent: { name: "Siglent SPD3303X", port: 5025, set: "CH{ch}:VOLT {v}\nCH{ch}:CURR {i}", out: "OUTP CH{ch},{ONOFF}", measV: "MEAS:VOLT? CH{ch}", measI: "MEAS:CURR? CH{ch}" },
+  siglent: { name: "Siglent SPD3303X", port: 5025, set: "CH{ch}:VOLT {v}\nCH{ch}:CURR {i}", out: "OUTP CH{ch},{ONOFF}", measV: "MEAS:VOLT? CH{ch}", measI: "MEAS:CURR? CH{ch}", gap: 100 },
   keysight: { name: "Keysight E36300", port: 5025, set: "VOLT {v},(@{ch})\nCURR {i},(@{ch})", out: "OUTP {ONOFF},(@{ch})", measV: "MEAS:VOLT? (@{ch})", measI: "MEAS:CURR? (@{ch})" },
 };
 export const METER_PRESETS: Record<string, { name: string; link: MeterCfg["link"]; port: number; cmd: string }> = {
@@ -137,12 +143,20 @@ export function defaultStation(fx?: FixtureFile): Station {
 /* ---------- results ---------- */
 
 export type Status = "pass" | "fail" | "info" | "error" | "skip";
-export interface Result { id: string; name: string; kind: Kind; status: Status; value?: string; limits?: string; ms: number; note?: string }
-export interface Run { serial: string; started: string; seconds: number; pass: boolean; aborted: boolean; results: Result[] }
+export interface Result {
+  id: string; name: string; kind: Kind; status: Status; value?: string; limits?: string; ms: number; note?: string;
+  /** measured value in base units (V, A) and its limits, for history statistics */
+  num?: number; lo?: number; hi?: number; unit?: string;
+}
+export interface Run {
+  serial: string; started: string; seconds: number; pass: boolean; aborted: boolean; results: Result[];
+  /** set when the run is stored in history */
+  id?: string; board?: string; lot?: string; sequence?: string; sim?: boolean;
+}
 
 export function reportCsv(runs: Run[]): string {
-  const rows = [["serial", "started", "result", "step", "kind", "status", "value", "limits", "ms", "note"]];
+  const rows = [["serial", "lot", "started", "result", "simulated", "step", "kind", "status", "value", "limits", "ms", "note"]];
   for (const r of runs) for (const s of r.results)
-    rows.push([r.serial, r.started, r.aborted ? "ABORTED" : r.pass ? "PASS" : "FAIL", s.name, s.kind, s.status, s.value ?? "", s.limits ?? "", String(s.ms), s.note ?? ""]);
+    rows.push([r.serial, r.lot ?? "", r.started, r.aborted ? "ABORTED" : r.pass ? "PASS" : "FAIL", r.sim ? "yes" : "no", s.name, s.kind, s.status, s.value ?? "", s.limits ?? "", String(s.ms), s.note ?? ""]);
   return rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(",")).join("\r\n") + "\r\n";
 }

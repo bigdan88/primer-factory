@@ -70,6 +70,8 @@ Mistakes already made, and what fixed them. Add to this when something bites.
 | Backticks in summaries or commit messages broke the shell | The shell interpreted them | Use a heredoc or a message file for commit messages. |
 | Ended up in detached HEAD | Reset a branch while it was checked out | Check `git status` first; use `git switch` and not `checkout <sha>`. |
 | `git gc`/repack: "Filename too long" (Windows) | Deep `node_modules` paths | `git config core.longpaths true` (still to do; see the backlog). The commits themselves were fine. |
+| The Vite dev server kept serving an old version of a file edited by a script | Its file watcher missed the write (seen once on Windows) | `touch` the file, or restart the dev server. The production build reads from disk and wasn't affected. |
+| A pass rate was labelled "first-pass yield" | Retests of the same serial count as extra runs | First-pass yield is per board: its first completed run. Compute it from serials (`yieldOf` in Test Station's `history.ts`). |
 
 ## Deploy
 

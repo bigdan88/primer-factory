@@ -14,6 +14,10 @@ export interface Bench {
   psuSet(ch: number, v: number, i: number): Promise<void>;
   psuOut(ch: number, on: boolean): Promise<void>;
   psuI(ch: number): Promise<number>;
+  /** the supply's own voltage readback */
+  psuV(ch: number): Promise<number>;
+  /** send one command to an instrument and return its reply ("" for a SCPI command without "?") */
+  raw(target: "psu" | "meter" | "relay", cmd: string): Promise<string>;
   measure(probe: string): Promise<number>;
   relay(ch: number, on: boolean): Promise<void>;
   interlock(): Promise<boolean>;
@@ -159,6 +163,12 @@ export class SimBench implements Bench {
   private bootAt = Infinity;
   private rx: string[] = [];
   private seed = 1;
+  /** bring-up: the UART's TX is jumpered to its RX */
+  loopback = false;
+  /** bring-up: this probe's meter input is wired to PSU CH1 */
+  loopProbe = "";
+  /** bring-up: the lid is open */
+  lidOpen = false;
   constructor(private fx: FixtureFile, private fault: Station["fault"], private log: Log) {}
   private noise() { this.seed = (this.seed * 16807) % 2147483647; return (this.seed / 2147483647 - 0.5) * 2; }
   private alive() {
@@ -182,10 +192,22 @@ export class SimBench implements Bench {
     if (ch === 1 && this.fault === "current") return c.i; // shorted: sitting at the limit
     return ch === 1 && this.alive() ? 0.118 + this.noise() * 0.004 : 0.0003;
   }
+  async psuV(ch: number) { await sleep(30); const c = this.ch.get(ch); return c?.on ? c.v * (1 + this.noise() * 0.0005) : Math.abs(this.noise()) * 0.002; }
+  async raw(target: "psu" | "meter" | "relay", cmd: string) {
+    this.log(cmd, "tx");
+    const r = /^\*IDN\?/i.test(cmd) ? `SIMULATED,${target.toUpperCase()},0,1.0` : /^ver$/i.test(cmd) ? "SIM1.0" : cmd.includes("?") ? "0" : "";
+    if (r) this.log(r, "rx");
+    return r;
+  }
   async measure(probe: string) {
     await sleep(40);
     const p = this.fx.probes.find((q) => q.name === probe);
     if (!p) throw new Error(`no probe ${probe} in the fixture`);
+    if (probe === this.loopProbe) {
+      const c = this.ch.get(1);
+      const g = this.fault === "gain" && p.name === this.fx.probes.find((q) => nominal(q.net) === 3.3)?.name ? 1.07 : 1;
+      return c?.on ? c.v * g * (1 + this.noise() * 0.002) : Math.abs(this.noise()) * 0.002;
+    }
     if (!this.alive() || isGround(p.net)) return Math.abs(this.noise()) * 0.002;
     const v = nominal(p.net);
     const rails = this.fx.probes.filter((q) => nominal(q.net) != null);
@@ -196,10 +218,11 @@ export class SimBench implements Bench {
     return 1.65 + this.noise() * 0.01; // signals: mid-rail
   }
   async relay(ch: number, on: boolean) { on ? this.relays.add(ch) : this.relays.delete(ch); this.log(`relay ${ch} ${on ? "on" : "off"}`, "tx"); }
-  async interlock() { await sleep(20); return true; }
+  async interlock() { await sleep(20); return !this.lidOpen; }
   async mains(on: boolean) { this.mainsOn = on; this.log(`AC mains ${on ? "ON" : "OFF"}`, "tx"); }
   async uartSend(line: string) {
     this.log(line, "tx");
+    if (this.loopback) { this.rx.push(line); return; }
     if (!this.alive() || this.fault === "uart" || Date.now() < this.bootAt) return;
     const reply = line === "VER?" ? "VER 1.4.2" : line === "SELFTEST" ? "SELFTEST PASS" : line === "*IDN?" ? "DEMO-FW,SIM,0001,1.4.2" : `ERR unknown command ${line}`;
     setTimeout(() => this.rx.push(reply), line === "SELFTEST" ? 400 : 60);
@@ -233,7 +256,10 @@ export function realBench(st: Station, fx: FixtureFile, ports: Ports, log: Log):
   const psu = async (cmd: string, query = false) => {
     const lines = cmd.split("\n").filter(Boolean);
     let r = "";
-    for (const c of lines) r = st.psu.link === "lan" ? await scpiBridge(st.bridge, st.psu.host, st.psu.port, c, query, log) : await scpiSerial(need(ports.psu, "The power supply"), c, query, log);
+    for (const c of lines) {
+      r = st.psu.link === "lan" ? await scpiBridge(st.bridge, st.psu.host, st.psu.port, c, query, log) : await scpiSerial(need(ports.psu, "The power supply"), c, query, log);
+      if (st.psu.gap) await sleep(st.psu.gap);
+    }
     return r;
   };
   const relaysOn = new Set<number>();
@@ -254,6 +280,15 @@ export function realBench(st: Station, fx: FixtureFile, ports: Ports, log: Log):
     psuSet: (ch, v, i) => (st.psu.link === "sim" ? sim.psuSet(ch, v, i) : psu(fill(st.psu.set, { ch, v, i })).then(() => {})),
     psuOut: (ch, on) => (st.psu.link === "sim" ? sim.psuOut(ch, on) : psu(fill(st.psu.out, { ch, ONOFF: on ? "ON" : "OFF", onoff: on ? "on" : "off" })).then(() => {})),
     psuI: async (ch) => (st.psu.link === "sim" ? sim.psuI(ch) : num(await psu(fill(st.psu.measI, { ch }), true))),
+    psuV: async (ch) => (st.psu.link === "sim" ? sim.psuV(ch) : num(await psu(fill(st.psu.measV, { ch }), true))),
+    async raw(target, cmd) {
+      const q = cmd.includes("?");
+      if (target === "psu") return st.psu.link === "sim" ? sim.raw(target, cmd) : psu(cmd, q);
+      if (target === "relay") return st.relay.link === "sim" ? sim.raw(target, cmd) : numato(need(ports.relay, "The relay board"), cmd, log);
+      if (st.meter.link === "sim") return sim.raw(target, cmd);
+      if (st.meter.link === "numato") return numato(need(ports.meter, "The ADC module"), cmd, log);
+      return ports.meter ? scpiSerial(ports.meter, cmd, q, log) : scpiBridge(st.bridge, st.meter.host, st.meter.port, cmd, q, log);
+    },
     async measure(probe) {
       const m = st.meter;
       if (m.link === "sim") return sim.measure(probe);

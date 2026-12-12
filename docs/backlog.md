@@ -50,7 +50,7 @@ Roughly in priority order. Move items to done (or delete them) as they ship.
 Step 1 (the fixture) and step 2 (the test station, `apps/test-station`) are built. Next:
 
 - **Interface board:** a KiCad schematic (`.kicad_sch`) as well as the netlist it exports now; Kelvin sense (separate force and sense probes) as a role.
-- **Test Station:** firmware flashing as a step (through the bridge, calling the vendor's CLI); UART steps that capture a value (serial number, MAC) into the report; measurement limits with units other than volts (resistance, frequency on a DAQ); a run history saved to disk or a shared database; operator login; label printing on pass.
+- **Test Station:** firmware flashing as a step (through the bridge, calling the vendor's CLI); UART steps that capture a value (serial number, MAC) into the report; measurement limits with units other than volts (resistance, frequency on a DAQ); a shared run database across stations (history is kept per browser today); a bring-up check for the DMM's mux timing; operator login; label printing on pass.
 - **Test Station drivers:** LabJack (Modbus TCP through the bridge), USB-TMC instruments without LAN (WebUSB, or the bridge with a VISA library), a Pico-based DAQ firmware for cheap stations.
 - Add a probe by net: pick a net and the lab chooses the best reachable pad or via on it.
 - A lever/toggle-clamp lid with hinge holes, instead of the corner guide rods.

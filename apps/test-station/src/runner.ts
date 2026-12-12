@@ -40,14 +40,14 @@ async function doStep(s: Step, bench: Bench, h: Hooks, signal: AbortSignal): Pro
     }
     case "current": {
       const v = await bench.psuI(s.ch ?? 1);
-      return { status: hasLimits(s) ? (within(v, s) ? "pass" : "fail") : "info", value: fmt(v, "A"), limits: limitsOf(s, "A") };
+      return { status: hasLimits(s) ? (within(v, s) ? "pass" : "fail") : "info", value: fmt(v, "A"), limits: limitsOf(s, "A"), num: v, lo: s.min, hi: s.max, unit: "A" };
     }
     case "measure": {
       const raw = await bench.measure(s.probe ?? "");
       const c = h.cal?.(s.probe ?? "");
       const v = applyCal(raw, c);
       const note = isIdentity(c) ? undefined : `raw ${fmt(raw, "V")} · cal ${describeCal(c)}`;
-      return { status: hasLimits(s) ? (within(v, s) ? "pass" : "fail") : "info", value: fmt(v, "V"), limits: limitsOf(s, "V"), note };
+      return { status: hasLimits(s) ? (within(v, s) ? "pass" : "fail") : "info", value: fmt(v, "V"), limits: limitsOf(s, "V"), note, num: v, lo: s.min, hi: s.max, unit: "V" };
     }
     case "wait": await sleep(s.ms ?? 0, signal); return { status: "info", value: `${s.ms} ms` };
     case "relay": await bench.relay(s.ch ?? 0, !!s.on); return { status: "info", value: `relay ${s.ch} ${s.on ? "on" : "off"}` };

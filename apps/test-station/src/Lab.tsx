@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { HUB_URL } from "@primer/kit";
 import { TestStation } from "./App";
 
-export type View = "run" | "sequence" | "wiring" | "bench";
+export type View = "run" | "sequence" | "wiring" | "bench" | "bringup" | "history";
 
 /** Test Station: one header, one lab. */
 export function Lab() {
   const [dark, setDark] = useState(false);
-  const [view, setView] = useState<View>(() => (["run", "sequence", "wiring", "bench"].includes(location.hash.slice(1)) ? location.hash.slice(1) as View : "run"));
+  const [view, setView] = useState<View>(() => (["run", "sequence", "wiring", "bench", "bringup", "history"].includes(location.hash.slice(1)) ? location.hash.slice(1) as View : "run"));
   useEffect(() => { history.replaceState(null, "", `#${view}`); }, [view]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   return (
@@ -25,14 +25,14 @@ export function Lab() {
         </div>
         <span className="lab-spacer" />
         <nav className="seg lab-layout" aria-label="Page">
-          {([["run", "Run"], ["sequence", "Sequence"], ["wiring", "Wiring"], ["bench", "Bench"]] as [View, string][]).map(([k, label]) => (
+          {([["run", "Run"], ["sequence", "Sequence"], ["wiring", "Wiring"], ["bench", "Bench"], ["bringup", "Bring-up"], ["history", "History"]] as [View, string][]).map(([k, label]) => (
             <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{label}</button>
           ))}
         </nav>
         <a className="hub-link" href={HUB_URL} title="Every demo in one place">All demos</a>
         <button className="lab-theme" onClick={() => setDark(!dark)} title="Light / dark">{dark ? "☀" : "☾"}</button>
       </header>
-      <TestStation view={view} />
+      <TestStation view={view} setView={setView} />
     </div>
   );
 }

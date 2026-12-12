@@ -1,10 +1,14 @@
 /** Runs the default sequence on the simulated bench: a good board passes, each fault fails at
  *  the right step, Abort works, and the bench is always made safe. Run: npm run check:station -w apps/test-station */
 import { readFileSync } from "fs";
-import { readFixture, defaultSequence, defaultStation, nominal, type Fault } from "../src/model";
+import { readFixture, defaultSequence, defaultStation, nominal, PSU_PRESETS, type Fault } from "../src/model";
 import { SimBench } from "../src/bench";
 import { runSequence } from "../src/runner";
 import { defaultWiring, buildInterface, netlist, pinoutCsv, kicadNetlist, dividers } from "../src/wiring";
+import { KITS, applyKit, relayClashes } from "../src/kits";
+import { CHECKS, runCheck, relaysInUse, loopVolts, type Ctx } from "../src/bringup";
+import { yieldOf, perDay, pareto, valueOf, spreadOf, histogram, measuredSteps } from "../src/history";
+import type { Run, Result } from "../src/model";
 import { applyCal, fromPoints, dividerCal, calWarnings, describeCal, type Cal } from "../src/cal";
 
 let fails = 0;
@@ -140,5 +144,68 @@ const rawTp4 = await sim.measure(tp4);
 const fixed = await go("gain", undefined, { [tp4]: fromPoints([{ raw: rawTp4, ref: 3.3 }], undefined) });
 const fr = fixed.run.results.find((r) => /3V3A/.test(r.name))!;
 ok(fixed.run.pass && /raw .* cal ×0\.9/.test(fr.note ?? ""), `after a 1-point calibration it passes, and the result notes the raw reading and cal (${fr.value}; ${fr.note})`);
+
+/* hardware kits */
+const lab = applyKit(KITS.find((k) => k.id === "lab")!, st, fx);
+ok(lab.psu.link === "lan" && lab.psu.preset === "keysight" && lab.meter.link === "scanner" && lab.meter.map.TP1 === "101" && lab.relay.link === "numato" && lab.uart.link === "serial", "lab kit: Keysight on LAN, DAQ scanner 101…, Numato relays, serial UART");
+const bk = applyKit(KITS.find((k) => k.id === "bench")!, { ...st, mains: { ...st.mains, link: "relay", relay: 7 } }, fx);
+ok(bk.meter.link === "dmm-mux" && bk.meter.map.TP1 === "0" && bk.mains.relay === 15 && relayClashes(bk, seq).length === 0, "bench kit: DMM on mux relays 0–8, mains contactor moved off them to 15");
+ok(relayClashes({ ...bk, mains: { ...bk.mains, relay: 3 } }, seq).some((t) => /Relay 3 .*mux .*contactor/.test(t)), "a contactor on a mux relay is flagged");
+ok(relayClashes({ ...st, wiring: { TP2: "relay4" } }, { ...seq, steps: [...seq.steps, { id: "x", kind: "relay", name: "Press", ch: 4, on: true }] }).length === 0, "a relay step pressing a probe's relay role isn't a clash");
+const usb = applyKit(KITS.find((k) => k.id === "usb")!, st, fx);
+ok(usb.psu.link === "serial" && usb.meter.link === "numato" && !KITS.find((k) => k.id === "usb")!.bridge && Object.keys(usb.meter.cal ?? {}).length === 0, "usb kit: supply on RS-232, Numato ADC, no bridge, calibration cleared");
+ok(PSU_PRESETS.siglent.gap === 100 && applyKit(KITS[0], { ...st, psu: { ...st.psu, preset: "siglent", gap: 100 } }, fx).psu.gap === 0, "Siglent preset waits 100 ms between commands; switching preset resets the gap");
+
+/* bring-up, on the simulator */
+const bring = async (station: typeof st, fault: Fault, answers = true) => {
+  const bench = new SimBench(fx, fault, () => {});
+  const c: Ctx = {
+    bench, st: station, fx, seq, log: () => {}, probe: "TP4", ask: async () => answers,
+    hands: { lid: (o) => { bench.lidOpen = o; }, loopback: (on) => { bench.loopback = on; }, loopProbe: (pr) => { bench.loopProbe = pr; } },
+  };
+  const out: Record<string, Awaited<ReturnType<typeof runCheck>>> = {};
+  for (const ch of CHECKS) out[ch.id] = await runCheck(ch, c);
+  return { out, bench };
+};
+const bu = await bring(st, "none");
+ok(Object.values(bu.out).every((r) => r.status === "pass" || (r.id === "setup" && r.status === "warn") || (r.id === "relays" && r.status === "skip")), `every check passes on a good sim bench (${Object.values(bu.out).map((r) => `${r.id}:${r.status}`).join(" ")})`);
+ok(/still on sim/.test(bu.out.setup.detail) && bu.out.relays.status === "skip", "setup warns that parts are on sim; no relays to click");
+ok(!!bu.out["meter-loop"].cal && Math.abs(bu.out["meter-loop"].cal!.cal.gain - 1) < 0.02, `loopback gain ≈ 1 (${bu.out["meter-loop"].detail})`);
+const buGain = await bring(st, "gain");
+ok(buGain.out["meter-loop"].status === "warn" && Math.abs(buGain.out["meter-loop"].cal!.cal.gain - 1 / 1.07) < 0.01, `loopback finds the 7 % gain error and offers a calibration (${buGain.out["meter-loop"].detail.slice(0, 70)})`);
+const buNo = await bring(st, "none", false);
+ok(["psu-out", "meter-loop", "lid", "uart-loop"].every((id) => buNo.out[id].status === "skip"), "answering No skips the checks that need wiring or hands");
+ok(!bu.bench.loopback && bu.bench.loopProbe === "" && !bu.bench.lidOpen, "loopback jumper, loopback probe and lid are reset after the checks");
+ok(relaysInUse(bk, seq).length === 10 && relaysInUse(bk, seq).some((r) => r.n === 15 && /contactor/.test(r.what)), "relay check covers the 9 mux relays and the contactor coil");
+ok(loopVolts(usb, "TP4")[1] < 3.3 && loopVolts({ ...usb, meter: { ...usb.meter, cal: { TP8: dividerCal(33000, 10000, "") } } }, "TP8")[1] <= 12, "loopback stays under 3.3 V on a bare ADC input and under 12 V behind a divider");
+const badSetup = await runCheck(CHECKS[0], { bench: new SimBench(fx, "none", () => {}), st: bk, fx, seq: { ...seq, steps: [...seq.steps, { id: "y", kind: "relay", name: "Click", ch: 2, on: true }] }, log: () => {}, probe: "TP4", ask: async () => true });
+ok(badSetup.status === "fail" && /Relay 2/.test(badSetup.detail), `setup fails on a relay clash (${badSetup.detail.slice(0, 60)})`);
+
+/* history statistics */
+const mk = (serial: string, started: string, pass: boolean, extra: Partial<Run> = {}, results: Result[] = []): Run =>
+  ({ serial, started, seconds: 10, pass, aborted: false, results, id: `${serial}-${started}`, ...extra });
+const railR = (v: number, status: Result["status"] = "pass"): Result => ({ id: "r", name: "3V3 rail", kind: "measure", status, ms: 40, value: `${v.toFixed(3)} V`, num: v, lo: 3.135, hi: 3.465, unit: "V" });
+const hist: Run[] = [
+  mk("A", "2026-12-01T10:00:00Z", true),
+  mk("B", "2026-12-01T10:05:00Z", false, {}, [railR(3.0, "fail")]), mk("B", "2026-12-03T09:00:00Z", true),
+  mk("C", "2026-12-03T09:10:00Z", false, {}, [railR(3.6, "fail")]), mk("C", "2026-12-03T09:20:00Z", false, {}, [{ id: "u", name: "Firmware boots", kind: "uart", status: "fail", ms: 2000 }]),
+  mk("D", "2026-12-03T09:30:00Z", false, { aborted: true }),
+  mk("", "2026-12-03T09:40:00Z", true),
+];
+const yy = yieldOf(hist);
+ok(yy.runs === 7 && yy.aborted === 1 && yy.boards === 4 && yy.firstPass === 2 && yy.final === 3 && yy.retests === 2, `yield: 4 boards, first-pass 2, final 3, 2 retests, 1 aborted (${JSON.stringify(yy)})`);
+const pd = perDay(hist);
+ok(pd.length === 3 && pd[1].pass === 0 && pd[1].fail === 0 && pd[0].pass === 1 && pd[0].fail === 1, `per day: the empty day between is filled in (${pd.map((d) => `${d.day} ${d.pass}/${d.fail}`).join(", ")})`);
+const pa = pareto(hist);
+ok(pa[0].step === "3V3 rail" && pa[0].count === 2 && pa[1].step === "Firmware boots" && pa.reduce((a, r) => a + r.count, 0) === 3, "Pareto: first failing step per failed run, aborted runs left out");
+ok(valueOf({ id: "", name: "", kind: "current", status: "pass", ms: 0, value: "118.0 mA" })! - 0.118 < 1e-12, "older runs' text values are parsed (118.0 mA → 0.118 A)");
+const vals = [3.28, 3.30, 3.30, 3.32];
+const sp = spreadOf(vals.map((v, i) => mk(`S${i}`, `2026-12-0${i + 1}T00:00:00Z`, true, {}, [railR(v)])), "3V3 rail")!;
+const sd = Math.sqrt(((0.02 ** 2) * 2) / 3);
+ok(Math.abs(sp.mean - 3.3) < 1e-9 && Math.abs(sp.sd - sd) < 1e-9 && Math.abs((sp.cpk ?? 0) - 0.165 / (3 * sd)) < 1e-6, `spread: mean 3.300, sd ${sp.sd.toFixed(4)}, Cpk ${sp.cpk?.toFixed(2)}`);
+const hh = histogram([1, 2, 2, 3, 10], 0, 12);
+ok(hh.counts.reduce((a, c) => a + c.n, 0) === 5 && hh.from <= 0 && hh.to >= 12, "histogram: every value in a bin, the range covers the limits");
+ok(measuredSteps([good.run]).length === 10, `measured steps from a real run: supply current and 9 probes (${measuredSteps([good.run]).length})`);
+ok(typeof good.run.results.find((r) => r.kind === "current")?.num === "number" && good.run.results.find((r) => /3V3A/.test(r.name))?.hi === 3.465, "runs store each reading as a number with its limits");
 
 process.exit(fails ? 1 : 0);

@@ -33,6 +33,53 @@ Each probe's receptacle is wired to a pad on the interface board, `P<fixture cha
 
 Wires inside the fixture: 22 AWG red for power, black for ground, 26 AWG blue for measurement, orange for UART, green for relays.
 
+## Run history (History page)
+
+Every run is stored in this browser's IndexedDB, per board, with its serial, an optional **lot** (typed on the Run page next to the serial), the sequence name, and whether any part of the bench was simulated. Each measurement is stored as a number with its limits.
+
+- **Filters:** today, 7 days, 30 days or all; lot; simulated runs on or off; serial contains.
+- **Tiles:** runs (pass, fail, aborted), boards and retests, **first-pass yield** (boards whose first completed run passed), **final yield** (boards whose latest completed run passed), median test time. Aborted runs are counted but don't decide a board's yield. A run with no serial counts as its own board.
+- **Runs per day:** pass and fail per day, empty days shown.
+- **Why boards failed:** a Pareto of the first failing step of each failed run.
+- **Measurement spread:** a histogram of every reading of one step with its limits, and n, mean, standard deviation, min, max, fails and **Cpk** (distance from the mean to the nearer limit over 3σ; ≥ 1.33 capable, 1–1.33 marginal, under 1 not capable). Simulated boards have made-up noise, so their Cpk says nothing about real ones.
+- **Runs:** the latest 300, click one for every step's result. Exports: results CSV (with lot and a simulated column) and a per-step statistics CSV.
+- **Demo batch** (when the whole bench is on sim): 20 simulated boards with random faults; failures are reworked and retested once. Stored as lot `DEMO-<date>` and marked simulated.
+- **Delete** simulated runs or all runs for the board, after a confirmation.
+
+History lives in one browser on one PC: export the CSVs to keep or share it. The sidebar's figure is now labelled as this session's pass rate, which isn't the same as first-pass yield once boards are retested.
+
+## Hardware kits and bring-up (Bring-up page)
+
+**Pick a kit.** Three builds the app drives today. Picking one sets the Bench page's links, presets and meter map, and clears calibration. You still set the instruments' addresses and connect the USB parts.
+
+| Kit | Supply | Meter | Relays, lid | Good for | Watch |
+|---|---|---|---|---|---|
+| **Lab** ($$$) | Keysight E36313A, LAN | Keysight DAQ970A + DAQM901A, LAN (channels 101…) | Numato 8-ch USB relay | Isolated 6½-digit readings, fast scans | Cost; needs the bridge |
+| **Bench** ($$) | Rigol DP832, LAN (port 5555) | Siglent SDM3045X, LAN, switched by relays 0–8 | Numato 16-ch USB relay | Instruments many labs own | Slower; relays 0–8 taken by the mux; needs the bridge |
+| **USB** ($) | Rigol DP832 on RS-232 (USB adapter) | Numato USB GPIO module ADC inputs, with dividers | Numato 8-ch USB relay | Cheapest; no bridge, runs from the hosted page | 10-bit, not isolated, calibrate each channel |
+
+All three use an FTDI TTL-232R-3V3 cable for the board's UART. The Bench kit moves an AC mains contactor off the mux relays (to 15).
+
+**Bring it up**, with no board on the fixture. Each check asks before anything you wire or watch, keeps the supply at a few volts with a 20–50 mA limit, never turns AC mains on, and makes the bench safe when it finishes:
+
+| Check | What it proves |
+|---|---|
+| Bench settings | No relay used twice (mux, contactor, sequence steps, relay roles), every measured probe has a meter input, the bridge answers. Warns about parts left on sim. |
+| Supply answers | `*IDN?` replies, and from the family the commands are set for. |
+| Outputs switch off | CH1 reads under 0.2 V with the outputs off. |
+| 1 V out, read back | CH1 at 1 V / 50 mA with nothing connected reads 0.95–1.05 V and under 5 mA. |
+| Meter answers | `*IDN?` (DAQ, DMM) or `ver` (Numato). |
+| Loopback | You wire PSU CH1 + to one probe's J1 pin. Two supply voltages (1 V and 5 V; on the ADC, 15 % and 75 % of its range including any divider, never over 12 V) are read on that channel against the supply's readback. Within 2 % of the expected gain passes, within 10 % warns, more fails (wrong channel, range or divider). Its 2-point result can be saved as that channel's calibration: good enough to catch wiring, but calibrate against a better meter for accuracy. |
+| Each relay clicks | Every relay in use, one at a time; you confirm each. |
+| Lid switch | Reads open with the lid open and closed with it closed; tells you if it's stuck or backwards. |
+| UART loopback | A jumper from J3 pin 4 to pin 5: a random line sent comes back. |
+
+Results are kept per board in this browser, and export as a Markdown report with each instrument's reply. Then run the full sequence on a known-good board, and calibrate.
+
+**Supply settings for real links:** a **gap** after each command (the Siglent preset uses 100 ms: users report SPD3303X units dropping commands sent back to back), and the RS-232 **baud**, which must match the supply's own setting.
+
+**What's verified.** The bring-up checks run on the simulator in `npm run check:station`. The LAN path (browser → bridge → instrument) was run against a fake DP832 on this PC: identify, outputs off and 1 V out all pass. Nothing has run on real instruments yet. Command forms are from each family's programming guide; Rigol's port 5555 is reported by owners rather than found in Rigol's manual, so the Supply answers check is how you confirm it.
+
 ## Scaling and calibration
 
 Every reading goes through a straight line per channel: **volts at the probe = raw × gain + offset**. Raw is what the scanner or DMM reads, or for the Numato ADC, counts × volts per count at the ADC pin (3.3/1023). A channel with no calibration uses the raw reading as it is.
@@ -94,11 +141,16 @@ Check specs and prices with the vendors. The station PC needs Chrome or Edge, pl
 | `src/WiringPage.tsx` | The Wiring page and the pinout drawing. |
 | `src/cal.ts` | `applyCal`, `fromPoints` (1- and 2-point), `dividerCal`, warnings, the calibration CSV. |
 | `src/CalPanel.tsx` | The Calibration panel on the Bench page. |
+| `src/kits.ts` | The three hardware kits, `applyKit`, `relayClashes`. |
+| `src/bringup.ts` | The bring-up checks, `runCheck` (always leaves the bench safe), the report. |
+| `src/BringUpPage.tsx` | The Bring-up page. |
+| `src/history.ts` | IndexedDB storage; `yieldOf`, `perDay`, `pareto`, `spreadOf` (Cpk), `histogram`, the statistics CSV. |
+| `src/HistoryPage.tsx` | The History page and its charts. |
 | `src/equipment.ts` | The buying list. |
 | `scripts/bridge.mjs` | The LAN bridge. |
 | `scripts/make-sample.ts` | Regenerates `public/samples/elkpi-fixture.json` with Fixture Lab's own code. |
 
-`npm run check:station -w apps/test-station` runs 42 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA. The KiCad netlist is parsed back: balanced, version E, a footprint per pad and connector with unique ids, the same nets and GND nodes as the board, escaping, and the same output twice. It hasn't been opened in KiCad itself yet. Calibration: 1- and 2-point maths, refusing points too close together or a dead channel, divider gain, the expected-ratio warning, the five dividers on the ADC and their warnings clearing, and an uncalibrated channel that fails until a 1-point calibration makes it pass, with the raw reading in the result.
+`npm run check:station -w apps/test-station` runs 65 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA. The KiCad netlist is parsed back: balanced, version E, a footprint per pad and connector with unique ids, the same nets and GND nodes as the board, escaping, and the same output twice. It hasn't been opened in KiCad itself yet. Calibration: 1- and 2-point maths, refusing points too close together or a dead channel, divider gain, the expected-ratio warning, the five dividers on the ADC and their warnings clearing, and an uncalibrated channel that fails until a 1-point calibration makes it pass, with the raw reading in the result. Kits and bring-up: each kit's settings, relay clashes, every check passing on a good sim bench, the loopback finding a 7 % gain error, No skipping hands-on checks, and the sim's jumper and lid reset afterwards. History: first-pass and final yield with retests and an aborted run, empty days filled in, the Pareto, parsing older runs' values, mean, σ and Cpk against hand-worked numbers, histogram bins, and runs storing numbers with limits.
 
 ## Not tested on hardware yet
 
