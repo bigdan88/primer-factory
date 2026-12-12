@@ -7,6 +7,7 @@ import {
 import { SimBench, SerialLine, realBench, type Ports } from "./bench";
 import { runSequence, limitsOf } from "./runner";
 import { GEAR } from "./equipment";
+import { WiringPage } from "./WiringPage";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/elkpi-fixture.json`;
 type LogLine = { t: number; text: string; kind: string };
@@ -105,6 +106,7 @@ export function TestStation({ view }: { view: View }) {
             sim={sim} fault={st.fault} setFault={(f) => setSt({ ...st, fault: f })} />
         )}
         {view === "sequence" && seq && fx && <SequencePage seq={seq} setSeq={setSeq} fx={fx} running={running} />}
+        {view === "wiring" && fx && seq && <WiringPage fx={fx} seq={seq} st={st} setSt={setSt} />}
         {view === "bench" && fx && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect} />}
         {error && <div className="lab-error ts-error" onClick={() => setError("")}>{error} <small>(click to close)</small></div>}
         {ask && (

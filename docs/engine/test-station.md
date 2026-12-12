@@ -8,9 +8,28 @@
 |---|---|
 | **Run** | Scan or type a serial number and press Enter: the sequence runs, each step shows its reading, limits and result, the console shows every command sent (→) and reply (←), and a big banner says PASS or FAIL with the first failure. **Abort** stops at once. On the simulated bench, pick a fault (1V8 low, a short on the supply, silent firmware) to show a failing board. |
 | **Sequence** | Edit the steps: lid closed, power supply, supply current, wait, measure a probe, relay, AC mains, UART send/expect, operator check. Reorder, delete, add. Stop at the first failure, or run everything. Export/import as JSON. Saved per board in the browser. |
+| **Wiring** | The interface board between the probes and the instruments: give each probe a role, see the pinout drawing (hover a net to follow it), the table for each connector, the wire list and every net. Export the pinout and wire list as CSV, and the nets as JSON, or print it. |
 | **Bench** | Pick how each instrument is reached, connect serial devices, set SCPI commands, wire each probe to a meter input, see the station diagram and the buying list. |
 
 The side panel shows the fixture, each instrument's state (green connected, amber simulated, red not connected) and this session's runs with first-pass yield. **export CSV** writes one row per step per run.
+
+## The interface board (Wiring page)
+
+Each probe's receptacle is wired to a pad on the interface board, `P<fixture channel>`. The board takes each net to the connector its instrument plugs into:
+
+| Connector | Part | Pins |
+|---|---|---|
+| J1 Measure | 2 × N IDC header (at least 2 × 10) | pin 2k−1 = the k-th measured probe (HI), pin 2k = its LO, on board ground. In meter-channel order. Ribbon cable to the DAQ mux card, the mux relays or the ADC module. |
+| J2 Power | 6-way 5.08 mm terminal block | CH1+ CH1− CH2+ CH2− CH3+ CH3−. A channel is wired only if a probe has its role. The − terminals are joined, so the channels share the board's ground. |
+| J3 UART | 1 × 6 header in the FTDI TTL-232R order | 1 GND, 2 CTS (open), 3 VCC (left open: don't power the board from the cable), 4 the cable's TXD to the board's RX, 5 the cable's RXD from the board's TX, 6 RTS (open). |
+| J4 Relays | COM/NO pairs | only if a probe's role is "Relay to GND": closing relay n shorts that probe to ground (a button press). |
+| J5 Lid switch | 2-way header | to the relay board's GPIO input and its ground, kept apart from the board's ground. |
+
+**Roles** are guessed and then yours to change: GND nets are ground, nets named like a UART (`TX`, `RXD`, `UART_TX`) are UART, the probe whose rail matches the sequence's first supply voltage gets that channel (on the Elk Pi, TP7 on 5VA gets CH1), and the rest are measured. Every probe that isn't ground or unused is also measured on its meter channel, so the power probe is checked too.
+
+**Checks:** a meter channel used twice, a probe with no meter channel, no ground probe, a single ground probe carrying both the supply return and the meter reference (its contact resistance then shows in every reading: add a second ground probe), a supply channel the sequence turns on with nothing wired to it, more than 1.5 A per power probe, measured or relay probes the sequence uses that aren't wired, and with the 3.3 V Numato ADC, a divider (nearest E24 values over 10 k) for every rail over 3 V.
+
+Wires inside the fixture: 22 AWG red for power, black for ground, 26 AWG blue for measurement, orange for UART, green for relays.
 
 ## The first sequence
 
@@ -58,11 +77,13 @@ Check specs and prices with the vendors. The station PC needs Chrome or Edge, pl
 | `src/bench.ts` | The `Bench` interface; `SerialLine` (Web Serial), SCPI over serial and over the bridge, the Numato protocol; `SimBench`; `realBench` (real instruments, sim for the rest). |
 | `src/runner.ts` | `runSequence`: steps, limits, stop on failure, interlock, abort, and the safe-off at the end. |
 | `src/App.tsx` | Run, Sequence and Bench pages, the station diagram. |
+| `src/wiring.ts` | `defaultWiring` (roles from nets), `buildInterface` (pads, J1–J5, wires, checks), the pinout and wire list CSVs, the netlist and interface JSON. |
+| `src/WiringPage.tsx` | The Wiring page and the pinout drawing. |
 | `src/equipment.ts` | The buying list. |
 | `scripts/bridge.mjs` | The LAN bridge. |
 | `scripts/make-sample.ts` | Regenerates `public/samples/elkpi-fixture.json` with Fixture Lab's own code. |
 
-`npm run check:station -w apps/test-station` runs 11 checks on the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off.
+`npm run check:station -w apps/test-station` runs 21 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA.
 
 ## Not tested on hardware yet
 

@@ -211,3 +211,47 @@ details { display: grid; gap: 6px; }
 .ts-dwire.hot path { stroke: #e5484d; stroke-dasharray: 5 3; }
 .ts-dwire.hot text { fill: #e5484d; }
 @media (max-width: 1100px) { .ts-split { grid-template-columns: 1fr; } .ts-banner { grid-template-columns: 1fr auto; } .ts-serial { grid-column: 1 / -1; } }
+
+/* Wiring page */
+.lab-layout { grid-template-columns: repeat(4, auto); }
+.lab-layout button { padding: 6px 12px; }
+.ts-wiring-page { display: grid; gap: 12px; }
+.ts-wire-top { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 12px; align-items: start; }
+.ts-wiring tr.hot td { background: color-mix(in srgb, #ff4f2b 12%, transparent); }
+.ts-wiring select { padding: 3px 6px; border: 1px solid var(--line-2); border-radius: 5px; background: var(--code-bg); color: var(--ink); font: 500 12px var(--font-mono); }
+.ts-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 12.5px; line-height: 1.4; }
+.ts-checks li { padding: 5px 8px 5px 10px; border-left: 3px solid var(--line-2); border-radius: 4px; background: var(--panel-2); }
+.ts-checks li.error { border-left-color: #e5484d; }
+.ts-checks li.warn { border-left-color: #e0a526; }
+.ts-checks li.ok { border-left-color: #1f9d55; }
+.ts-exports { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+.ts-exports .ts-note { width: 100%; }
+.ts-conn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); gap: 12px; align-items: start; }
+.ts-part { font: 500 11px var(--font-mono); }
+.ts-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; border: 1px solid var(--line-2); }
+.ts-pinout { width: 100%; height: auto; }
+.ts-blk { fill: var(--panel-2); stroke: var(--ink-3); stroke-width: 1; }
+.ts-hdr { fill: var(--ink); opacity: .85; }
+.ts-blk-t { font: 700 13px var(--font-display); fill: var(--ink); letter-spacing: .04em; }
+.ts-blk-s { font: 500 10.5px var(--font-mono); fill: var(--ink-3); }
+.ts-pin text { font: 500 11px var(--font-mono); fill: var(--ink-2); }
+.ts-pin text.n, .ts-pin text.pn { fill: var(--ink-3); font-size: 10px; }
+.ts-pin text.net { fill: var(--ink); font-weight: 600; }
+.ts-pin circle, .ts-pin rect { stroke: var(--paper); stroke-width: 1.2; }
+.ts-pin.power circle, .ts-pin.power rect { fill: #e5484d; }
+.ts-pin.ground circle, .ts-pin.ground rect { fill: #444; }
+[data-theme="dark"] .ts-pin.ground circle, [data-theme="dark"] .ts-pin.ground rect { fill: #9aa3b5; }
+.ts-pin.measure circle, .ts-pin.measure rect { fill: #2f80ed; }
+.ts-pin.uart circle, .ts-pin.uart rect { fill: #f08c2e; }
+.ts-pin.relay circle, .ts-pin.relay rect { fill: #1f9d55; }
+.ts-pin.nc circle, .ts-pin.nc rect { fill: none; stroke: var(--ink-3); }
+.ts-pin.nc text { fill: var(--ink-3); }
+.ts-pin.hot circle, .ts-pin.hot rect { stroke: #ff4f2b; stroke-width: 3; }
+.ts-pin.hot text { fill: #ff4f2b; }
+.ts-wiring tr.nc td { color: var(--ink-3); }
+@media (max-width: 1100px) { .ts-wire-top { grid-template-columns: 1fr; } }
+@media print {
+  .lab-head, .lab-side, .ts-wire-top, .ts-error { display: none !important; }
+  .lab, .lab-body-grid, .ts-main { display: block; height: auto; overflow: visible; padding: 0; }
+  .ts-print { break-inside: avoid; margin-bottom: 10px; }
+}

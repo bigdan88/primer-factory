@@ -2,12 +2,12 @@ import { useEffect, useState } from "react";
 import { HUB_URL } from "@primer/kit";
 import { TestStation } from "./App";
 
-export type View = "run" | "sequence" | "bench";
+export type View = "run" | "sequence" | "wiring" | "bench";
 
 /** Test Station: one header, one lab. */
 export function Lab() {
   const [dark, setDark] = useState(false);
-  const [view, setView] = useState<View>(() => (["run", "sequence", "bench"].includes(location.hash.slice(1)) ? location.hash.slice(1) as View : "run"));
+  const [view, setView] = useState<View>(() => (["run", "sequence", "wiring", "bench"].includes(location.hash.slice(1)) ? location.hash.slice(1) as View : "run"));
   useEffect(() => { history.replaceState(null, "", `#${view}`); }, [view]);
   useEffect(() => { document.documentElement.dataset.theme = dark ? "dark" : "light"; }, [dark]);
   return (
@@ -25,7 +25,7 @@ export function Lab() {
         </div>
         <span className="lab-spacer" />
         <nav className="seg lab-layout" aria-label="Page">
-          {([["run", "Run"], ["sequence", "Sequence"], ["bench", "Bench"]] as [View, string][]).map(([k, label]) => (
+          {([["run", "Run"], ["sequence", "Sequence"], ["wiring", "Wiring"], ["bench", "Bench"]] as [View, string][]).map(([k, label]) => (
             <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{label}</button>
           ))}
         </nav>

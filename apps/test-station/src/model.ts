@@ -98,7 +98,11 @@ export interface RelayCfg { link: "sim" | "numato"; interlock: number /* input t
 export interface MainsCfg { link: "none" | "relay" | "lan"; relay: number; host: string; port: number; volts: number; on: string; off: string }
 export interface UartCfg { link: "sim" | "serial"; baud: number; eol: "\r\n" | "\n" | "\r" }
 export type Fault = "none" | "rail" | "current" | "uart";
-export interface Station { psu: PsuCfg; meter: MeterCfg; relay: RelayCfg; mains: MainsCfg; uart: UartCfg; bridge: string; fault: Fault }
+export interface Station {
+  psu: PsuCfg; meter: MeterCfg; relay: RelayCfg; mains: MainsCfg; uart: UartCfg; bridge: string; fault: Fault;
+  /** probe name → role on the interface board (see wiring.ts); missing: guessed from the nets */
+  wiring?: Record<string, string>;
+}
 
 /** SCPI templates. {ch} channel, {v} volts, {i} amps, {ONOFF}/{onoff}. Lines run in order.
  *  Taken from each family's programming guide; check them against your instrument's manual. */
