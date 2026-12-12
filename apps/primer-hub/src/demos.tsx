@@ -96,6 +96,23 @@ export const DEMOS: Demo[] = [
     credit: "Sample: Elk Pi hardware by Elk Audio (CC BY-SA 4.0).",
   },
   {
+    slug: "test-station",
+    title: "Test Station",
+    kind: "Lab",
+    blurb: "Run a board test from the browser on a Fixture Lab fixture: power it, measure every probe, talk to the firmware over UART, switch relays and AC mains, and get a pass or fail. A simulated bench shows it with nothing plugged in.",
+    items: ["Pass / fail runs", "Sequence editor", "SCPI supplies and DAQ", "Web Serial UART", "Yield and CSV report"],
+    url: "https://test-station-seven.vercel.app",
+    logo: (
+      <svg viewBox="0 0 40 40" aria-hidden>
+        <rect x="4" y="8" width="20" height="16" rx="2" fill="none" stroke="currentColor" strokeWidth="2.5" />
+        <path d="M8 19l4-5 3 3 5-6" fill="none" stroke="var(--accent-2)" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        <rect x="27" y="8" width="9" height="16" rx="2" fill="var(--accent)" opacity=".3" />
+        <path d="M14 24v6M31 24v6M6 32h28" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" />
+      </svg>
+    ),
+    credit: "Sample: the Elk Pi's fixture (Elk Audio, CC BY-SA 4.0). The demo firmware is made up.",
+  },
+  {
     slug: "device-lab",
     title: "Device Lab",
     kind: "Lab",

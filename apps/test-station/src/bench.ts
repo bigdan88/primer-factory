@@ -122,7 +122,8 @@ async function scpiBridge(bridge: string, host: string, port: number, cmd: strin
   try {
     r = await fetch(`${bridge.replace(/\/$/, "")}/scpi`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ host, port, cmd, query, timeout: 3000 }) });
   } catch {
-    throw new Error(`Can't reach the bridge at ${bridge}. Start it with: npm run bridge -w apps/test-station`);
+    const hosted = !/^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+    throw new Error(`Can't reach the bridge at ${bridge}. Start it on this PC with: npm run bridge -w apps/test-station${hosted ? ". From the hosted site the browser also has to allow this page to access devices on your local network (site settings → Local network access), or run the app locally." : ""}`);
   }
   const j = await r.json();
   if (!r.ok) throw new Error(j.error ?? `bridge: HTTP ${r.status}`);

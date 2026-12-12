@@ -388,7 +388,7 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect }: {
             <div className="panel-head"><h3>Bridge</h3><span className={`ts-chip ${bridgeOk ? "pass" : bridgeOk === false ? "fail" : ""}`}>{bridgeOk ? "running" : bridgeOk === false ? "not found" : "…"}</span></div>
             <div className="lab-body">
               <Row label="URL"><input className="ts-txt" value={st.bridge} onChange={(e) => setSt({ ...st, bridge: e.target.value })} /><button className="lab-open small" onClick={ping}>Test</button></Row>
-              <p className="ts-note">A web page can't open LAN sockets, so a small local program relays SCPI. On the station PC, from the repo: <code>npm run bridge -w apps/test-station</code></p>
+              <p className="ts-note">A web page can't open LAN sockets, so a small local program relays SCPI. On the station PC, from the repo: <code>npm run bridge -w apps/test-station</code>{!/^(localhost|127\.0\.0\.1)$/.test(location.hostname) && <> From this hosted page, the browser must also allow <b>local network access</b> for the site (it asks the first time; otherwise site settings).</>}</p>
             </div>
           </section>
         )}

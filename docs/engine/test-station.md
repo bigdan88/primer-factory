@@ -1,6 +1,6 @@
 # Test Station: run a board test from the browser
 
-`apps/test-station` is step 2 after [Fixture Lab](fixture-lab.md). It loads the `fixture.json` Fixture Lab exports, builds a first test sequence from it, and runs that sequence on real instruments or a simulated bench. Run it with `npm run dev -w apps/test-station` (port 5182).
+`apps/test-station` is step 2 after [Fixture Lab](fixture-lab.md). It loads the `fixture.json` Fixture Lab exports, builds a first test sequence from it, and runs that sequence on real instruments or a simulated bench. Run it with `npm run dev -w apps/test-station` (port 5182). Live: https://test-station-seven.vercel.app (the simulated bench works there as is; real instruments need Chrome or Edge on the station PC).
 
 ## Pages
 
@@ -32,7 +32,7 @@ Built from the fixture: lid closed, CH1 5 V with a 0.5 A limit, 500 ms settle, s
 | The bridge | SCPI over LAN (power supplies, DAQ, DMM, AC source) | A web page can't open raw sockets, so `npm run bridge -w apps/test-station` runs a small local server (Node, no dependencies) on `http://localhost:8765`. It keeps one socket per instrument and runs one command at a time on each. |
 | Simulator | anything left on **sim** | A pretend board: rails come up when CH1 is 4.5–5.5 V with ≥ 0.15 A limit, firmware prints `READY` after 300 ms. |
 
-**Bridge safety.** It listens on 127.0.0.1 only. It answers pages from localhost and the deployed Test Station only (add others with `--allow https://…`), so another website can't drive your mains switch. It only connects to private addresses (10.x, 172.16–31.x, 192.168.x, 127.x; add hostnames with `--hosts`).
+**Bridge safety.** It listens on 127.0.0.1 only. It answers pages from localhost and the deployed Test Station (https://test-station-seven.vercel.app) only (add others with `--allow https://…`), so another website can't drive your mains switch. From the hosted site, Chrome and Edge also ask the user to allow **local network access** for the page before it may reach the bridge on localhost; if that was refused, re-allow it in the site settings, or run the app locally (`npm run dev -w apps/test-station`), where no permission is needed. It only connects to private addresses (10.x, 172.16–31.x, 192.168.x, 127.x; add hostnames with `--hosts`).
 
 **SCPI templates.** Each power supply preset is a set of editable command templates (`{ch} {v} {i} {ONOFF}`, one command per line): Rigol DP800 (port 5555), Siglent SPD3303X (5025), Keysight E36300 (5025). The meter presets are a DAQ970A/34970A scanner (`MEAS:VOLT:DC? AUTO,DEF,(@{chan})`) and a plain DMM switched by mux relays (break before make). They come from each family's programming guide; check them against your model's manual before trusting a reading. **Numato** modules use their ASCII protocol: `relay on N` (relays 0–9 then A–V), `gpio read N` for the lid switch, `adc read N` (10-bit, 0–1023, scaled by V per count).
 

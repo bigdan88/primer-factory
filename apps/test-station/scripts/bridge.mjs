@@ -24,7 +24,7 @@ import { Socket } from "node:net";
 
 const arg = (name, fallback) => { const i = process.argv.indexOf(name); return i > 0 ? process.argv[i + 1] : fallback; };
 const PORT = parseInt(arg("--port", "8765"), 10);
-const ALLOW = ["https://test-station.vercel.app", ...(arg("--allow", "") || "").split(",").filter(Boolean)];
+const ALLOW = ["https://test-station-seven.vercel.app", ...(arg("--allow", "") || "").split(",").filter(Boolean)];
 const HOSTS = (arg("--hosts", "") || "").split(",").filter(Boolean);
 const okOrigin = (o) => !o || /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o) || ALLOW.includes(o);
 const okHost = (h) => HOSTS.includes(h) || /^(10\.\d+|172\.(1[6-9]|2\d|3[01])|192\.168|127\.\d+)\.\d+\.\d+$/.test(h);
