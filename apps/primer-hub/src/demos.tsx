@@ -8,6 +8,7 @@ export interface Demo {
   slug: string;
   title: string;
   kind: "Primer" | "Lab";
+  summary?: string;
   blurb: string;
   /** lesson titles, or what you can do */
   items: string[];
@@ -24,6 +25,7 @@ const mark = (children: ReactNode) => (
 export const DEMOS: Demo[] = [
   {
     slug: "learn-power-supplies",
+    summary: "Follow AC power from the wall to a steady DC output with a live scope at every step.",
     title: "Learn Power Supplies",
     kind: "Primer",
     blurb: "From the wall socket to a steady rail: rectifiers, smoothing, buck, boost and flyback converters, with a live scope on every test point.",
@@ -37,6 +39,7 @@ export const DEMOS: Demo[] = [
   },
   {
     slug: "learn-git",
+    summary: "Watch commits, branches, and merges take shape as you run Git commands.",
     title: "Learn Git",
     kind: "Primer",
     blurb: "See what every Git command does to the working tree, the staging area and the history, one step at a time.",
@@ -51,6 +54,7 @@ export const DEMOS: Demo[] = [
   },
   {
     slug: "learn-arduino",
+    summary: "Wire a board, write a sketch, and see your circuit respond in real time.",
     title: "Learn Arduino",
     kind: "Primer",
     blurb: "Write a sketch, wire the board and watch it run: LEDs, buttons, knobs, PWM and the serial monitor.",
@@ -64,6 +68,7 @@ export const DEMOS: Demo[] = [
   },
   {
     slug: "board-lab",
+    summary: "Trace a signal through four PCB layers and jump straight to the matching schematic.",
     title: "Board Lab",
     kind: "Lab",
     blurb: "A real 4-layer Altium board and its 15-sheet schematic, side by side. Click a part or net on either one and the other jumps to it. Tour the board block by block and trace any net to every pin.",
@@ -80,6 +85,7 @@ export const DEMOS: Demo[] = [
   },
   {
     slug: "fixture-lab",
+    summary: "Pick test points, place probes, and export drawings for a bed-of-nails fixture.",
     title: "Fixture Lab",
     kind: "Lab",
     blurb: "Turn an Altium board into a bed-of-nails test fixture. It finds the test points, places probes, tooling pins and push fingers, checks spacing and clearance, and exports DXF for the CNC.",
@@ -97,6 +103,7 @@ export const DEMOS: Demo[] = [
   },
   {
     slug: "test-station",
+    summary: "Run a board through a simulated test bench and see which checks pass or fail.",
     title: "Test Station",
     kind: "Lab",
     blurb: "Run a board test from the browser on a Fixture Lab fixture: power it, measure every probe, talk to the firmware over UART, switch relays and AC mains, and get a pass or fail. A simulated bench shows it with nothing plugged in.",
@@ -114,6 +121,7 @@ export const DEMOS: Demo[] = [
   },
   {
     slug: "device-lab",
+    summary: "Take a STEP assembly apart, isolate individual components, and slice through the enclosure.",
     title: "Device Lab",
     kind: "Lab",
     blurb: "Open a STEP assembly in the browser and take it apart: an animated teardown with labels, an exploded view, and a section cut on any axis.",

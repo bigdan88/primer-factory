@@ -1,0 +1,351 @@
+import type { ReactNode } from "react";
+
+const ink = "#19283b",
+  cream = "#fff6dd",
+  orange = "#ff6739",
+  teal = "#148e8e";
+const row = (n: number) => Array.from({ length: n }, (_, i) => i);
+const line = { stroke: ink, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" } as const;
+
+// A shared oblique drawing grid. The board graphics use the same projected axes.
+function Block({
+  x,
+  y,
+  w,
+  h,
+  depth = 6,
+  top = cream,
+  side = "#acb7b8",
+}: {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  depth?: number;
+  top?: string;
+  side?: string;
+}) {
+  return (
+    <g transform={`translate(${x} ${y})`} strokeWidth="1.5">
+      <path d={`M0 0v${h}l${depth} ${depth}h${w}v${-h}l${-depth} ${-depth}Z`} fill={side} />
+      <rect width={w} height={h} fill={top} rx="1" />
+      <path d={`M${w} ${h}l${depth} ${depth}`} />
+    </g>
+  );
+}
+
+function Instrument({ station = false }: { station?: boolean }) {
+  return (
+    <g transform="translate(81 36)">
+      <path d="M-24 94l166 43 95-47L62 59Z" fill={ink} stroke="none" opacity=".13" />
+      <g fill={ink}>
+        <path d="M8 89v11l19 4V93M123 114v11l18 4v-11M191 84v7l9-5V75" />
+      </g>
+      <path
+        d="M4 11L61-16Q65-18 72-16L209 11Q214 12 214 20V80Q214 85 210 87L152 117Z"
+        fill={station ? "#65778d" : "#508389"}
+      />
+      <path d="M4 11L61-16Q65-18 72-16L209 11L151 41Z" fill={station ? "#b3bac5" : "#83c5be"} />
+      {row(13).map((i) => (
+        <path key={i} d={`M${49 + i * 7} ${11 + i * 1.4}l28-14`} strokeWidth="2.5" />
+      ))}
+      <g transform="matrix(1 -.48 0 1 154 40)">
+        {row(9).map((i) => (
+          <path key={i} d={`M10 ${12 + i * 5.7}h38`} strokeWidth="2.4" />
+        ))}
+        <path d="M54 0v72M5 0v76" strokeWidth="1.2" />
+      </g>
+      <g transform="matrix(1 .2 0 1 0 12)">
+        <rect width="155" height="77" rx="6" fill="#b8b6a6" />
+        <rect width="155" height="77" x="-3" y="2" rx="6" fill={cream} />
+        <rect width="83" height="37" x="6" y="10" rx="3" fill="#243847" />
+        {station ? (
+          <g fill="none" strokeWidth="1.5">
+            <path d="M10 29h73M45 15v25" stroke="#516b77" />
+            <path d="M10 32h12V21h16v11h17V21h16v11h12" stroke="#5cfbbb" />
+          </g>
+        ) : (
+          <g className="digits" fill="#81fad3" stroke="none" letterSpacing="-.4">
+            <text x="12" y="27">
+              12.00
+            </text>
+            <text x="12" y="41" fill="#ff986b">
+              0.50
+            </text>
+            <text x="74" y="26" fontSize="9">
+              V
+            </text>
+            <text x="74" y="41" fontSize="9" fill="#ff986b">
+              A
+            </text>
+          </g>
+        )}
+        {[108, 135].map((x, i) => (
+          <g key={x} transform={`translate(${x} 26)`}>
+            <circle r="12" fill="#465564" />
+            <circle cx="-3" cy="2" r="11" fill={i ? "#536376" : orange} />
+            <path d="M-4 26v-4m-6 5h14M-4 2l-6-7" strokeWidth="1.6" />
+            <path d="M-7 2l-4-5" stroke={cream} />
+          </g>
+        ))}
+        <rect x="8" y="56" width="15" height="13" fill={orange} rx="2" />
+        {row(5).map((i) => (
+          <path key={i} d={`M${32 + i * 5} 57l-2 10`} strokeWidth="1.6" />
+        ))}
+        {[79, 104, 130].map((x, i) => (
+          <g key={x}>
+            <circle cx={x} cy="62" r="8" fill="#afb3a7" />
+            <circle cx={x - 2} cy="63" r="6" fill={[orange, ink, teal][i]} />
+            <circle cx={x - 3} cy="63" r="2" fill={ink} />
+          </g>
+        ))}
+      </g>
+      <Cable d="M101 97C92 153-41 128-38 102Q-37 83-4 87" color="#485461" />
+      <Cable d="M77 92C62 136-22 115-32 78Q-36 55-5 57" color={orange} />
+    </g>
+  );
+}
+
+function Cable({ d, color }: { d: string; color: string }) {
+  return (
+    <g fill="none">
+      <path d={d} strokeWidth="6" />
+      <path d={d} strokeWidth="3" stroke={color} />
+    </g>
+  );
+}
+
+function History() {
+  return (
+    <g transform="translate(-2 0)">
+      <path d="M53 112l129 41 141-65-133-38z" opacity=".08" stroke="none" fill={ink} />
+      <g fill="none">
+        <Cable d="M55 106L300 64" color="#7b83c1" />
+        <Cable d="M104 98C160 88 87 50 160 38L208 30C253 23 208 78 269 69" color={orange} />
+        <Cable d="M156 90C190 84 155 138 194 132L229 126C273 118 222 78 267 70" color="#3fb9ae" />
+      </g>
+      {(
+        [
+          [56, 105, cream],
+          [106, 97, cream],
+          [160, 39, orange],
+          [205, 31, orange],
+          [163, 87, cream],
+          [200, 130, "#6ad4c3"],
+          [235, 124, "#6ad4c3"],
+          [272, 69, "#9294ef"],
+        ] as const
+      ).map(([x, y, c], i) => (
+        <g key={i} transform={`translate(${x} ${y})`}>
+          <path d="M-14-5v12a14 7 0 0 0 28 0V-5Z" fill={i === 7 ? "#6664c8" : c} />
+          <ellipse cy="-5" rx="14" ry="8" fill={c} />
+          <ellipse cy="-5" rx="5" ry="2.7" fill={ink} strokeWidth="1" />
+        </g>
+      ))}
+      <g transform="translate(181 78) rotate(-10)">
+        <rect x="-26" y="-24" width="52" height="21" rx="4" fill={ink} />
+        <path d="M-7-5L-11 3L-16-5" fill={ink} />
+        <text x="0" y="-9" textAnchor="middle" className="mini-label" stroke="none" fill={cream}>
+          main
+        </text>
+      </g>
+    </g>
+  );
+}
+
+function Board({ color = teal }: { color?: string }) {
+  return (
+    <g transform="matrix(.94 -.32 .73 .56 60 88)">
+      <path d="M0 14H164V117H0Z" fill={ink} stroke="none" opacity=".17" />
+      <path d="M0 0H167L175 9V92L167 101H0Z" transform="translate(-6 8)" fill="#366173" strokeWidth="2.5" />
+      <path d="M0 0H167L175 9V92L167 101H0Z" fill={color} strokeWidth="2.6" />
+      <path d="M0 101l-6 8M167 101l-6 8M175 92l-6 8M0 0l-6 8" fill="none" />
+      <g stroke="#b8f4d3" fill="none" strokeWidth="1" opacity=".68">
+        {row(7).map((i) => (
+          <path key={i} d={`M${69 + i * 4} 6v${9 + i * 2}l-20 20v${32 - i}h24`} />
+        ))}
+        {row(7).map((i) => (
+          <path key={i} d={`M${100 + i * 5} 94v-20l25-25v-39`} />
+        ))}
+        <path d="M30 30h9l16 16v30h-30M19 56h7l12 10v18h20" />
+        <circle cx="145" cy="35" r="15" />
+      </g>
+      {[
+        [8, 8],
+        [9, 94],
+        [160, 18],
+        [164, 79],
+      ].map(([x, y]) => (
+        <circle key={x} cx={x} cy={y} r="4.5" stroke={cream} fill={ink} />
+      ))}
+      {[
+        [38, 0, 13],
+        [102, 0, 11],
+        [57, 87, 9],
+        [118, 87, 8],
+      ].map(([x, y, n]) => (
+        <g key={x}>
+          <path d={`M${x + 9} ${y - 12}h${n * 5}v9l-9 12h${-n * 5}v-9Z`} fill={ink} />
+          <rect x={x + 9} y={y - 12} width={n * 5} height={9} rx=".5" fill="#384556" />
+          {row(n).map((i) => (
+            <rect key={i} x={x + 10 + i * 5} y={y - 10} width="2.5" height="3.5" strokeWidth=".8" fill="#c1ae86" />
+          ))}
+        </g>
+      ))}
+      {row(12).map((i) => (
+        <path key={i} stroke="#d3d5c2" strokeWidth="3" d={`M${81 + i * 5} 35v32`} />
+      ))}
+      <Block x={72} y={32} w={65} h={22} depth={7} top="#263446" side="#101d30" />
+      <circle cx="79" cy="38" r="2" fill={cream} stroke="none" />
+      <Block x={35} y={24} w={15} h={15} top="#314956" side={ink} />
+      <path d="M-18 8H10V35H-18Z" fill="#90a5ae" />
+      <path d="M-18 8l14-19h29V16L10 35h-28Z" fill="#91a5a9" />
+      <path d="M-18 8l14-19h29L10 8Z" fill="#f2f4eb" />
+      <path d="M10 8V35" />
+      <path d="M-14 13H5v16h-19Z" fill="#b7c2bd" strokeWidth="1.2" />
+      <path d="M-8 62l12-16h22v21L14 83H-8Z" fill={ink} />
+      <path d="M-8 62l12-16h22L14 62Z" fill="#415062" />
+      <circle cx="2" cy="73" r="6" fill="#738185" />
+      {row(3).map((i) => (
+        <Block key={i} x={86 + 13 * i} y={64} w={8} h={5} depth={2} top={i === 2 ? orange : "#ffcf53"} />
+      ))}
+      {row(2).map((i) => (
+        <g key={i}>
+          <ellipse cx={33 + 16 * i} cy="67" rx="8" ry="9" fill="#1c334a" />
+          <path d={`M${25 + 16 * i} 67l8-11h16l-8 11`} fill="#405161" />
+          <circle cx={41 + 16 * i} cy="56" r="8" fill="#d0d8cf" />
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Stack({ fixture = false, device = false }: { fixture?: boolean; device?: boolean }) {
+  const colors = device
+    ? ["#566677", teal, cream]
+    : fixture
+      ? ["#b2c1d0", "#efbb5c", teal]
+      : ["#19868c", "#d8844f", "#479f90"];
+  return (
+    <g>
+      <path d="M47 126l147 49 124-43-161-36Z" fill={ink} opacity=".14" stroke="none" />
+      {colors.map((color, i) => (
+        <g key={i} transform={`translate(58 ${120 - 36 * i})`}>
+          <path d="M0 0l99-34 150 30v8l-96 40L0 8Z" fill={device && i === 2 ? "#cdbfa5" : "#486172"} />
+          <path d="M153 36v8M0 0L98-34 249-4 153 36Z" fill={color} />
+          <g transform="matrix(1 .22 -1 .38 98 -34)">
+            {device && i === 2 ? (
+              <>
+                <rect x="18" y="12" width="75" height="64" rx="6" fill="#22364a" strokeWidth="3" />
+                <text x="27" y="48" className="digits" stroke="none" fill="#6bffd3">
+                  05.0 V
+                </text>
+                <path d="M27 61h20m4 0h10" stroke="#fb8967" strokeWidth="4" />
+                {[0, 1, 2].map((j) => (
+                  <circle key={j} cx={107 + 14 * j} cy="75" r="5" fill={j === 0 ? orange : teal} />
+                ))}
+              </>
+            ) : fixture && i === 1 ? (
+              row(6).map((j) =>
+                row(4).map((k) => <circle key={j + "-" + k} cx={22 + j * 20} cy={15 + k * 20} r="4" fill={ink} />),
+              )
+            ) : (
+              <>
+                <g stroke={cream} opacity=".68" fill="none" strokeWidth="1.4">
+                  {row(7).map((j) => (
+                    <path key={j} d={`M${15 + j * 5} 9v${14 + j * 5}l31 12h30l28 22h14`} />
+                  ))}
+                  {row(7).map((j) => (
+                    <path key={j} d={`M${70 + j * 6} 9v${13 + j * 6}l28 8`} />
+                  ))}
+                  {row(8).map((j) => (
+                    <circle key={j} cx={17 + j * 6} cy="84" r="1.7" />
+                  ))}
+                </g>
+                {(i === 2 || (device && i === 1)) && (
+                  <>
+                    {row(7).map((j) => (
+                      <path key={j} d={`M${51 + j * 5} 23v53`} stroke="#f5d08b" strokeWidth="3" />
+                    ))}
+                    <Block x={47} y={25} w={35} h={37} depth={6} top="#2f4456" side={ink} />
+                    <Block x={106} y={39} w={24} h={23} top={ink} />
+                    <Block x={-8} y={22} w={26} h={34} depth={12} top="#ecf2ea" />
+                    {row(4).map((j) => (
+                      <Block key={j} x={77 + j * 13} y={76} w={7} h={6} depth={2} top={cream} />
+                    ))}
+                  </>
+                )}
+              </>
+            )}
+          </g>
+          {device && i === 2 && (
+            <g transform="translate(186 6)">
+              <path d="M-17 0v-15h34V0c0 13-34 13-34 0Z" fill="#be4932" />
+              <ellipse cy="-15" rx="17" ry="9" fill={orange} />
+              <path d="M0-15l-10-6" stroke={cream} strokeWidth="3" />
+            </g>
+          )}
+          {[
+            [21, 1],
+            [99, -27],
+            [150, 29],
+            [222, -4],
+          ].map(([x, y]) => (
+            <g key={x} transform={`translate(${x} ${y})`}>
+              <ellipse rx="5" ry="2.5" fill={ink} stroke={cream} strokeWidth="1.3" />
+              {i < 2 && <path d="M0 0v-29" strokeDasharray="4 4" strokeWidth="1.3" />}
+              {fixture && (
+                <>
+                  <path d="M-5-19v18q5 5 10 0v-18" fill={i === 2 ? orange : cream} />
+                  <ellipse cy="-19" rx="5" ry="3" fill={cream} />
+                </>
+              )}
+            </g>
+          ))}
+          {fixture &&
+            i === 1 &&
+            row(10).map((j) => <path key={j} d={`M${38 + j * 11} ${4 + j * 2.3}v-27`} strokeWidth="4" />)}
+        </g>
+      ))}
+    </g>
+  );
+}
+
+function Station() {
+  return (
+    <>
+      <g transform="translate(117 -6) scale(.78)">
+        <Instrument station />
+      </g>
+      <g transform="translate(24 77) scale(.59)">
+        <Board color="#44967d" />
+      </g>
+      <Cable color={orange} d="M238 100C294 131 249 164 177 134" />
+      <g transform="translate(93 68)">
+        <circle r="30" fill={ink} />
+        <circle cy="-4" r="30" fill="#60d5ac" />
+        <path d="M-14-4l10 10 19-21" fill="none" strokeWidth="6" />
+      </g>
+    </>
+  );
+}
+
+const illustrations: Record<string, ReactNode> = {
+  "learn-power-supplies": <Instrument />,
+  "learn-git": <History />,
+  "learn-arduino": <Board color="#128da0" />,
+  "board-lab": <Stack />,
+  "fixture-lab": <Stack fixture />,
+  "test-station": <Station />,
+  "device-lab": <Stack device />,
+};
+
+export function Artwork({ slug, fallback }: { slug: string; fallback: ReactNode }) {
+  return illustrations[slug] ? (
+    <svg className="artwork" viewBox="0 0 360 180" {...line} fill="none">
+      {illustrations[slug]}
+    </svg>
+  ) : (
+    <div className="fallback">{fallback}</div>
+  );
+}
