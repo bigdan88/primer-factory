@@ -153,69 +153,98 @@ function History() {
   );
 }
 
+// The PCB, socket faces and component tops share two axes. Height is
+// always vertical in screen space, including at the edges of the board.
 function Board({ color = teal }: { color?: string }) {
-  return (
-    <g transform="matrix(.94 -.32 .73 .56 60 88)">
-      <path d="M0 14H164V117H0Z" fill={ink} stroke="none" opacity=".17" />
-      <path d="M0 0H167L175 9V92L167 101H0Z" transform="translate(-6 8)" fill="#366173" strokeWidth="2.5" />
-      <path d="M0 0H167L175 9V92L167 101H0Z" fill={color} strokeWidth="2.6" />
-      <path d="M0 101l-6 8M167 101l-6 8M175 92l-6 8M0 0l-6 8" fill="none" />
-      <g stroke="#b8f4d3" fill="none" strokeWidth="1" opacity=".68">
-        {row(7).map((i) => (
-          <path key={i} d={`M${69 + i * 4} 6v${9 + i * 2}l-20 20v${32 - i}h24`} />
+  const xy = (x: number, y: number, z = 0) => [x * 0.97 + y * 0.94, y * 0.475 - x * 0.46 - z * 1.15];
+  const plane = (x: number, y: number, z: number) => `matrix(.97 -.46 .94 .475 ${xy(x, y, z).join(" ")})`;
+  const left = (x: number, y: number, z: number) => `matrix(.94 .475 0 1.15 ${xy(x, y, z).join(" ")})`;
+  const edge = (x: number, y: number, z: number) => `matrix(.97 -.46 0 1.15 ${xy(x, y, z).join(" ")})`;
+
+  function box(x: number, y: number, w: number, d: number, h: number, top: string, front: string, side: string) {
+    return (
+      <>
+        <rect transform={left(x, y, h)} width={d} height={h} fill={front} />
+        <rect transform={edge(x, y + d, h)} width={w} height={h} fill={side} />
+        <rect transform={plane(x, y, h)} width={w} height={d} fill={top} />
+      </>
+    );
+  }
+  const header = (x: number, y: number, count: number) => (
+    <g key={x + "-" + y}>
+      {box(x, y, count * 6, 9, 12, "#425468", "#28384b", "#172537")}
+      <g transform={plane(x, y, 12)} strokeWidth=".75">
+        {row(count).map((i) => (
+          <rect key={i} x={1.4 + i * 6} y="2.6" width="3.2" height="3.8" rx=".5" fill="#0f1b29" stroke="#d6b571" />
         ))}
-        {row(7).map((i) => (
-          <path key={i} d={`M${100 + i * 5} 94v-20l25-25v-39`} />
-        ))}
-        <path d="M30 30h9l16 16v30h-30M19 56h7l12 10v18h20" />
-        <circle cx="145" cy="35" r="15" />
       </g>
-      {[
-        [8, 8],
-        [9, 94],
-        [160, 18],
-        [164, 79],
-      ].map(([x, y]) => (
-        <circle key={x} cx={x} cy={y} r="4.5" stroke={cream} fill={ink} />
-      ))}
-      {[
-        [38, 0, 13],
-        [102, 0, 11],
-        [57, 87, 9],
-        [118, 87, 8],
-      ].map(([x, y, n]) => (
-        <g key={x}>
-          <path d={`M${x + 9} ${y - 12}h${n * 5}v9l-9 12h${-n * 5}v-9Z`} fill={ink} />
-          <rect x={x + 9} y={y - 12} width={n * 5} height={9} rx=".5" fill="#384556" />
-          {row(n).map((i) => (
-            <rect key={i} x={x + 10 + i * 5} y={y - 10} width="2.5" height="3.5" strokeWidth=".8" fill="#c1ae86" />
+    </g>
+  );
+  const outline = "M0 0H163L172 9V91L163 100H0Z";
+  return (
+    <g transform="translate(49 104)" strokeWidth="1.7">
+      <path transform={plane(0, 0, -11)} d={outline} fill={ink} stroke="none" opacity=".14" />
+      <path transform={plane(0, 0, -5)} d={outline} fill="#185469" />
+      <rect transform={left(0, 0, 0)} width="100" height="5" fill="#146076" />
+      <rect transform={edge(0, 100, 0)} width="163" height="5" fill="#134457" />
+      <path transform={plane(0, 0, 0)} d="M163 100l9-9" />
+      <g transform={plane(0, 0, 0)}>
+        <path d={outline} fill={color} strokeWidth="2.4" />
+        <g stroke="#91e1db" strokeWidth="1" opacity=".8">
+          {row(9).map((i) => (
+            <path key={i} d={`M${54 + i * 7} 9v${8 + i * 1.5}l16 16v20`} />
+          ))}
+          {row(8).map((i) => (
+            <path key={i} d={`M${62 + i * 8} 92v-9l11-11v-6`} />
+          ))}
+          <path d="M16 38h12l16 16h22m-54 14h8l12-12V19M136 40l14-13h17M111 47l19-19h18l14-14" />
+        </g>
+        {[
+          [9, 7],
+          [10, 93],
+          [159, 17],
+          [161, 81],
+        ].map(([x, y]) => (
+          <circle key={x} cx={x} cy={y} r="4" fill={ink} stroke={cream} strokeWidth="2.3" />
+        ))}
+        <g stroke={cream} strokeWidth="1.3">
+          <path d="M66 44h83v30H66zM29 20h22v23H29z" />
+          {row(14).map((i) => (
+            <path key={i} d={`M${73 + i * 5} 42v32`} stroke="#d3dacf" strokeWidth="2.7" />
           ))}
         </g>
-      ))}
-      {row(12).map((i) => (
-        <path key={i} stroke="#d3d5c2" strokeWidth="3" d={`M${81 + i * 5} 35v32`} />
-      ))}
-      <Block x={72} y={32} w={65} h={22} depth={7} top="#263446" side="#101d30" />
-      <circle cx="79" cy="38" r="2" fill={cream} stroke="none" />
-      <Block x={35} y={24} w={15} h={15} top="#314956" side={ink} />
-      <path d="M-18 8H10V35H-18Z" fill="#90a5ae" />
-      <path d="M-18 8l14-19h29V16L10 35h-28Z" fill="#91a5a9" />
-      <path d="M-18 8l14-19h29L10 8Z" fill="#f2f4eb" />
-      <path d="M10 8V35" />
-      <path d="M-14 13H5v16h-19Z" fill="#b7c2bd" strokeWidth="1.2" />
-      <path d="M-8 62l12-16h22v21L14 83H-8Z" fill={ink} />
-      <path d="M-8 62l12-16h22L14 62Z" fill="#415062" />
-      <circle cx="2" cy="73" r="6" fill="#738185" />
+        <text x="126" y="34" fill={cream} stroke="none" fontFamily="monospace" fontSize="13" fontWeight="bold">
+          UNO
+        </text>
+      </g>
+      {header(39, 3, 10)}
+      {header(103, 3, 8)}
+      {box(69, 48, 76, 20, 6, "#2b394d", "#475265", "#112234")}
+      <circle transform={plane(75, 53, 6)} r="2" fill={cream} stroke="none" />
+      {box(32, 23, 16, 16, 4, "#28364b", "#506477", ink)}
+      {box(13, 2, 11, 10, 5, orange, cream, "#c2c8c3")}
       {row(3).map((i) => (
-        <Block key={i} x={86 + 13 * i} y={64} w={8} h={5} depth={2} top={i === 2 ? orange : "#ffcf53"} />
+        <g key={i}>{box(58 + i * 10, 24, 6, 4, 2, i === 2 ? orange : "#ffd164", cream, ink)}</g>
       ))}
-      {row(2).map((i) => (
-        <g key={i}>
-          <ellipse cx={33 + 16 * i} cy="67" rx="8" ry="9" fill="#1c334a" />
-          <path d={`M${25 + 16 * i} 67l8-11h16l-8 11`} fill="#405161" />
-          <circle cx={41 + 16 * i} cy="56" r="8" fill="#d0d8cf" />
+      {box(-12, 14, 31, 24, 19, "#f6f4e7", "#9aaab0", "#bbc8cb")}
+      <g transform={left(-12, 14, 19)}>
+        <path d="M4 5l2-2h12l2 2v11H4Z" fill="#2f4250" />
+        <rect x="7" y="7" width="10" height="5" fill="#eaf0e7" strokeWidth="1" />
+      </g>
+      {[52, 34].map((x) => (
+        <g key={x} transform={`translate(${xy(x, 70).join(" ")})`}>
+          <path d="M-10-13V0a10 5 0 0 0 20 0v-13" fill="#344c64" />
+          <ellipse cy="-13" rx="10" ry="5" fill="#d4dedc" />
+          <path d="M-5-15l10 4m-10 0 10-4" strokeWidth="1" />
         </g>
       ))}
+      {box(-6, 62, 28, 21, 17, "#394b60", "#35465b", "#192738")}
+      <g transform={left(-6, 62, 17)}>
+        <circle cx="10.5" cy="8.5" r="6.5" fill="#0e1826" stroke="#85949f" />
+        <circle cx="10.5" cy="8.5" r="2.1" fill="#ecd5a1" stroke="none" />
+      </g>
+      {header(60, 88, 8)}
+      {header(113, 88, 6)}
     </g>
   );
 }

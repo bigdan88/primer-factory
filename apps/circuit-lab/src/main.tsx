@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GalleryMark, ThemeButton, useGalleryTheme, HUB_URL, Icon } from "@primer/kit";
 import { examples, devices, type Design, type Part } from "./model";
+import { logStops, nearestStop } from "./scale";
 import { simulate } from "./solver";
 import { PartArt } from "./Symbols";
 import { Bench } from "./Bench";
@@ -38,9 +39,9 @@ function Value({
   step: number;
   set: (n: number) => void;
 }) {
-  const [draft, write] = useState(String(value));
-  useEffect(() => write(String(value)), [value]);
-  const log = max / min > 200;
+  // Only the active text edit needs a draft. Slider changes render immediately.
+  const [draft, write] = useState<string>();
+  const stops = useMemo(() => logStops(min, max, step), [min, max, step]);
   return (
     <div className="param">
       <div>
@@ -51,7 +52,7 @@ function Value({
             min={min}
             max={max}
             step={step}
-            value={draft}
+            value={draft ?? String(value)}
             aria-label={label}
             onChange={(e) => {
               write(e.target.value);
@@ -61,7 +62,7 @@ function Value({
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
             }}
-            onBlur={() => write(String(value))}
+            onBlur={() => write(undefined)}
           />
           {unit}
         </label>
@@ -70,15 +71,13 @@ function Value({
         type="range"
         aria-label={label + " slider"}
         aria-valuetext={value + " " + unit}
-        min={log ? 0 : min}
-        max={log ? 1000 : max}
-        step={log ? 1 : step}
-        value={log ? (1000 * Math.log(value / min)) / Math.log(max / min) : value}
+        min={stops ? 0 : min}
+        max={stops ? stops.length - 1 : max}
+        step={stops ? 1 : step}
+        value={stops ? nearestStop(stops, value) : value}
         onChange={(e) => {
-          const n = +e.target.value;
-          set(
-            log ? Number(Math.max(min, Math.round((min * (max / min) ** (n / 1000)) / step) * step).toPrecision(3)) : n,
-          );
+          const n = e.currentTarget.valueAsNumber;
+          set(stops ? stops[n] : n);
         }}
       />
     </div>

@@ -5,8 +5,39 @@ const ink = "#19283b",
   mint = "#63c7b8",
   slate = "#516380";
 
+function Package({ kind }: { kind: "bridge" | "triac" | "pwm" }) {
+  // Leads start behind the moulding. Their shoulders follow its bottom edge.
+  const xs = kind === "triac" ? [11, 23, 35] : [6, 17, 28, 39];
+  return (
+    <g transform="matrix(1 .14 0 1 18 6)">
+      {xs.map((x) => (
+        <g key={x}>
+          <path d={`M${x} 18v16l-5 6v2`} strokeWidth="5" />
+          <path d={`M${x} 18v16l-5 6v2`} stroke="#bdcbd4" strokeWidth="1.8" />
+        </g>
+      ))}
+      {kind === "triac" && (
+        <g>
+          <path d="M8 15V-6h30v21Z" fill="#cbd5d8" />
+          <circle cx="23" cy="-1" r="3" fill={cream} />
+        </g>
+      )}
+      <path d="M0 10l8-6h46v17l-8 6H0Z" fill="#495f74" />
+      <path d="M0 10l8-6h46l-8 6Z" fill="#7b8fa1" />
+      <rect y="10" width="46" height="17" rx="1" fill="#293a50" />
+      {kind === "bridge" ? (
+        <path d="M3 18h6m-3-3v6m8-3q1-4 3 0t3 0m5 0q1-4 3 0t3 0m5 0h6" stroke={cream} />
+      ) : kind === "triac" ? (
+        <path d="M9 17h19M9 21h11" stroke={cream} />
+      ) : (
+        <path d="M6 21h5v-6h7v6h7v-6h7" stroke={mint} />
+      )}
+      {kind !== "bridge" && <circle cx="38" cy="19" r="3" fill={coral} stroke="none" />}
+    </g>
+  );
+}
+
 export function PartArt({ kind: k }: { kind: Kind }) {
-  const chip = k === "bridge" || k === "triac" || k === "pwm";
   return (
     <svg
       viewBox="0 0 90 56"
@@ -18,20 +49,11 @@ export function PartArt({ kind: k }: { kind: Kind }) {
       aria-hidden
     >
       <ellipse cx="45" cy="46" rx="29" ry="4" opacity=".13" fill={ink} stroke="none" />
-      {chip ? (
-        <g>
-          {[0, 1, 2, 3].slice(k === "triac" ? 1 : 0).map((i) => (
-            <path key={i} d={`M${22 + i * 11} 28v14l-6 7`} strokeWidth="3.5" />
-          ))}
-          <path d="M26 8l7-4 40 6v25l-7 4-40-6Z" fill={slate} />
-          <path d="M26 8l40 6v25l-40-6Z" fill="#313f53" />
-          <path d="M35 15l22 4m-22 2 11 2" stroke={cream} strokeWidth="1.6" />
-          <circle cx="56" cy="29" r="3" fill={coral} />
-          <path d="M66 14l7-4" />
-        </g>
+      {k === "bridge" || k === "triac" || k === "pwm" ? (
+        <Package kind={k} />
       ) : k === "c" ? (
         <g>
-          <path d="M37 29v13l-5 7m21-20v15l-4 7" strokeWidth="3" />
+          <path d="M37 34v10l-5 6M53 34v12l-4 6" strokeWidth="3" />
           <path d="M26 11v25c0 11 38 11 38 0V11Z" fill="#3f87b0" />
           <path d="M30 14v25l7 3V15" fill="#b2e1ea" strokeWidth="1" />
           <path d="M32 23h3m-3 7h3" strokeWidth="1.6" />
