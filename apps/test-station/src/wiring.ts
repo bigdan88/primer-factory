@@ -75,9 +75,11 @@ export function buildInterface(fx: FixtureFile, wiring: Wiring, st: Station, seq
   const checks: Check[] = [];
   const role = (name: string): Role => wiring[name] ?? (isGround(fx.probes.find((p) => p.name === name)?.net ?? "") ? "ground" : "measure");
   const wired = fx.probes.filter((p) => role(p.name) !== "unused");
-  const pads: Pad[] = wired.map((p) => ({ name: `P${p.channel}`, probe: p.name, net: p.net || p.name, role: role(p.name) }));
   const grounds = wired.filter((p) => role(p.name) === "ground");
   const GND = grounds[0]?.net || "GND";
+  // every ground probe joins one board ground, whatever its net is called on the board under test
+  const pads: Pad[] = wired.map((p) => ({ name: `P${p.channel}`, probe: p.name, net: role(p.name) === "ground" ? GND : p.net || p.name, role: role(p.name) }));
+  const groundNets = [...new Set(grounds.map((p) => p.net))];
 
   /* J1: measurement */
   const meter = st.meter.link;
@@ -106,7 +108,9 @@ export function buildInterface(fx: FixtureFile, wiring: Wiring, st: Station, seq
   const j2: Pin[] = [];
   for (const ch of [1, 2, 3]) {
     const ps = wired.filter((p) => role(p.name) === `power${ch}`);
-    const net = [...new Set(ps.map((p) => p.net))].join(" / ");
+    const chNets = [...new Set(ps.map((p) => p.net))];
+    if (chNets.length > 1) checks.push({ level: "error", text: `CH${ch} is wired to probes on different nets (${chNets.join(", ")}): that shorts them together.` });
+    const net = chNets[0] ?? "";
     j2.push({ n: 2 * ch - 1, signal: `CH${ch} +`, net: ps.length ? net : "", to: ps.length ? `PSU CH${ch} +` : "", kind: ps.length ? "power" : "nc" });
     j2.push({ n: 2 * ch, signal: `CH${ch} −`, net: ps.length ? GND : "", to: ps.length ? `PSU CH${ch} −` : "", kind: ps.length ? "ground" : "nc" });
   }
@@ -163,6 +167,7 @@ export function buildInterface(fx: FixtureFile, wiring: Wiring, st: Station, seq
   if (dup.length) checks.push({ level: "error", text: `Meter channel ${[...new Set(dup)].join(", ")} is used by more than one probe.` });
   const unmeasured = wired.filter((p) => role(p.name) !== "ground" && !st.meter.map[p.name]);
   if (unmeasured.length) checks.push({ level: "warn", text: `${unmeasured.map((p) => p.name).join(", ")} ${unmeasured.length === 1 ? "has" : "have"} no meter channel, so the station can't measure ${unmeasured.length === 1 ? "it" : "them"}.` });
+  if (groundNets.length > 1) checks.push({ level: "warn", text: `Ground probes on ${groundNets.join(", ")} are joined on the interface board as ${GND}. Fine if the board joins them anyway; not if they're meant to stay apart.` });
   if (!grounds.length) checks.push({ level: "error", text: "No probe is ground. The supply return and the meter's LO need at least one." });
   const powerProbes = wired.filter((p) => role(p.name).startsWith("power"));
   if (grounds.length === 1 && powerProbes.length) checks.push({ level: "warn", text: `Only one ground probe (${grounds[0].name}). It carries the supply's return current and is also the meter's reference, so its contact resistance shows up in every reading. Add a second ground probe (a ground pad or a plated mounting hole) and use one for power, one for sense.` });
@@ -214,4 +219,68 @@ export function interfaceJson(b: InterfaceBoard, fx: FixtureFile) {
     nets: Object.fromEntries(netlist(b)),
     wires: b.wires,
   }, null, 2);
+}
+
+/* ---------- KiCad ---------- */
+
+/** Footprints from KiCad's standard libraries, for each part. Change them here, or in Pcbnew after import. */
+export const FOOTPRINTS = {
+  pad: "TestPoint:TestPoint_THTPad_D2.0mm_Drill1.0mm",
+  idc: (rows: number) => `Connector_IDC:IDC-Header_2x${String(rows).padStart(2, "0")}_P2.54mm_Vertical`,
+  terminal: (n: number) => `TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-${n}-5.08_1x${String(n).padStart(2, "0")}_P5.08mm_Horizontal`,
+  header: (n: number) => `Connector_PinHeader_2.54mm:PinHeader_1x${String(n).padStart(2, "0")}_P2.54mm_Vertical`,
+};
+
+const q = (s: string) => `"${s.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
+/** A stable UUID-shaped id from a name, so re-exports update the same footprints. */
+function uuidOf(name: string) {
+  let h = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b];
+  for (let i = 0; i < name.length; i++) h = h.map((x, k) => Math.imul(x ^ name.charCodeAt(i), 16777619 + k * 2) >>> 0);
+  const hex = h.map((x) => x.toString(16).padStart(8, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-4${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
+}
+
+/**
+ * The interface board as a KiCad netlist (the S-expression ".net" Eeschema exports, version "E").
+ * In Pcbnew: File → Import → Netlist… brings in the footprints with their nets, ready to place and route.
+ */
+export function kicadNetlist(b: InterfaceBoard, fx: FixtureFile, date = new Date()) {
+  const comps: { ref: string; value: string; footprint: string; part: string; description: string }[] = [
+    ...b.pads.map((p) => ({ ref: p.name, value: `${p.probe} ${p.net}`, footprint: FOOTPRINTS.pad, part: "TestPoint", description: `Wire from probe ${p.probe}` })),
+    ...b.connectors.map((c) => {
+      const n = c.pins.length;
+      const footprint = c.rows === 2 ? FOOTPRINTS.idc(n / 2) : /terminal/i.test(c.part) ? FOOTPRINTS.terminal(n) : FOOTPRINTS.header(n);
+      return { ref: c.ref, value: c.name, footprint, part: c.rows === 2 ? `Conn_02x${String(n / 2).padStart(2, "0")}_Odd_Even` : `Conn_01x${String(n).padStart(2, "0")}`, description: c.part };
+    }),
+  ];
+  const nodes = new Map<string, { ref: string; pin: string; fn: string }[]>();
+  const add = (net: string, ref: string, pin: string, fn: string) => { if (net) (nodes.get(net) ?? nodes.set(net, []).get(net)!).push({ ref, pin, fn }); };
+  for (const p of b.pads) add(p.net, p.name, "1", p.probe);
+  for (const c of b.connectors) for (const p of c.pins) add(p.net, c.ref, String(p.n), p.signal);
+
+  const L: string[] = [];
+  L.push(`(export (version "E")`);
+  L.push(`  (design`);
+  L.push(`    (source ${q(`${fx.board} interface board`)})`);
+  L.push(`    (date ${q(date.toISOString().replace("T", " ").slice(0, 19))})`);
+  L.push(`    (tool "Test Station (primer factory)"))`);
+  L.push(`  (components`);
+  for (const c of comps) {
+    L.push(`    (comp (ref ${q(c.ref)})`);
+    L.push(`      (value ${q(c.value)})`);
+    L.push(`      (footprint ${q(c.footprint)})`);
+    L.push(`      (libsource (lib "Connector_Generic") (part ${q(c.part)}) (description ${q(c.description)}))`);
+    L.push(`      (sheetpath (names "/") (tstamps "/"))`);
+    L.push(`      (tstamps ${q(uuidOf(`${fx.board}/${c.ref}`))}))`);
+  }
+  L.push(`  )`);
+  L.push(`  (nets`);
+  let code = 1;
+  for (const [net, ns] of nodes) {
+    L.push(`    (net (code ${q(String(code++))}) (name ${q(net)})`);
+    L.push(ns.map((n) => `      (node (ref ${q(n.ref)}) (pin ${q(n.pin)}) (pinfunction ${q(n.fn)}))`).join("\n") + ")");
+  }
+  L.push(`  )`);
+  L.push(`)`);
+  return L.join("\n") + "\n";
 }

@@ -8,7 +8,7 @@
 |---|---|
 | **Run** | Scan or type a serial number and press Enter: the sequence runs, each step shows its reading, limits and result, the console shows every command sent (→) and reply (←), and a big banner says PASS or FAIL with the first failure. **Abort** stops at once. On the simulated bench, pick a fault (1V8 low, a short on the supply, silent firmware) to show a failing board. |
 | **Sequence** | Edit the steps: lid closed, power supply, supply current, wait, measure a probe, relay, AC mains, UART send/expect, operator check. Reorder, delete, add. Stop at the first failure, or run everything. Export/import as JSON. Saved per board in the browser. |
-| **Wiring** | The interface board between the probes and the instruments: give each probe a role, see the pinout drawing (hover a net to follow it), the table for each connector, the wire list and every net. Export the pinout and wire list as CSV, and the nets as JSON, or print it. |
+| **Wiring** | The interface board between the probes and the instruments: give each probe a role, see the pinout drawing (hover a net to follow it), the table for each connector, the wire list and every net. Export the pinout and wire list as CSV, the board as a KiCad netlist, the nets as JSON, or print it. |
 | **Bench** | Pick how each instrument is reached, connect serial devices, set SCPI commands, wire each probe to a meter input, see the station diagram and the buying list. |
 
 The side panel shows the fixture, each instrument's state (green connected, amber simulated, red not connected) and this session's runs with first-pass yield. **export CSV** writes one row per step per run.
@@ -28,6 +28,8 @@ Each probe's receptacle is wired to a pad on the interface board, `P<fixture cha
 **Roles** are guessed and then yours to change: GND nets are ground, nets named like a UART (`TX`, `RXD`, `UART_TX`) are UART, the probe whose rail matches the sequence's first supply voltage gets that channel (on the Elk Pi, TP7 on 5VA gets CH1), and the rest are measured. Every probe that isn't ground or unused is also measured on its meter channel, so the power probe is checked too.
 
 **Checks:** a meter channel used twice, a probe with no meter channel, no ground probe, a single ground probe carrying both the supply return and the meter reference (its contact resistance then shows in every reading: add a second ground probe), a supply channel the sequence turns on with nothing wired to it, more than 1.5 A per power probe, measured or relay probes the sequence uses that aren't wired, and with the 3.3 V Numato ADC, a divider (nearest E24 values over 10 k) for every rail over 3 V.
+
+**KiCad.** **KiCad netlist (.net)** writes the board as the S-expression netlist Eeschema exports (version "E"): a one-pin pad `P<n>` per probe and J1–J5, each with a footprint from KiCad's standard libraries (`TestPoint_THTPad_D2.0mm_Drill1.0mm`, `IDC-Header_2x10_P2.54mm_Vertical`, Phoenix MKDS 5.08 mm terminal blocks, 2.54 mm pin headers), and every net with its pins. In the PCB editor, **File → Import → Netlist…** loads it, ready to place and route. Footprint ids are stable, so importing a later export updates the same footprints. The footprint names are in `FOOTPRINTS` in `wiring.ts`, or change them in Pcbnew after import. It's a PCB netlist: Eeschema can't import one, so there's no schematic sheet. All ground probes join one board ground (named after the first ground probe's net). Two different rails on one supply channel is an error.
 
 Wires inside the fixture: 22 AWG red for power, black for ground, 26 AWG blue for measurement, orange for UART, green for relays.
 
@@ -77,13 +79,13 @@ Check specs and prices with the vendors. The station PC needs Chrome or Edge, pl
 | `src/bench.ts` | The `Bench` interface; `SerialLine` (Web Serial), SCPI over serial and over the bridge, the Numato protocol; `SimBench`; `realBench` (real instruments, sim for the rest). |
 | `src/runner.ts` | `runSequence`: steps, limits, stop on failure, interlock, abort, and the safe-off at the end. |
 | `src/App.tsx` | Run, Sequence and Bench pages, the station diagram. |
-| `src/wiring.ts` | `defaultWiring` (roles from nets), `buildInterface` (pads, J1–J5, wires, checks), the pinout and wire list CSVs, the netlist and interface JSON. |
+| `src/wiring.ts` | `defaultWiring` (roles from nets), `buildInterface` (pads, J1–J5, wires, checks), the pinout and wire list CSVs, the netlist, interface JSON and `kicadNetlist`. |
 | `src/WiringPage.tsx` | The Wiring page and the pinout drawing. |
 | `src/equipment.ts` | The buying list. |
 | `scripts/bridge.mjs` | The LAN bridge. |
 | `scripts/make-sample.ts` | Regenerates `public/samples/elkpi-fixture.json` with Fixture Lab's own code. |
 
-`npm run check:station -w apps/test-station` runs 21 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA.
+`npm run check:station -w apps/test-station` runs 31 checks. On the simulated bench: rail voltages from net names, a good board passes, each fault fails at the right step, Abort stops, and the supply is always switched off. On the interface board: guessed roles, J1–J3 pins, the open VCC, the single-ground warning, the netlist, and the errors for an unwired supply channel and a doubled meter channel, plus the divider for 12VA. The KiCad netlist is parsed back: balanced, version E, a footprint per pad and connector with unique ids, the same nets and GND nodes as the board, escaping, and the same output twice. It hasn't been opened in KiCad itself yet.
 
 ## Not tested on hardware yet
 

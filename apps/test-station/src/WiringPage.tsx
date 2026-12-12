@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { FixtureFile, Sequence, Station } from "./model";
-import { buildInterface, defaultWiring, interfaceJson, pinoutCsv, wireListCsv, netlist, ROLES, type Role, type Wiring, type Connector, type Pad } from "./wiring";
+import { buildInterface, defaultWiring, interfaceJson, pinoutCsv, wireListCsv, netlist, kicadNetlist, ROLES, type Role, type Wiring, type Connector, type Pad } from "./wiring";
 
 function download(name: string, text: string, type = "text/plain") {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -60,8 +60,9 @@ export function WiringPage({ fx, seq, st, setSt }: { fx: FixtureFile; seq: Seque
             <button className="lab-open small" onClick={() => download(`${base}-interface-pinout.csv`, pinoutCsv(board), "text/csv")}>Pinout CSV</button>
             <button className="lab-open small" onClick={() => download(`${base}-wire-list.csv`, wireListCsv(board), "text/csv")}>Wire list CSV</button>
             <button className="lab-open small" onClick={() => download(`${base}-interface.json`, interfaceJson(board, fx), "application/json")}>Interface JSON (nets)</button>
+            <button className="lab-open small" onClick={() => download(`${base}-interface.net`, kicadNetlist(board, fx), "text/plain")}>KiCad netlist (.net)</button>
             <button className="lab-open small" onClick={() => window.print()}>Print</button>
-            <p className="ts-note">The JSON lists every net and the pads and pins it touches: the start of the interface PCB's schematic.</p>
+            <p className="ts-note">KiCad: in the PCB editor, <b>File → Import → Netlist…</b> brings in a pad per probe and J1–J5 with their nets and standard-library footprints, ready to place and route. The JSON has the same nets for other tools.</p>
           </div>
         </section>
       </div>

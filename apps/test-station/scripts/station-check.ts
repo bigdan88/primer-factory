@@ -4,7 +4,7 @@ import { readFileSync } from "fs";
 import { readFixture, defaultSequence, defaultStation, nominal, type Fault } from "../src/model";
 import { SimBench } from "../src/bench";
 import { runSequence } from "../src/runner";
-import { defaultWiring, buildInterface, netlist, pinoutCsv } from "../src/wiring";
+import { defaultWiring, buildInterface, netlist, pinoutCsv, kicadNetlist } from "../src/wiring";
 
 let fails = 0;
 const ok = (c: boolean, what: string) => { console.log(`${c ? "ok  " : "FAIL"} ${what}`); if (!c) fails++; };
@@ -65,5 +65,44 @@ const numato = buildInterface(fx, w, { ...st, meter: { ...st.meter, link: "numat
 ok(numato.checks.some((c) => /TP8 \(12VA\).*33k over 10k/.test(c.text)), `divider suggested for 12VA on a 3.3 V ADC (${numato.checks.find((c) => /TP8/.test(c.text))?.text.slice(0, 80)})`);
 const dupe = buildInterface(fx, w, { ...st, meter: { ...st.meter, map: { ...st.meter.map, TP2: "101" } } }, seq);
 ok(dupe.checks.some((c) => c.level === "error" && /101/.test(c.text)), "error on a meter channel used twice");
+
+/* KiCad netlist: parse it back and compare with the board */
+type Sx = string | Sx[];
+function parse(text: string): Sx {
+  let i = 0;
+  const ws = () => { while (/\s/.test(text[i])) i++; };
+  const read = (): Sx => {
+    ws();
+    if (text[i] === "(") { i++; const out: Sx[] = []; for (;;) { ws(); if (text[i] === ")") { i++; return out; } if (i >= text.length) throw new Error("unbalanced"); out.push(read()); } }
+    if (text[i] === '"') { let s = ""; i++; while (text[i] !== '"') { if (text[i] === "\\") i++; s += text[i++]; if (i >= text.length) throw new Error("open string"); } i++; return s; }
+    let s = ""; while (i < text.length && !/[\s()]/.test(text[i])) s += text[i++]; return s;
+  };
+  const r = read(); ws();
+  if (i !== text.length) throw new Error(`trailing text at ${i}`);
+  return r;
+}
+const kids = (x: Sx, tag: string) => (Array.isArray(x) ? x.filter((c): c is Sx[] => Array.isArray(c) && c[0] === tag) : []);
+const val = (x: Sx[], tag: string) => (kids(x, tag)[0]?.[1] as string) ?? "";
+const net = kicadNetlist(ib, fx, new Date(0));
+let tree: Sx = [];
+try { tree = parse(net); ok(true, "KiCad netlist parses as one balanced S-expression"); } catch (e) { ok(false, `KiCad netlist parses (${(e as Error).message})`); }
+const root = tree as Sx[];
+ok(root[0] === "export" && kids(root, "version")[0]?.[1] === "E", "export, version E");
+const comps = kids(kids(root, "components")[0] ?? [], "comp");
+ok(comps.length === ib.pads.length + ib.connectors.length, `one footprint per pad and connector (${comps.length})`);
+const j1c = comps.find((c) => val(c, "ref") === "J1")!;
+ok(val(j1c, "footprint") === "Connector_IDC:IDC-Header_2x10_P2.54mm_Vertical", `J1 footprint ${val(j1c, "footprint")}`);
+ok(new Set(comps.map((c) => val(c, "tstamps"))).size === comps.length, "every footprint has its own id");
+ok(kicadNetlist(ib, fx, new Date(0)) === net, "the same board exports the same file");
+const knets = kids(kids(root, "nets")[0] ?? [], "net");
+const gnd = knets.find((n) => val(n, "name") === "GND")!;
+const gndNodes = kids(gnd, "node").map((n) => `${val(n, "ref")}.${val(n, "pin")}`);
+const mine = (nets.get("GND") ?? []).map((n) => (n.includes(".") ? n : `${n}.1`));
+ok(gndNodes.length === mine.length && mine.every((n) => gndNodes.includes(n)), `GND has the same ${mine.length} nodes as the board`);
+ok(knets.length === nets.size, `same number of nets (${knets.length})`);
+const quoted = kicadNetlist({ ...ib, pads: [{ ...ib.pads[0], probe: 'TP"1', net: "A\\B" }] }, fx, new Date(0));
+try { parse(quoted); ok(true, "quotes and backslashes in names are escaped"); } catch { ok(false, "quotes and backslashes in names are escaped"); }
+const short = buildInterface(fx, { ...w, TP4: "power1" }, st, seq);
+ok(short.checks.some((c) => c.level === "error" && /shorts them together/.test(c.text)), "error when one supply channel feeds two different nets");
 
 process.exit(fails ? 1 : 0);
