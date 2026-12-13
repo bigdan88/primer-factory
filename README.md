@@ -14,11 +14,22 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 | [apps/test-station](apps/test-station) | Runs a board test from the browser, per project with its build (PB1… FOT, EB, PP, MB, MP) and board version recorded on every run: power supply, DAQ, relays, UART, AC mains; sequence editor, interface board pinout and wire list, hardware kits and bring-up checks, a locked operator screen (barcode scan, start on lid close, PIN), per-channel calibration, pass/fail, run history with first-pass yield, failure Pareto and Cpk, CSV report; a setup checklist, guided tour and hover explanations. Reads Fixture Lab's fixture.json | https://test-station-seven.vercel.app |
 | [apps/device-lab](apps/device-lab) | Open a STEP device and take it apart, with labels and section cuts | https://device-lab-taupe.vercel.app |
 | [apps/circuit-lab](apps/circuit-lab) | Wire circuits, adjust component values and compare simulated voltages and currents | Included in the hub build |
+| [apps/motor-lab](apps/motor-lab) | Step through three-phase commutation, compare sine and six-step current, and find stall on a torque–speed curve | Included in the hub build |
+| [apps/battery-lab](apps/battery-lab) | Configure a pack, weaken a group and compare charge, voltage and runtime before and after balancing | Included in the hub build |
+| [apps/power-electronics-lab](apps/power-electronics-lab) | Trace current paths, ripple, saturation and loss in buck, boost and inverting buck–boost converters | Included in the hub build |
 | [apps/primer-hub](apps/primer-hub) | The central page linking every demo | https://primer-hub-wine.vercel.app |
 
 ## Preview the whole suite
 
-Run `npm ci`, then `npm run build -w apps/primer-hub` and `npm run preview -w apps/primer-hub`. The hub's dist directory includes the eight workspaces as separate relative pages with their own sample files. Standalone builds still link back to the public hub. Use Node 24 to run `npm test -w apps/circuit-lab`.
+Run `npm ci`, then `npm run build -w apps/primer-hub` and `npm run preview -w apps/primer-hub`. The hub's dist directory includes all eleven demos as separate relative pages with their own sample files. Standalone builds still link back to the public hub. Use Node 24 to run `npm test --workspaces --if-present`.
+
+## Model notes
+
+Each of the three new labs includes play, pause, stepping, plot inspection and a **Model notes** dialog. All calculations run locally. They illustrate behavior with simplified parameters and omit hardware limits.
+
+- **Motor Lab** combines a steady-state [DC equivalent motor model](https://ctms.engin.umich.edu/CTMS/index.php?example=MotorSpeed&section=SystemModeling) with a separate [three-phase commutation illustration](https://www.ti.com/lit/ml/slyp711/slyp711.pdf#page=17). Changing the drive shape keeps the mean motor constants fixed.
+- **Battery Lab** uses a simplified [equivalent circuit](https://www.mathworks.com/help/simscape-battery/ref/batteryequivalentcircuit.html) for each group with an illustrative voltage curve, series resistance and ideal charge redistribution before a run. Health is an input. The model stops at the first full or empty group.
+- **Power Electronics Lab** has three selectable [converter topologies](https://www.ti.com/lit/eb/slyu036a/slyu036a.pdf#page=29). A periodic solver estimates ripple and losses under a small-ripple approximation. Use Circuit Lab for free wiring.
 
 ## Knowledge base
 

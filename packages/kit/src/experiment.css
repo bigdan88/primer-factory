@@ -1,0 +1,646 @@
+body:has(.experiment) {
+  overflow: auto;
+}
+.experiment {
+  max-width: 1780px;
+  margin: auto;
+  min-height: 100dvh;
+  padding: 14px 22px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  font: 450 14px/1.45 var(--font-body);
+  --wire: #127773;
+}
+[data-theme="dark"] .experiment {
+  --wire: #5fddc6;
+}
+.experiment :is(h2, h3, p) {
+  margin: 0;
+}
+.experiment h2 {
+  font: 700 20px/1.15 var(--display);
+  letter-spacing: -0.045em;
+}
+.xp-actions,
+.xp-title,
+.xp-transport,
+.xp-meters,
+.xp-graph-head,
+.xp-graph-head > div,
+.xp-control > span,
+.xp-try small {
+  display: flex;
+  align-items: center;
+}
+.xp-actions {
+  margin-left: auto;
+  gap: 9px;
+}
+.experiment button {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  font-weight: 650;
+  font-size: 13px;
+}
+.experiment button:disabled {
+  opacity: 0.48;
+  cursor: default;
+}
+.experiment :is(button, a, input):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+.xp-actions button,
+.xp-step,
+.xp-try button,
+.xp-primary {
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  height: 36px;
+  padding-inline: 12px;
+  box-shadow: var(--shadow);
+}
+.xp-actions .gallery-theme {
+  padding: 0;
+}
+.xp-actions button:hover,
+.xp-step:hover,
+.xp-try button:hover {
+  background: var(--wash);
+}
+.xp-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(310px, 24vw, 390px);
+  grid-template-rows: minmax(500px, 1fr) clamp(213px, 26vh, 315px);
+  gap: 16px;
+  flex: 1;
+}
+.xp-box {
+  border: 1px solid var(--line-2);
+  border-radius: 15px;
+  box-shadow: var(--shadow);
+  background: var(--card);
+  overflow: hidden;
+  min-width: 0;
+}
+.xp-view {
+  display: grid;
+  grid-template-rows: auto minmax(310px, 1fr) auto auto;
+}
+.xp-title {
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+  justify-content: space-between;
+  gap: 9px;
+}
+.xp-status {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  text-align: right;
+  font: 600 12px var(--technical);
+  color: var(--wire);
+}
+.xp-status::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: currentColor;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px #21bba42b;
+}
+.experiment .xp-zoom {
+  display: none;
+}
+.xp-canvas {
+  position: relative;
+  min-width: 0;
+}
+.xp-paper {
+  height: 100%;
+  --rule: color-mix(in srgb, var(--ink) 6%, transparent);
+  position: relative;
+  min-width: 0;
+  isolation: isolate;
+  background-color: color-mix(in srgb, var(--wash) 67%, var(--card));
+  background-image:
+    linear-gradient(var(--rule) 1px, transparent 1px), linear-gradient(90deg, var(--rule) 1px, transparent 1px);
+  background-size: 22px 22px;
+  background-position: center;
+}
+.xp-paper > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  user-select: none;
+}
+.xp-paper svg text {
+  font-family: var(--technical);
+  stroke: none;
+}
+.xp-paper svg [role="button"] {
+  cursor: pointer;
+}
+.xp-paper svg [role="button"]:focus-visible {
+  outline: 2px solid var(--signal);
+}
+.xp-transport {
+  gap: 14px;
+  padding: 11px 18px;
+  border-block: 1px solid var(--line);
+}
+.xp-transport output {
+  font: 600 12px var(--technical);
+  min-width: 11ch;
+  text-align: right;
+}
+.xp-primary {
+  width: 90px;
+  color: var(--card);
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.xp-transport button {
+  flex: none;
+}
+.experiment input[type="range"] {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0;
+  height: 19px;
+  accent-color: var(--wire);
+  cursor: pointer;
+  touch-action: pan-y;
+}
+.xp-meters {
+  padding: 14px 0;
+}
+.xp-meters > div {
+  flex: 1;
+  padding: 0 20px;
+}
+.xp-meters > div + div {
+  border-left: 1px dashed var(--line-2);
+}
+.xp-meters small,
+.xp-try small {
+  display: block;
+  font: 650 11px var(--technical);
+  color: var(--ink-2);
+  letter-spacing: 0.065em;
+  text-transform: uppercase;
+}
+.xp-meters b {
+  display: block;
+  font: 700 clamp(20px, 1.8vw, 29px) / 1.25 var(--display);
+  letter-spacing: -0.045em;
+  margin-top: 4px;
+  font-variant-numeric: tabular-nums;
+}
+.xp-meters > div:first-child b {
+  color: var(--wire);
+}
+.xp-side {
+  min-height: min-content;
+  display: flex;
+  flex-direction: column;
+  grid-column: 2;
+  grid-row: 1/3;
+}
+.xp-side .xp-title {
+  background: var(--wash);
+}
+.xp-settings {
+  padding: clamp(14px, 1.28vw, 22px);
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: clamp(13px, 1.8vh, 24px);
+}
+.xp-control > span,
+.xp-options > span {
+  font: 650 14px var(--font-body);
+  justify-content: space-between;
+}
+.xp-control {
+  display: grid;
+  gap: 5px;
+}
+.xp-control output {
+  padding: 3px 7px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font: 600 12px var(--technical);
+  background: var(--sheet);
+}
+.xp-options > div {
+  margin-top: 7px;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: var(--sheet);
+  padding: 3px;
+  display: flex;
+  gap: 3px;
+}
+.xp-options button {
+  flex: 1;
+  min-width: 0;
+  border-radius: 6px;
+  padding: 7px 2px;
+  font-size: 13px;
+}
+.xp-options button:hover {
+  background: var(--wash);
+}
+.xp-options button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--card);
+}
+.xp-side .xp-try {
+  margin-top: auto;
+  padding: 15px;
+  background: color-mix(in srgb, #ffb47b 27%, var(--card));
+  border-radius: 10px;
+}
+.xp-try small {
+  display: flex;
+  gap: 6px;
+  color: var(--ink);
+  margin-bottom: 7px;
+}
+.xp-try p {
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.xp-try button {
+  height: 31px;
+  margin-top: 10px;
+  font-size: 12px;
+}
+.xp-detail {
+  color: var(--ink-2);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.xp-plots {
+  grid-column: 1;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  min-height: 0;
+}
+.xp-graph {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  border-radius: 15px;
+  box-shadow: var(--shadow);
+  background: #152339;
+  color: #fff5df;
+  padding: 16px 18px 12px;
+}
+.xp-graph-head {
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+.xp-graph h3 {
+  font: 700 17px/1.2 var(--display);
+  letter-spacing: -0.03em;
+}
+.xp-graph-head > div {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.xp-graph-head span {
+  font: 550 11px var(--technical);
+}
+.xp-plot {
+  position: relative;
+  margin: 0 16px 22px 43px;
+  flex: 1;
+  font: 500 10.5px var(--technical);
+  color: #b5c6dc;
+  background: #101e31;
+  border-radius: 4px;
+  touch-action: pan-y;
+}
+.xp-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  position: absolute;
+}
+.xp-plot span,
+.xp-cursor,
+.xp-cursor i,
+.xp-hover {
+  position: absolute;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.xp-x {
+  top: calc(100% + 7px);
+  transform: translateX(-50%);
+}
+.xp-y {
+  right: calc(100% + 7px);
+  transform: translateY(-50%);
+}
+.xp-cursor {
+  top: 0;
+  bottom: 0;
+  border-left: 1px dashed #fef7e399;
+}
+.xp-cursor i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translate(-55%, -50%);
+  box-shadow: 0 0 0 2px #142036;
+}
+.xp-hover {
+  transform: translateX(-50%);
+  color: #152339;
+  background: #fff6e7;
+  border-radius: 5px;
+  padding: 2px 5px;
+  top: 2px;
+}
+.experiment dialog {
+  width: min(520px, 92vw);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 15px;
+  border: 1px solid var(--line-2);
+  padding: 0;
+}
+.experiment dialog::backdrop {
+  background: #15233990;
+}
+.experiment dialog > div {
+  padding: 25px;
+}
+.experiment dialog button {
+  float: right;
+}
+.experiment dialog p {
+  margin-top: 14px;
+  line-height: 1.6;
+}
+@media (min-width: 1001px) and (max-height: 1000px) {
+  .xp-settings {
+    gap: clamp(8px, calc(5vh - 35px), 15px);
+    padding: 14px;
+  }
+  .xp-control {
+    gap: 2px;
+  }
+  .xp-options > div {
+    margin-top: 4px;
+  }
+  .xp-side .xp-try {
+    padding: 12px;
+  }
+  .xp-try p {
+    line-height: 1.38;
+  }
+}
+@media (min-width: 1001px) and (max-height: 860px) {
+  .xp-options button {
+    padding-block: 4px;
+  }
+  .xp-options > div {
+    margin-top: 2px;
+  }
+  .xp-control output {
+    padding-block: 1px;
+  }
+  .xp-try button {
+    margin-top: 5px;
+  }
+  .xp-try small {
+    margin-bottom: 3px;
+  }
+  .xp-side .xp-try {
+    padding: 9px;
+  }
+  .xp-try p,
+  .xp-detail {
+    font-size: 12.5px;
+    line-height: 1.36;
+  }
+
+  .experiment {
+    padding: 9px 14px 14px;
+    gap: 10px;
+  }
+  .xp-layout {
+    gap: 10px;
+    grid-template-rows: minmax(448px, 1fr) 194px;
+  }
+  .xp-settings {
+    gap: 7px;
+    padding: 11px 14px;
+  }
+  .xp-meters {
+    padding: 10px 0;
+  }
+  .xp-transport {
+    padding-block: 8px;
+  }
+  .xp-view {
+    grid-template-rows: auto minmax(260px, 1fr) auto auto;
+  }
+  .xp-title {
+    padding-block: 11px;
+  }
+}
+@media (max-width: 1140px) {
+  .xp-meters > div {
+    padding: 0 12px;
+  }
+  .experiment {
+    padding-inline: 12px;
+  }
+  .xp-graph {
+    padding: 13px;
+  }
+  .xp-graph-head > div {
+    gap: 7px;
+  }
+  .xp-layout {
+    gap: 12px;
+  }
+}
+@media (max-width: 1000px) {
+  .xp-layout {
+    display: flex;
+    flex-direction: column;
+  }
+  .xp-view {
+    grid-template-rows: auto clamp(310px, 48vw, 460px) auto auto;
+  }
+  .xp-settings {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: center;
+  }
+  .xp-plots {
+    height: 231px;
+    order: 2;
+  }
+  .xp-try {
+    grid-column: 1/-1;
+  }
+  .xp-actions button span {
+    display: none;
+  }
+  .experiment .lab-head p {
+    display: none;
+  }
+}
+@media (max-width: 700px) {
+  .experiment .xp-zoom {
+    display: flex;
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    gap: 4px;
+    font-size: 11px;
+    background: var(--card);
+    border: 1px solid var(--line-2);
+    border-radius: 7px;
+    padding: 4px 7px;
+  }
+  .xp-paper[data-zoom="true"] {
+    overflow-x: auto;
+  }
+  .xp-paper[data-zoom="true"] > svg {
+    width: max(100%, 660px);
+  }
+  .xp-view:has([data-zoom="true"]) {
+    grid-template-rows: auto 345px auto auto;
+  }
+
+  .experiment {
+    padding: 10px;
+    gap: 10px;
+  }
+  .experiment .lab-head {
+    padding: 0 0 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .xp-actions {
+    gap: 5px;
+  }
+  .xp-actions button {
+    width: 33px;
+    padding: 0;
+  }
+  .xp-actions .hub-link {
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .experiment .gallery-mark {
+    width: 52px;
+  }
+  .xp-title {
+    padding: 11px 13px;
+  }
+  .xp-title h2 {
+    font-size: 17px;
+  }
+  .xp-status {
+    font-size: 10px;
+  }
+  .xp-view {
+    grid-template-rows: auto clamp(230px, 62vw, 355px) auto auto;
+  }
+  .xp-meters {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 14px 0;
+    padding: 12px 0;
+  }
+  .xp-meters > div:nth-child(3) {
+    border: 0;
+  }
+  .xp-transport {
+    padding: 9px 10px;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .xp-transport output {
+    margin-left: auto;
+    min-width: auto;
+    font-size: 11px;
+  }
+  .xp-transport input {
+    order: 5;
+    flex: 1 0 100%;
+  }
+  .xp-plots {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .xp-graph {
+    height: 220px;
+  }
+  .xp-control {
+    grid-column: 1/-1;
+  }
+  .xp-control > span {
+    font-size: 13px;
+  }
+  .xp-control output {
+    font-size: 11px;
+  }
+  .xp-options,
+  .xp-detail {
+    grid-column: 1/-1;
+  }
+  .xp-settings {
+    gap: 14px;
+  }
+}
+@media (max-width: 510px) {
+  .experiment .lab-head h1 {
+    font-size: 21px;
+  }
+  .xp-actions {
+    width: 100%;
+    margin: 0;
+  }
+  .xp-actions button {
+    width: auto;
+    padding: 0 8px;
+    font-size: 12px;
+  }
+  .xp-actions button span {
+    display: inline;
+  }
+  .xp-actions .hub-link {
+    margin-left: auto;
+  }
+  .xp-actions button.gallery-theme {
+    width: 32px;
+    padding: 0;
+  }
+}
+@media (max-width: 375px) {
+  .xp-actions button span {
+    display: none;
+  }
+  .xp-settings {
+    grid-template-columns: 1fr;
+  }
+}

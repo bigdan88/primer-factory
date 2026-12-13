@@ -24,6 +24,36 @@ const mark = (children: ReactNode) => (
 
 export const DEMOS: Demo[] = [
   {
+    slug: "motor-lab",
+    title: "Motor Lab",
+    kind: "Lab",
+    summary: "See the windings switch and explore how load, voltage and pole count affect a motor.",
+    blurb: "Run a permanent-magnet motor in slow motion. Follow the electrical cycle and find the operating point on a torque–speed curve.",
+    items: ["Six-step commutation","Sinusoidal drive","Rotating field","Torque and speed","Stall"],
+    url: "./motor-lab/index.html",
+    logo: null,
+  },
+  {
+    slug: "battery-lab",
+    title: "Battery Lab",
+    kind: "Lab",
+    summary: "Arrange cells in series and parallel, then watch the weakest group limit the pack.",
+    blurb: "Build a virtual pack. Select a group to change its starting charge and health. Compare group voltage and remaining charge through a full charge or discharge.",
+    items: ["Pack configuration","Cell aging","State of charge","Group imbalance","Balancing"],
+    url: "./battery-lab/index.html",
+    logo: null,
+  },
+  {
+    slug: "power-electronics-lab",
+    title: "Power Electronics Lab",
+    kind: "Lab",
+    summary: "Trace current through a switching converter and measure ripple and losses.",
+    blurb: "Choose a buck, boost or inverting buck–boost stage. Step through the switch states and see how the inductor, capacitor and load affect the output.",
+    items: ["Switching paths","Duty cycle","Continuous and discontinuous conduction","Saturation","Losses"],
+    url: "./power-electronics-lab/index.html",
+    logo: null,
+  },
+  {
     slug: "circuit-lab",
     title: "Circuit Lab",
     kind: "Lab",

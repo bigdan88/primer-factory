@@ -7,6 +7,6 @@ export const inSuite = typeof __PRIMER_HUB__ === "string";
 export const HUB_URL =
   typeof __PRIMER_HUB__ === "string"
     ? __PRIMER_HUB__
-    : typeof location !== "undefined" && location.pathname.endsWith("/circuit-lab/index.html")
+    : typeof location !== "undefined" && /\/(circuit|motor|battery|power-electronics)-lab\/index\.html$/.test(location.pathname)
       ? "../index.html"
       : "https://primer-hub-wine.vercel.app";

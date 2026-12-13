@@ -1,3 +1,6 @@
+[data-demo="motor-lab"] { --tint: #bde5de; }
+[data-demo="battery-lab"] { --tint: #f8d3ab; }
+[data-demo="power-electronics-lab"] { --tint: #cbcffa; }
 /* Shared drafting-paper surfaces for lessons and lab workspaces. */
 [data-demo="circuit-lab"] {
   --tint: #aee4d5;

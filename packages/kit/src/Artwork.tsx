@@ -388,7 +388,132 @@ function CircuitArt() {
   );
 }
 
+function MotorMark() {
+  return (
+    <g>
+      <path d="M88 133l117 34 100-43-126-36Z" fill={ink} stroke="none" opacity=".12" />
+      {row(3).map((i) => (
+        <g key={i}>
+          <Cable
+            color={[orange, teal, "#f4bc58"][i]}
+            d={`M201 ${64 + 18 * i} Q242 ${39 + 18 * i} 276 ${64 + 18 * i}l18 7`}
+          />
+          <path transform={`translate(292 ${71 + 18 * i}) rotate(18)`} d="M-5-5H6V-3h14v6H6v2H-5Z" fill="#efbc57" />
+        </g>
+      ))}
+      <g transform="translate(148 96) rotate(-18) scale(.84 1)">
+        <path d="M0-71h50a71 71 0 0 1 0 142H0Z" fill="#499c99" />
+        {row(4).map((i) => (
+          <path key={i} d={`M${9 + i * 10}-71a71 71 0 0 1 0 142`} fill="none" strokeWidth="3" />
+        ))}
+        <circle r="72" fill="#a5e0ce" />
+        <circle r="63" fill="#37495c" />
+        {row(6).map((i) => (
+          <g key={i} transform={`rotate(${i * 60})`}>
+            <rect x="-15" y="-61" width="30" height="23" rx="4" fill="#f69853" />
+            {row(4).map((k) => (
+              <path key={k} d={`M-14 ${-57 + k * 5}h28`} strokeWidth="1.5" />
+            ))}
+            <circle cy="-67" r="2.5" fill={cream} />
+          </g>
+        ))}
+        <circle r="36" fill={orange} />
+        <path d="M0-36a36 36 0 0 1 0 72Z" fill="#60b9d9" />
+        <circle r="19" fill={cream} />
+        <path d="M0-12h-46v24H0a12 12 0 0 0 0-24Z" fill="#98abb5" />
+        <path d="M-45-7h46" stroke={cream} />
+        <circle cx="-46" r="12" fill="#c9d5ce" />
+      </g>
+    </g>
+  );
+}
+function BatteryMark() {
+  return (
+    <g>
+      <path d="M67 136l150 36 85-38-140-35Z" fill={ink} stroke="none" opacity=".15" />
+      {row(2).map((j) =>
+        row(3).map((i) => (
+          <g key={i + "-" + j} transform={`translate(${144 + 55 * i - 40 * j} ${26 + 10 * i + 25 * j})`}>
+            <path d="M-26 0v82a26 11 0 0 0 52 0V0Z" fill="#adb7ae" />
+            <path d="M-26 4v70a26 11 0 0 0 52 0V4Z" fill={i === 1 ? "#42bbb1" : "#20918a"} />
+            <path d="M-18 16v58" stroke="#a4e3be" strokeWidth="4" />
+            {j === 1 && (
+              <g transform="translate(-2 48) rotate(9)">
+                <rect x="-8" y="-11" width="25" height="26" rx="4" fill={cream} />
+                <path d="M8-9L-2 4h7l-2 8L13-2H6Z" fill={orange} strokeWidth="1" />
+              </g>
+            )}
+            <ellipse rx="26" ry="11" fill="#bccbc4" />
+            <ellipse rx="18" ry="7" fill={ink} />
+            <ellipse cy="-3" rx="11" ry="5" fill={cream} />
+          </g>
+        )),
+      )}
+      {row(3).map((i) => (
+        <g key={i} transform={`translate(${144 + 55 * i} ${23 + 10 * i})`}>
+          <path d="M-7-3l-40 25q-4 4 13 6L6 3Q12-1-7-3Z" fill="#f9bd6f" strokeWidth="1.5" />
+          <circle r="2" fill={ink} />
+          <circle cx="-40" cy="25" r="2" fill={ink} />
+        </g>
+      ))}
+    </g>
+  );
+}
+function ConverterMark() {
+  return (
+    <g>
+      <path d="M55 111l151 55 107-51-152-47Z" fill={ink} opacity=".16" stroke="none" />
+      <path d="M52 94l97-44 161 36v10L205 151 52 105Z" fill="#265163" />
+      <path d="M52 94l97-44 161 36-105 55Z" fill="#17867d" />
+      <path d="M74 94l71 22 24-12 45 13 61-29m-121 34 16-8 40 11 64-32" stroke="#8ccdad" strokeWidth="1.4" />
+      {row(6).map((i) => (
+        <path
+          key={i}
+          transform={`translate(${111 + 10 * i} ${52 + 2.5 * i})`}
+          d="M0 27V-26l25-11 6 2v55L6 33 0 31Z M6 33v-57l25-11M6-24l-6-2"
+          fill="#627585"
+          strokeWidth="1.5"
+        />
+      ))}
+      {[0, 1].map((i) => (
+        <g key={i} transform={`translate(${185 + i * 40} ${50 + i * 9})`}>
+          <path d="M-17 0v32a17 7 0 0 0 34 0V0Z" fill="#314867" />
+          <path d="M-10 6v29" stroke="#8bafb9" strokeWidth="4" />
+          <ellipse rx="17" ry="8" fill="#ccdbd9" />
+          <path d="M-7-3l14 6m-14 0 14-6" strokeWidth="1.5" />
+        </g>
+      ))}
+      <g transform="translate(159 86)">
+        <ellipse cy="8" rx="37" ry="19" stroke={ink} strokeWidth="25" />
+        <ellipse rx="37" ry="19" stroke="#dc6b34" strokeWidth="23" />
+        {row(20).map((i) => {
+          const a = (i * Math.PI) / 10;
+          return (
+            <path
+              key={i}
+              d={`M${24 * Math.cos(a)} ${8 * Math.sin(a)}L${49 * Math.cos(a)} ${31 * Math.sin(a)}v${i < 11 ? 8 : 0}`}
+              stroke={i % 2 ? ink : "#ffb067"}
+              strokeWidth="3"
+            />
+          );
+        })}
+      </g>
+      {row(2).map((i) => (
+        <g key={i} transform={`translate(${245 + i * 18} ${84 - i * 8})`}>
+          <path d="M0 0l18-8 20 5v23l-18 9-20-6Z" fill="#4a9ec1" />
+          <path d="M0 0l20 5 18-8-20-5Z" fill="#9bd3d9" />
+          <path d="M20 5v24M24 10l10-5v11l-10 5Z" fill={ink} />
+          <ellipse cx="18" cy="-2" rx="5" ry="2" fill={cream} />
+        </g>
+      ))}
+    </g>
+  );
+}
+
 const illustrations: Record<string, ReactNode> = {
+  "motor-lab": <MotorMark />,
+  "battery-lab": <BatteryMark />,
+  "power-electronics-lab": <ConverterMark />,
   "learn-power-supplies": <Instrument />,
   "learn-git": <History />,
   "learn-arduino": <Board color="#128da0" />,
