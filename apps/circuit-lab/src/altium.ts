@@ -250,6 +250,7 @@ function symbol(
     case "lamp":
     case "dc":
     case "ac":
+    case "current":
     case "pulse":
       line([-30, 0], [-23, 0]);
       line([23, 0], [30, 0]);
@@ -258,6 +259,11 @@ function symbol(
         line([-15, 0], [-5, 0]);
         line([-10, -5], [-10, 5]);
         line([10, -5], [10, 5]);
+      }
+      if (k === "current") {
+        line([-14, 0], [14, 0]);
+        line([6, -7], [14, 0]);
+        line([6, 7], [14, 0]);
       }
       if (k === "lamp") {
         line([-16, -16], [16, 16]);

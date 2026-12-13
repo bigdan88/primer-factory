@@ -66,8 +66,17 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
   );
   const [{ line: a, unit: ua }, { line: b, unit: ub }] = signals;
   const mixed = !!(a && b && ua !== ub);
-  const time = (i: number) => +(i * r.dt * 1000).toFixed(3);
   const length = (b || a || []).length;
+  const duration = r.dt * (length - 1);
+  const [scale, timeUnit] =
+    duration >= 1
+      ? ([1, "s"] as const)
+      : duration >= 0.001
+        ? ([1e3, "ms"] as const)
+        : duration >= 1e-6
+          ? ([1e6, "µs"] as const)
+          : ([1e9, "ns"] as const);
+  const time = (i: number) => +(i * r.dt * scale).toPrecision(4) + " " + timeUnit;
   useEffect(() => {
     setRef(undefined);
     pin(undefined);
@@ -234,13 +243,13 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
                 className={i === 0 || i === 5 || i === 2 ? "x-label" : "x-label alt"}
                 style={{ left: 20 * i + "%" }}
               >
-                {time(((length - 1) * i) / 5)} ms
+                {time(((length - 1) * i) / 5)}
               </span>
             ))}
             {j !== undefined && (
               <strong style={{ left: Math.max(22, Math.min(78, pct! * 100)) + "%" }}>
                 {fixed !== undefined ? "◆ " : ""}
-                {time(j)} ms {a && <i>A {fmt(a[j], ua)}</i>} {b && <i>B {fmt(b[j], ub)}</i>}
+                {time(j)} {a && <i>A {fmt(a[j], ua)}</i>} {b && <i>B {fmt(b[j], ub)}</i>}
               </strong>
             )}
           </div>

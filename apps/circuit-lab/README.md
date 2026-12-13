@@ -1,6 +1,38 @@
-# Circuit Lab
+# Circuit Lab 2.0
 
 Run `npm run dev -w apps/circuit-lab` at the repo root. Select a starting example or Blank sheet. Click or drag parts onto the grid and connect dots by dragging or clicking pairs. Reuse a dot to make a branch. Crossings are unconnected. Click a wire to cut it. Select a part to change its value, press R to rotate, or Delete to remove. The browser remembers the current circuit. The Power Supplies links get separate saved workspaces.
+
+## A short experiment
+
+1. Choose **Full-wave power supply** and watch channel B across R1. In **Faults**, open C1. The dashed trace keeps the healthy circuit visible. The load now loses voltage between rectified peaks.
+2. Clear the fault, then open **Monte Carlo**. Choose **Ripple p-p**, change C1 tolerance to 20% and run 100 builds. Adjust the pass limits or inspect the highest-ripple build. Applying it changes component values on the schematic. Undo restores the originals.
+3. In **Thermal**, select R1 and vary the ambient temperature and cooling. Follow **Show board temperatures** to see that result on the assembly. Choose a pin to highlight its net.
+4. Try **Import SPICE** with the included RC low-pass. In **Bode plot**, the half-power point is near 1.59 kHz. Change R1 to 2 kΩ and run the sweep again. The cutoff moves to about 796 Hz.
+
+## Projects and netlists
+
+**Projects** saves named copies in this browser and reads and writes versioned `.circuit.json` files. The project contains the schematic, probes, individual component tolerances, package settings and active faults. Analysis results and run controls are temporary. Use CSV for numerical results. Sharing encodes the project in the link fragment. Anyone with the link can read it. Shared links leave the normal autosaved workspace untouched. For offline use or long links, send the project file instead.
+
+**Import SPICE** takes pasted text or a local netlist. Use node 0 for the reference. Begin a title with `*` or `.title` to disambiguate it from a part. Preview shows model substitutions and skipped directives before replacing the sheet. Imported node names are attached to a pin on each net.
+
+```spice
+* RC low-pass
+Vin in 0 AC 1
+R1 in out 1k
+C1 out 0 100n
+.ac dec 50 10 1Meg
+.end
+```
+
+The reader implements a subset of [ngspice netlist syntax](https://ngspice.sourceforge.io/docs/ngspice-manual.pdf#page=93). R, L and C values are in ohms, henries and farads. M is milli and Meg is mega. It accepts DC current sources and DC, AC, SIN and seven-argument PULSE voltage sources. SIN delay and damping must be zero. AC magnitude is represented on the time scope by a 1 kHz sine with the specified peak. Diode model names map to the teaching diode. Literal `.param` assignments and `{name}` references are supported. Linear sweep requests are resampled logarithmically. The reader does not execute scripts, load includes or expand subcircuits. It rejects unsupported devices and identifies the offending line.
+
+## Analyses
+
+- **Bode plot** solves the complex linear circuit at 2 to 1,200 logarithmically spaced frequencies. Choose the voltage source and two output pins. Gain uses the actual input terminal voltage and phase unwraps across the sweep. Other sources have zero AC drive. On a switching circuit the bias slider freezes the conducting states at one time sample. This cannot predict frequency conversion or closed-loop switching dynamics.
+- **Monte Carlo** runs 2 to 2,000 trials in a local worker. Uniform draws span the tolerance interval. Normal draws use a standard deviation of one third of that interval’s half-width and reject samples beyond three standard deviations. Each part varies independently, subject to its model limits. The seed reproduces the draws. Failed runs are counted separately. Yield is the share of valid results between inclusive limits. Correlations measure linear association with the selected output.
+- **Thermal** uses average loss over the current scope window. With ambient temperature A, loss P, thermal resistance θ and heat capacity C, each package follows T(t) = A + Pθ(1 − exp(−t/(θC))). The defaults are illustrative. L and C loss resistance is applied only when estimating heat. The model omits coupling and electrical feedback.
+- **Faults** makes an open 1 GΩ or a short 1 mΩ. A bridge short connects its DC output pins. Source faults remove the internal drive. Restore individual devices or clear all faults. Faults persist when changing views.
+- **3D PCB** generates generic through-hole packages and routes both layers from terminal connectivity. Click a part, orbit, inspect copper, download a parts list or show heating. Red dashed paths identify unrouted connections. A flat routing view is available without WebGL 2. This is a conceptual board without manufacturing checks or real footprint assignments.
 
 ## Working on a large sheet
 
@@ -23,10 +55,10 @@ The writer uses the [binary schematic record format](https://dev-docs.kicad.org/
 
 ## Solver and limits
 
-The TypeScript solver merges wired terminals into nodes. The first source's second terminal is the reference. Reading a part is differential, positive from terminal 1 to 2 (left to right before rotation). The bridge shows its DC output voltage and delivered current. For the other devices, positive current enters terminal 1. A negative average power means net delivery.
+The TypeScript solver merges wired terminals into nodes. The reference is the imported node 0, otherwise the return of the first voltage source or the second terminal of the first part. Reading a part is differential, positive from terminal 1 to 2 (left to right before rotation). The bridge shows its DC output voltage and delivered current. For the other devices, positive current enters terminal 1. A negative average power means net delivery.
 
 Each step solves a conductance matrix with Norton source equivalents, backward Euler capacitors and inductors, and up to 18 piecewise-linear switching iterations. A small shunt to the reference regularizes floating nets. Each cycle has 360 to 1,600 steps. The time base follows the first AC source, then the first PWM or pulse source, or 50 Hz. Normal display skips four cycles, or 20 for PWM. Slowly settling circuits may still show a transient. Startup skips none.
 
-This teaching model supports the palette components only. It does not import SPICE netlists. Sources have 0.05 Ω internal resistance. Diodes have the selected threshold and 0.1 Ω on resistance. The lamp is resistive. Switches and the latching TRIAC have 0.02 Ω on resistance. External gate firing uses an absolute 0.9 V threshold with no gate current. No breakdown, thermal effects, magnetic saturation, real holding current, isolation or component ratings are modeled. Use the plots for qualitative learning only.
+The solver uses the palette models for imported and hand-wired circuits. Voltage sources have 0.05 Ω internal resistance. Diodes have the selected threshold and 0.1 Ω on resistance. The lamp is resistive. Switches and the latching TRIAC have 0.02 Ω on resistance. External gate firing uses an absolute 0.9 V threshold with no gate current. No breakdown, thermal feedback, magnetic saturation, real holding current, isolation or component ratings are modeled. Use the plots for qualitative learning only.
 
 Run `npm test -w apps/circuit-lab` with Node 24 for numerical checks.

@@ -107,7 +107,15 @@ export function PartArt({ kind: k }: { kind: Kind }) {
           <path d="M16 14l43 6v27l-43-6Z" fill={cream} />
           <path d="M59 20l14-7" />
           <path
-            d={k === "ac" ? "M22 29q6-12 12 0t12 0" : k === "dc" ? "M24 28h9m-4.5-4.5v9M39 31h8" : "M22 32h6v-9h9v9h9"}
+            d={
+              k === "current"
+                ? "M23 28h22m-7-6 7 6-7 6"
+                : k === "ac"
+                  ? "M22 29q6-12 12 0t12 0"
+                  : k === "dc"
+                    ? "M24 28h9m-4.5-4.5v9M39 31h8"
+                    : "M22 32h6v-9h9v9h9"
+            }
             strokeWidth="2.6"
           />
           <circle cx="52" cy="39" r="3" fill={coral} />
@@ -129,6 +137,7 @@ export function SymbolBody({ p, lit, closed }: { p: Part; lit: boolean; closed?:
     led: "#ffe6a3",
     triac: "#ffcca9",
     lamp: "#ffedb2",
+    current: "#bfdafa",
     ac: "#b1e7df",
     dc: "#b1e7df",
     pulse: "#c2d5fc",
@@ -137,7 +146,7 @@ export function SymbolBody({ p, lit, closed }: { p: Part; lit: boolean; closed?:
   return (
     <g stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
       {k !== "bridge" && <path d="M-60 0H-23M23 0H60" stroke="var(--ink)" />}
-      {!["ac", "dc", "lamp", "pulse", "bridge"].includes(k) && (
+      {!["ac", "dc", "lamp", "pulse", "current", "bridge"].includes(k) && (
         <g>
           <rect x="-30" y="-23" width="60" height="52" rx="12" stroke="none" fill={ink} opacity=".16" />
           <rect x="-30" y="-26" width="60" height="52" rx="12" fill={lit ? "#ffe584" : tone} strokeWidth="1.9" />
@@ -180,22 +189,24 @@ export function SymbolBody({ p, lit, closed }: { p: Part; lit: boolean; closed?:
           </g>
         </>
       )}
-      {["ac", "dc", "lamp", "pulse"].includes(k) && (
+      {["ac", "dc", "lamp", "pulse", "current"].includes(k) && (
         <>
           {lit && <circle r={34} fill="#ffb733" stroke="none" opacity=".33" />}
           <circle cy="3" r="26" fill={ink} stroke="none" opacity=".16" />
           <circle r="26" fill={lit ? "#ffcb52" : tone} strokeWidth={2} />
           <circle r="21" fill={lit ? "#fff8cd" : cream} strokeWidth="1.3" />
           <path
-            transform={`rotate(${k === "dc" ? -90 : -p.rot * 90})`}
+            transform={`rotate(${k === "current" ? 0 : k === "dc" ? -90 : -p.rot * 90})`}
             d={
               k === "ac"
                 ? "M-16 0Q-8-20 0 0T16 0"
-                : k === "pulse"
-                  ? "M-14 8h7V-8H7V8h8"
-                  : k === "lamp"
-                    ? "M-16-16L16 16M-16 16L16-16"
-                    : "M-5-9H5M0-14v10M-5 10H5"
+                : k === "current"
+                  ? "M-16 0H15M5 -9 15 0 5 9"
+                  : k === "pulse"
+                    ? "M-14 8h7V-8H7V8h8"
+                    : k === "lamp"
+                      ? "M-16-16L16 16M-16 16L16-16"
+                      : "M-5-9H5M0-14v10M-5 10H5"
             }
           />
         </>

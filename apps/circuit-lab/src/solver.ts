@@ -52,6 +52,13 @@ function prepare(b: Branch, t: number, dt: number, sync: number, gateV: number) 
   const { p, kind } = b,
     v = p.v;
   b.j = 0;
+  if (p.fault) {
+    // A bridge short is across the DC output. Its four diode branches remain intact.
+    if (p.fault === "open" || p.k !== "bridge" || kind === "sw") {
+      b.g = p.fault === "open" ? leak : 1000;
+      return;
+    }
+  }
   switch (kind) {
     case "r":
     case "lamp":
@@ -63,6 +70,10 @@ function prepare(b: Branch, t: number, dt: number, sync: number, gateV: number) 
     case "pwm":
       b.g = (t * p.hz + 1e-9) % 1 < v / 100 ? 50 : leak;
       break;
+    case "current":
+      b.g = leak;
+      b.j = v / 1000;
+      break;
     case "ac":
     case "dc":
     case "pulse": {
@@ -70,10 +81,12 @@ function prepare(b: Branch, t: number, dt: number, sync: number, gateV: number) 
         kind === "dc"
           ? v
           : kind === "ac"
-            ? Math.SQRT2 * v * Math.sin(tau * p.hz * t)
-            : (t * p.hz + 1e-9) % 1 >= 0.5
-              ? v
-              : 0;
+            ? (p.offset ?? 0) + Math.SQRT2 * v * Math.sin(tau * p.hz * t + ((p.phase ?? 0) * Math.PI) / 180)
+            : p.pulseShape
+              ? pulseAt(p, t)
+              : (t * p.hz + 1e-9) % 1 >= 0.5
+                ? v
+                : 0;
       b.g = 20;
       b.j = -source * b.g;
       break;
@@ -98,6 +111,15 @@ function prepare(b: Branch, t: number, dt: number, sync: number, gateV: number) 
     }
   }
 }
+function pulseAt(p: Part, t: number) {
+  const { low, delay, rise, fall, width } = p.pulseShape!;
+  if (t < delay) return low;
+  const x = (t - delay) % (1 / p.hz);
+  if (x < rise) return low + ((p.v - low) * x) / rise;
+  if (x < rise + width) return p.v;
+  if (x < rise + width + fall) return p.v + ((low - p.v) * (x - rise - width)) / fall;
+  return low;
+}
 export function simulate(d: Design, cycles = 3, startup = false): Result {
   const warnings = new Set<string>();
   const ac = d.parts.find((p) => p.k === "ac");
@@ -108,12 +130,15 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   const dt = 1 / (steps * freq);
   const traces: Record<string, Trace> = {};
   const terminals: Record<string, Trace> = {};
-  const reference = (d.parts.find((p) => ["ac", "dc", "pulse"].includes(p.k)) ?? d.parts[0])?.id + ".1";
+  const reference =
+    d.ground && d.parts.some((p) => d.ground!.startsWith(p.id + "."))
+      ? d.ground
+      : (d.parts.find((p) => ["ac", "dc", "pulse"].includes(p.k)) ?? d.parts[0])?.id + ".1";
   const warm = startup ? 0 : (d.parts.some((p) => p.k === "pwm") ? 20 : 4) * steps;
   const result = () => ({ dt, traces, terminals, reference, startTime: warm * dt, steps, warnings: [...warnings] });
   if (!d.parts.length) return result();
-  const sources = d.parts.filter((p) => ["ac", "dc", "pulse"].includes(p.k));
-  if (!sources.length) warnings.add("Add an AC, DC, or pulse source.");
+  const sources = d.parts.filter((p) => ["ac", "dc", "pulse", "current"].includes(p.k));
+  if (!sources.length) warnings.add("Add a voltage or current source.");
   if (!ac && d.parts.some((p) => p.k === "triac" && !d.wires.flat().includes(p.id + ".2")))
     warnings.add("Automatic firing needs an AC reference. Otherwise connect G.");
   if (steps * freq < fastest * 32) warnings.add("Large frequency spread. Fast edges may be undersampled.");
@@ -153,6 +178,7 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
       p.k === "bridge"
         ? [branch(0, 2, "diode"), branch(1, 2, "diode"), branch(3, 0, "diode"), branch(3, 1, "diode")]
         : [branch(0, 1)];
+    if (p.k === "bridge" && p.fault === "short") branches.push(branch(2, 3, "sw"));
     const ports = pins.map((_, i) => (terminals[p.id + "." + i] = { volts: [], amps: [] } as Trace));
     return { p, pins, branches, trace, ports };
   });
@@ -169,7 +195,7 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
       m.fill(0);
       for (let i = 0; i < n; i++) m[i * stride + i] = leak;
       for (const b of branches) {
-        if (b.kind === "diode" || b.kind === "led") {
+        if (b.p.fault !== "open" && (b.p.k === "bridge" || !b.p.fault) && (b.kind === "diode" || b.kind === "led")) {
           b.g = b.on ? 10 : leak;
           b.j = b.on ? -b.g * b.p.v : 0;
         }
@@ -192,7 +218,7 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
       for (const b of branches) {
         b.v = voltage(b.a) - voltage(b.b);
         b.i = b.g * b.v + b.j;
-        if (b.kind === "diode" || b.kind === "led") {
+        if (b.p.fault !== "open" && (b.p.k === "bridge" || !b.p.fault) && (b.kind === "diode" || b.kind === "led")) {
           if (b.on ? b.i < -1e-8 : b.v > b.p.v + 1e-8) {
             b.on = !b.on;
             changed = true;
@@ -211,7 +237,7 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
     if (s < warm) continue;
     for (const { p, branches: bs, pins, trace, ports } of parts) {
       const v = p.k === "bridge" ? voltage(pins[2]) - voltage(pins[3]) : bs[0].v;
-      const i = p.k === "bridge" ? bs[0].i + bs[1].i : bs[0].i;
+      const i = p.k === "bridge" ? bs[0].i + bs[1].i - (bs[4]?.i ?? 0) : bs[0].i;
       if (!Number.isFinite(v + i) || Math.abs(v) > 1e6 || Math.abs(i) > 1e5) {
         return {
           traces: {},
@@ -228,7 +254,7 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
         ports[k].volts.push(voltage(pins[k]));
         const terminalI =
           p.k === "bridge"
-            ? [bs[0].i - bs[2].i, bs[1].i - bs[3].i, -i, bs[2].i + bs[3].i][k]
+            ? [bs[0].i - bs[2].i, bs[1].i - bs[3].i, -i, bs[2].i + bs[3].i - (bs[4]?.i ?? 0)][k]
             : k === 0
               ? i
               : k === 1

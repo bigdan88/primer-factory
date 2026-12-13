@@ -56,6 +56,16 @@ export const devices = {
     1,
     "An idealized switch with a built-in clock. Duty sets the fraction of each period it conducts.",
   ],
+  current: [
+    "DC current",
+    "I",
+    "mA",
+    10,
+    -1000,
+    1000,
+    1,
+    "A constant current, positive from terminal 1 to terminal 2. A return path is required.",
+  ],
   pulse: [
     "Pulse",
     "V",
@@ -68,11 +78,32 @@ export const devices = {
   ],
 } as const;
 export type Kind = keyof typeof devices;
-export type Part = { id: string; k: Kind; x: number; y: number; rot: number; v: number; hz: number };
+export type Fault = "open" | "short";
+export type Part = {
+  fault?: Fault;
+  tolerance?: number;
+  theta?: number;
+  heatCapacity?: number;
+  tempLimit?: number;
+  lossR?: number;
+  offset?: number;
+  phase?: number;
+  pulseShape?: { low: number; delay: number; rise: number; fall: number; width: number };
+  id: string;
+  k: Kind;
+  x: number;
+  y: number;
+  rot: number;
+  v: number;
+  hz: number;
+};
 export type Wire = [string, string];
 export type Channel = "input" | "output";
 export type Probe = { kind: "V" | "ΔV" | "I" | "wire"; a: string; b?: string };
 export type Design = {
+  ground?: string;
+  nodeLabels?: Record<string, string>;
+  sweep?: { start: number; stop: number; points: number };
   probes?: Partial<Record<Channel, Probe>>;
   name: string;
   parts: Part[];
@@ -125,8 +156,8 @@ export const caption = (p: Part) =>
       ? "Closed"
       : "Open"
     : p.k === "r" && p.v >= 1000
-      ? p.v / 1000 + " kΩ"
-      : p.v + " " + devices[p.k][2];
+      ? +(p.v / 1000).toPrecision(6) + " kΩ"
+      : +p.v.toPrecision(6) + " " + devices[p.k][2];
 const ac = part("ac", "V1", 120, 180, 1);
 const dc = part("dc", "V1", 120, 180, 1);
 const cap = part("c", "C1", 460, 180, 1, 220);
@@ -497,7 +528,7 @@ export function insertBlock(d: Design, b: Block, at?: Point): Design | undefined
   if (!b.parts.length || d.parts.length + b.parts.length > partLimit) return;
   const left = Math.min(...b.parts.map((p) => p.x)),
     top = Math.min(...b.parts.map((p) => p.y));
-  const used = new Set(d.parts.map((p) => p.id)),
+  const used = new Set(d.parts.map((p) => p.id.toUpperCase())),
     ids = new Map<string, string>();
   const parts = b.parts.map((p) => {
     const prefix = devices[p.k][1];

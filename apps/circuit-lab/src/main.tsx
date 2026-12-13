@@ -14,6 +14,16 @@ import "./circuit.css";
 import "./workbench.css";
 import { assign, clean } from "./probes";
 
+import { network } from "./network";
+import { Projects } from "./ProjectDialog";
+import { readDesign, decodeShare, limits } from "./projects";
+import { Modes, type Mode } from "./Instruments";
+import { Frequency, Thermal, Faults } from "./Analyses";
+import { Monte } from "./Monte";
+import { Board } from "./Board";
+import { tolerance } from "./studies";
+import "./studio.css";
+
 // Lesson links start a separate experiment and leave the main workbench intact.
 const lesson = location.hash.slice(1);
 const linked = (
@@ -27,16 +37,28 @@ const linked = (
 )[lesson];
 const starter = library.find((d) => d.name === linked);
 const fromLesson = !!starter;
+const shared = lesson.startsWith("circuit=");
+let linkError = "";
+if (shared) {
+  try {
+    decodeShare(location.hash);
+  } catch {
+    linkError = "This circuit link is invalid. Your previous design is unchanged.";
+  }
+}
 const storage = "circuit-lab:design-v1" + (fromLesson ? ":" + lesson : "");
 function initial(): Design {
   try {
-    return JSON.parse(localStorage.getItem(storage) || "null") ?? starter ?? examples[0];
+    if (shared && !linkError) return decodeShare(location.hash);
+    const saved = localStorage.getItem(storage);
+    return saved ? readDesign(JSON.parse(saved)) : (starter ?? examples[0]);
   } catch {
     return starter ?? examples[0];
   }
 }
 
 function Value({
+  bounds,
   label,
   value,
   unit,
@@ -45,6 +67,7 @@ function Value({
   step,
   set,
 }: {
+  bounds?: [number, number];
   label: string;
   value: number;
   unit: string;
@@ -53,6 +76,14 @@ function Value({
   step: number;
   set: (n: number) => void;
 }) {
+  const [lo, hi] = bounds ?? [min, max];
+  // Keep the familiar slider range and accept a wider range in the number field.
+  const initialRange = useRef({ min: Math.min(min, value), max: Math.max(max, value) });
+  initialRange.current.min = Math.min(initialRange.current.min, value);
+  initialRange.current.max = Math.max(initialRange.current.max, value);
+  min = initialRange.current.min;
+  max = initialRange.current.max;
+  if (min > 0 && step > min) step = min;
   // Only the active text edit needs a draft. Slider changes render immediately.
   const [draft, write] = useState<string>();
   const stops = useMemo(() => logStops(min, max, step), [min, max, step]);
@@ -63,15 +94,15 @@ function Value({
         <label>
           <input
             type="number"
-            min={min}
-            max={max}
-            step={step}
+            min={lo}
+            max={hi}
+            step={bounds ? "any" : step}
             value={draft ?? String(value)}
             aria-label={label}
             onChange={(e) => {
               write(e.target.value);
               const n = e.target.valueAsNumber;
-              if (n >= min && n <= max) set(n);
+              if (n >= lo && n <= hi) set(n);
             }}
             onKeyDown={(e) => {
               if (e.key === "Enter") e.currentTarget.blur();
@@ -117,6 +148,7 @@ function Inspector({
   const label = p
     ? ((
         {
+          current: "Current",
           c: "Capacitance",
           l: "Inductance",
           pwm: "Duty cycle",
@@ -147,7 +179,16 @@ function Inspector({
           ) : external ? (
             <b>External gate active</b>
           ) : (
-            <Value label={label} value={p.v} min={min} max={max} step={step} unit={unit} set={(v) => update({ v })} />
+            <Value
+              label={label}
+              value={p.v}
+              bounds={limits[p.k]}
+              min={min}
+              max={max}
+              step={step}
+              unit={unit}
+              set={(v) => update({ v })}
+            />
           )}
           {["ac", "pulse", "pwm"].includes(p.k) && (
             <Value
@@ -155,9 +196,19 @@ function Inspector({
               value={p.hz}
               min={10}
               max={p.k === "ac" ? 500 : 5000}
+              bounds={[0.01, 1e9]}
               step={1}
               unit="Hz"
-              set={(hz) => update({ hz })}
+              set={(hz) => {
+                const a = p.pulseShape,
+                  scale = p.hz / hz;
+                update({
+                  hz,
+                  ...(a
+                    ? { pulseShape: { ...a, rise: a.rise * scale, fall: a.fall * scale, width: a.width * scale } }
+                    : {}),
+                });
+              }}
             />
           )}
           <div className="part-actions">
@@ -177,7 +228,18 @@ function Inspector({
               </svg>
             </button>
           </div>
-          <p>{info}</p>
+          <div className="condition">
+            {p.k !== "sw" && <span>±{tolerance(p)}% tolerance</span>}
+            {p.fault && <button onClick={() => update({ fault: undefined })}>{p.fault.toUpperCase()} · Restore</button>}
+          </div>
+          <p>
+            {p.pulseShape
+              ? "Imported pulse from " +
+                p.pulseShape.low +
+                " V. Changing frequency preserves duty and relative edge times."
+              : info}
+            {p.offset !== undefined ? " Offset " + p.offset + " V · Phase " + (p.phase ?? 0) + "°." : ""}
+          </p>
         </>
       ) : (
         <>
@@ -199,6 +261,14 @@ function Inspector({
 function App() {
   const [dark, setDark] = useGalleryTheme();
   const [d, set] = useState(initial);
+  const [mode, switchMode] = useState<Mode>("Schematic");
+  const [heat, showHeat] = useState(false),
+    [ambient, climate] = useState(25),
+    [seconds, elapsed] = useState(300);
+  const [notice, notify] = useState(
+    linkError || (shared ? "Shared copy · Use Projects to save this circuit on your device." : ""),
+  );
+  const [monteSession, keepMonte] = useState(-1);
   const [selected, select] = useState(d.focus);
   const [cycles, setCycles] = useState(3),
     [startup, setStartup] = useState(false);
@@ -207,12 +277,27 @@ function App() {
   const help = useRef<HTMLDialogElement>(null);
   const lastEdit = useRef({ key: "", time: 0 });
   const [session, reset] = useState(0);
+  const go = (m: Mode) => {
+    if (m === "Monte Carlo") keepMonte(session);
+    showHeat(m === "3D PCB" && mode === "Thermal");
+    switchMode(m);
+  };
   const camera = useRef<View>();
   const p = d.parts.find((o) => o.id === selected);
   const result = useMemo(() => simulate(d, cycles, startup), [d, cycles, startup]);
   useEffect(() => {
-    localStorage.setItem(storage, JSON.stringify({ ...d, focus: selected }));
+    if (shared && !linkError) return;
+    try {
+      localStorage.setItem(storage, JSON.stringify({ ...d, focus: selected }));
+    } catch {
+      notify("Autosave unavailable. Download a copy in Projects.");
+    }
   }, [d, selected]);
+  useEffect(() => {
+    const refresh = () => location.reload();
+    window.addEventListener("hashchange", refresh);
+    return () => window.removeEventListener("hashchange", refresh);
+  }, []);
   function change(newDesign: Design) {
     // A continuous slider adjustment should be one undo operation.
     const field = p && newDesign.parts.find((o) => o.id === p.id);
@@ -230,6 +315,7 @@ function App() {
   function load(newDesign: Design) {
     camera.current = undefined;
     change(newDesign);
+    if (mode === "Monte Carlo") keepMonte(session + 1);
     select(newDesign.focus);
     reset((v) => v + 1);
   }
@@ -240,6 +326,7 @@ function App() {
     (undo ? next : prev).current.push(d);
     if (target.name !== d.name) camera.current = undefined;
     set(target);
+    if (mode === "Monte Carlo") keepMonte(session + 1);
     if (!target.parts.some((o) => o.id === selected)) select(target.focus);
     reset((v) => v + 1);
   }
@@ -247,7 +334,26 @@ function App() {
     if (!p) return;
     const parts = d.parts.filter((o) => o !== p);
     const wires = d.wires.filter((w) => !w.some((key) => key.startsWith(p.id + ".")));
-    change({ ...d, parts, wires, input: d.input === p.id ? "" : d.input, output: d.output === p.id ? "" : d.output });
+    const net = network(d);
+    const remaining = (key: string) => net.nets[net.node.get(key)!]?.find((k) => !k.startsWith(p.id + "."));
+    const ground = d.ground?.startsWith(p.id + ".") ? remaining(d.ground) : d.ground;
+    const nodeLabels = d.nodeLabels
+      ? Object.fromEntries(
+          Object.entries(d.nodeLabels).flatMap(([key, label]) => {
+            const k = key.startsWith(p.id + ".") ? remaining(key) : key;
+            return k ? [[k, label]] : [];
+          }),
+        )
+      : undefined;
+    change({
+      ...d,
+      parts,
+      wires,
+      ground,
+      nodeLabels,
+      input: d.input === p.id ? "" : d.input,
+      output: d.output === p.id ? "" : d.output,
+    });
     select("");
     reset((v) => v + 1);
   }
@@ -258,7 +364,7 @@ function App() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if ((e.target as HTMLElement).matches("input,select") || document.querySelector("dialog[open]")) return;
+      if ((e.target as HTMLElement).matches("input,select,textarea") || document.querySelector("dialog[open]")) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() === "z") {
           e.preventDefault();
@@ -266,19 +372,36 @@ function App() {
         }
         return;
       }
+      if (mode !== "Schematic") return;
       if (e.key === "Delete" && !(e.target as HTMLElement).closest(".lead")) remove();
       if (e.key.toLowerCase() === "r") rotate();
     }
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   });
+  const props = {
+    d,
+    selected,
+    select,
+    change,
+    load,
+    go,
+    r: result,
+    cycles,
+    startup,
+    ambient,
+    climate,
+    seconds,
+    elapsed,
+  };
+  const original = library.find((o) => o.name === d.name);
   return (
     <main className="circuit" data-demo="circuit-lab">
       <header className="lab-head">
         <GalleryMark slug="circuit-lab" />
         <div>
           <h1>Circuit Lab</h1>
-          <p>Interactive simulator</p>
+          <p>Interactive simulator · 2.0</p>
         </div>
         <div className="presets">
           <label>
@@ -287,6 +410,7 @@ function App() {
               value={d.name}
               onChange={(e) => load(library.find((o) => o.name === e.target.value)!)}
             >
+              {!original && <option>{d.name}</option>}
               {Object.entries(groups).map(([label, list]) => (
                 <optgroup key={label} label={label}>
                   {list.map((o) => (
@@ -297,7 +421,7 @@ function App() {
             </select>
           </label>
           <Library load={load} />
-          <button onClick={() => load(library.find((o) => o.name === d.name)!)} title="Reset example">
+          <button disabled={!original} onClick={() => original && load(original)} title="Reset example">
             <Icon name="loop" />
             Reset
           </button>
@@ -319,18 +443,58 @@ function App() {
         </a>
         <ThemeButton dark={dark} change={setDark} />
       </header>
-      <Bench key={session} camera={camera} d={d} selected={selected} select={select} change={change} result={result}>
-        <Inspector key={p?.id} p={p} d={d} change={change} remove={remove} rotate={rotate} />
-        <Plot
-          d={d}
-          r={result}
-          change={change}
-          cycles={cycles}
-          setCycles={setCycles}
-          startup={startup}
-          setStartup={setStartup}
+      <div className="lab-nav">
+        <Modes mode={mode} go={go} faults={d.parts.filter((p) => p.fault).length} />
+        <Projects
+          d={{ ...d, focus: selected }}
+          load={(design) => {
+            load(design);
+            go("Schematic");
+          }}
         />
-      </Bench>
+      </div>
+      {notice && (
+        <div className="export-notice" role="status">
+          <button aria-label="Dismiss notice" onClick={() => notify("")}>
+            ×
+          </button>
+          {notice}
+        </div>
+      )}
+      {mode === "Schematic" ? (
+        <Bench key={session} camera={camera} d={d} selected={selected} select={select} change={change} result={result}>
+          <Inspector key={p?.id} p={p} d={d} change={change} remove={remove} rotate={rotate} />
+          <Plot
+            d={d}
+            r={result}
+            change={change}
+            cycles={cycles}
+            setCycles={setCycles}
+            startup={startup}
+            setStartup={setStartup}
+          />
+        </Bench>
+      ) : !d.parts.length ? (
+        <div className="studio box summary">
+          <h2>Start with a circuit</h2>
+          <p>Choose an example above or place a component on your schematic.</p>
+          <button onClick={() => go("Schematic")}>Open schematic</button>
+        </div>
+      ) : mode === "Bode plot" ? (
+        <Frequency key={session} {...props} />
+      ) : mode === "Thermal" ? (
+        <Thermal key={session} {...props} />
+      ) : mode === "Faults" ? (
+        <Faults key={session} {...props} />
+      ) : mode === "Monte Carlo" ? null : (
+        <Board key={session} {...props} showHeat={heat} />
+      )}
+      {!!d.parts.length && (mode === "Monte Carlo" || monteSession === session) && (
+        <div key={"batch" + session} style={{ display: mode === "Monte Carlo" ? "contents" : "none" }}>
+          <Monte {...props} />
+        </div>
+      )}
+
       <dialog ref={help} aria-label="How to use Circuit Lab">
         <button onClick={() => help.current?.close()} title="Close">
           <Icon name="close" />
@@ -374,12 +538,22 @@ function App() {
           Time follows the first AC source, then the switching clock, otherwise 50 Hz. Startup begins with empty storage
           elements. The default skips four cycles (20 with PWM), which may still include settling.
         </p>
+        <h3>Analysis views</h3>
+        <p>
+          Bode sweeps frequency between two selected pins. Monte Carlo varies component values across repeated
+          simulations. Thermal estimates heating from average loss. Faults persist until restored. The board uses
+          generic packages and the same nets as the schematic.
+        </p>
+        <p>
+          Projects saves named copies, downloads JSON or creates a link containing a snapshot. Shared copies open
+          separately. Import SPICE previews a supported subset of netlists before loading.
+        </p>
         <h3>Model limits</h3>
         <p>
           For teaching only. This fixed-step nodal model uses ideal storage, piecewise-linear diodes, 0.05 Ω source
           resistance, simplified switches and a resistive lamp. The TRIAC uses synchronized triggering or a
-          high-impedance gate above ±0.9 V. It ignores heating, breakdown, parasitics and real minimum holding currents.
-          Do not use these plots to validate physical hardware.
+          high-impedance gate above ±0.9 V. The electrical solver ignores thermal feedback, breakdown, parasitics and
+          real minimum holding currents. Do not use these plots to validate physical hardware.
         </p>
       </dialog>
     </main>

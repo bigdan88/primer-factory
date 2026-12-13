@@ -1,3 +1,4 @@
+import { network } from "./network";
 import { route, obstacle } from "./routing";
 import { useState, useRef, useEffect, useMemo, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "@primer/kit";
@@ -35,7 +36,7 @@ function wire(a: Point, b: Point) {
 function makePart(k: Kind, d: Design) {
   let n = 1;
   const prefix = devices[k][1];
-  while (d.parts.some((p) => p.id === prefix + n)) n++;
+  while (d.parts.some((p) => p.id.toUpperCase() === prefix + n)) n++;
   return part(k, prefix + n, 0, 0);
 }
 type Props = {
@@ -269,6 +270,7 @@ export function Bench({ camera, d, selected, select, change, result, children }:
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  const net = useMemo(() => network(d), [d]);
   const source = all.find((p) => p.id === d.input);
   const drawing = drag?.next && !drag.offset ? [...all, { ...drag.p, ...drag.next }] : all;
   return (
@@ -541,6 +543,7 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                     <g className="labels" textAnchor={tx < 0 ? "end" : tx > 0 ? "start" : "middle"}>
                       <text x={tx} y={ty}>
                         {p.id}
+                        {p.fault && <tspan style={{ fill: "var(--signal)" }}> · {p.fault.toUpperCase()}</tspan>}
                       </text>
                       <text
                         x={tx}
@@ -601,8 +604,25 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                   }}
                 >
                   <title>
-                    {q.key} · {q.name} · {tool ? "Probe" : "Connect terminal"}
+                    {q.key} · {q.name} · {net.labels[net.node.get(q.key)!] || ""} {tool ? "Probe" : "Connect terminal"}
                   </title>
+                  {d.nodeLabels?.[q.key] && (
+                    <text
+                      style={{
+                        font: "bold 13px var(--technical)",
+                        fill: "var(--wire)",
+                        stroke: "var(--sheet)",
+                        strokeWidth: 4,
+                        paintOrder: "stroke",
+                        pointerEvents: "none",
+                      }}
+                      x={q.key.endsWith(".1") ? 9 : -9}
+                      y={-13}
+                      textAnchor={q.key.endsWith(".1") ? "start" : "end"}
+                    >
+                      {d.nodeLabels[q.key]}
+                    </text>
+                  )}
                   <circle r="14" fill="transparent" />
                   <circle
                     r={on ? 8 : 5}
