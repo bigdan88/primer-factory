@@ -1,3 +1,5 @@
+import { Windings, Sequence } from "./StepperGuide";
+import type { Leads } from "./wiring";
 import { BrushAssembly, Cage, StepRotor } from "./Rotors";
 import { orange, aqua, blue } from "@primer/kit/src/Experiment";
 import type { Kind } from "./machines";
@@ -12,6 +14,7 @@ export function Motor({
   field,
   caption,
   scale,
+  leads,
 }: {
   kind: Kind;
   poles?: number;
@@ -19,6 +22,7 @@ export function Motor({
   values: number[];
   field?: number;
   caption: string;
+  leads?: Leads;
   scale?: { phase: number; division: number; reverse: boolean };
 }) {
   const pairs = poles / 2,
@@ -64,42 +68,46 @@ export function Motor({
       strokeLinecap="round"
       strokeWidth="2"
     >
-      <g transform="translate(28 91)">
-        <text fill="var(--ink)" fontSize="14" fontWeight="700" letterSpacing="1.4">
-          {brush ? "BRUSH CURRENT" : "PHASE CURRENT"}
-        </text>
-        {labels.slice(0, values.length).map((name, i) => (
-          <g key={name} transform={`translate(0 ${20 + i * 52})`}>
-            <path d={`M142 18 H165 Q178 18 197 ${35 - i * 18} L242 18`} strokeWidth="7" />
-            <path d={`M142 18 H165 Q178 18 197 ${35 - i * 18} L242 18`} stroke={colors[i]} strokeWidth="3.6" />
-            <rect width="150" height="39" rx="7" fill={ink} />
-            <rect x="6" y="6" width={brush ? 48 : 27} height="27" rx="4" fill={colors[i]} stroke="none" />
-            <text
-              x={brush ? 30 : 19.5}
-              y="25"
-              textAnchor="middle"
-              fill={ink}
-              fontWeight="800"
-              fontSize={brush ? 14 : 17}
-            >
-              {name}
-            </text>
-            <text
-              x="136"
-              y="25"
-              fill={Math.abs(values[i]) < 0.005 ? "#a7b6cc" : colors[i]}
-              textAnchor="end"
-              fontWeight="600"
-              fontSize="17"
-            >
-              {Math.abs(values[i]) < 0.005 ? "Idle" : (values[i] > 0 ? "+" : "") + values[i].toFixed(2) + " A"}
-            </text>
-          </g>
-        ))}
-        <text y="201" fill="var(--ink-2)" fontSize="14">
-          {caption}
-        </text>
-      </g>
+      {leads ? (
+        <Windings n={leads} values={values} caption={caption} />
+      ) : (
+        <g transform="translate(28 91)">
+          <text fill="var(--ink)" fontSize="14" fontWeight="700" letterSpacing="1.4">
+            {brush ? "BRUSH CURRENT" : "PHASE CURRENT"}
+          </text>
+          {labels.slice(0, values.length).map((name, i) => (
+            <g key={name} transform={`translate(0 ${20 + i * 52})`}>
+              <path d={`M142 18 H165 Q178 18 197 ${35 - i * 18} L242 18`} strokeWidth="7" />
+              <path d={`M142 18 H165 Q178 18 197 ${35 - i * 18} L242 18`} stroke={colors[i]} strokeWidth="3.6" />
+              <rect width="150" height="39" rx="7" fill={ink} />
+              <rect x="6" y="6" width={brush ? 48 : 27} height="27" rx="4" fill={colors[i]} stroke="none" />
+              <text
+                x={brush ? 30 : 19.5}
+                y="25"
+                textAnchor="middle"
+                fill={ink}
+                fontWeight="800"
+                fontSize={brush ? 14 : 17}
+              >
+                {name}
+              </text>
+              <text
+                x="136"
+                y="25"
+                fill={Math.abs(values[i]) < 0.005 ? "#a7b6cc" : colors[i]}
+                textAnchor="end"
+                fontWeight="600"
+                fontSize="17"
+              >
+                {Math.abs(values[i]) < 0.005 ? "Idle" : (values[i] > 0 ? "+" : "") + values[i].toFixed(2) + " A"}
+              </text>
+            </g>
+          ))}
+          <text y="201" fill="var(--ink-2)" fontSize="14">
+            {caption}
+          </text>
+        </g>
+      )}
       <g transform="translate(425 188)">
         <circle r="179" stroke="var(--ink-2)" strokeWidth=".9" strokeDasharray="5 6" opacity=".5" />
         <circle cy="7" r="166" fill={ink} opacity=".16" />
@@ -203,20 +211,24 @@ export function Motor({
             </g>
           ))}
       </g>
-      <g fill="var(--ink)" fontSize="15">
-        {annotation.slice(0, scale ? 2 : 3).map(([x, y, level, label, desc]) => (
-          <g key={label}>
-            <path d={`M${x} ${y} L640 ${level}h18`} fill="none" stroke="var(--ink-2)" strokeWidth="1.5" />
-            <circle cx={x} cy={y} r="4" fill="#ff8248" strokeWidth="1.4" />
-            <text x="670" y={+level + 4} fontWeight="700">
-              {label}
-            </text>
-            <text x="670" y={+level + 24} fontSize="13" fill="var(--ink-2)">
-              {desc}
-            </text>
-          </g>
-        ))}
-      </g>
+      {leads ? (
+        <Sequence n={leads} values={values} reverse={!!scale?.reverse} division={scale?.division ?? 1} />
+      ) : (
+        <g fill="var(--ink)" fontSize="15">
+          {annotation.slice(0, scale ? 2 : 3).map(([x, y, level, label, desc]) => (
+            <g key={label}>
+              <path d={`M${x} ${y} L640 ${level}h18`} fill="none" stroke="var(--ink-2)" strokeWidth="1.5" />
+              <circle cx={x} cy={y} r="4" fill="#ff8248" strokeWidth="1.4" />
+              <text x="670" y={+level + 4} fontWeight="700">
+                {label}
+              </text>
+              <text x="670" y={+level + 24} fontSize="13" fill="var(--ink-2)">
+                {desc}
+              </text>
+            </g>
+          ))}
+        </g>
+      )}
       {scale && (
         <g transform="translate(641 277)" stroke="var(--ink)" strokeWidth="1.4" fill="var(--ink)">
           <text fontSize="14" fontWeight="700">

@@ -14,14 +14,15 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 | [apps/test-station](apps/test-station) | Runs a board test from the browser, per project with its build (PB1… FOT, EB, PP, MB, MP) and board version recorded on every run: power supply, DAQ, relays, UART, AC mains; sequence editor, interface board pinout and wire list, hardware kits and bring-up checks, a locked operator screen (barcode scan, start on lid close, PIN), per-channel calibration, pass/fail, run history with first-pass yield, failure Pareto and Cpk, CSV report; a setup checklist, guided tour and hover explanations. Reads Fixture Lab's fixture.json | https://test-station-seven.vercel.app |
 | [apps/device-lab](apps/device-lab) | Open a STEP device and take it apart, with labels and section cuts | https://device-lab-taupe.vercel.app |
 | [apps/circuit-lab](apps/circuit-lab) | Explore 28 circuits, insert and save reusable blocks, and probe voltage, current and power | Included in the hub build |
-| [apps/motor-lab](apps/motor-lab) | Compare brushed DC and BLDC commutation, induction slip, synchronous load angle, PM and hybrid stepper resolution | Included in the hub build |
+| [apps/dishwasher-lab](apps/dishwasher-lab) | Explore a 3D dishwasher, trace water and controller signals across seven stages, and diagnose a blocked inlet | Included in the hub build |
+| [apps/motor-lab](apps/motor-lab) | Compare brushed DC and BLDC commutation, induction slip, synchronous load angle, and PM and hybrid stepper resolution. Test four- and five-wire steppers with a virtual ohmmeter | Included in the hub build |
 | [apps/battery-lab](apps/battery-lab) | Configure a pack, weaken a group and compare charge, voltage and runtime before and after balancing | Included in the hub build |
 | [apps/power-electronics-lab](apps/power-electronics-lab) | Trace current paths, ripple, saturation and loss in buck, boost and inverting buck–boost converters | Included in the hub build |
 | [apps/primer-hub](apps/primer-hub) | The central page linking every demo | https://primer-hub-wine.vercel.app |
 
 ## Preview the whole suite
 
-Run `npm ci`, then `npm run build -w apps/primer-hub` and `npm run preview -w apps/primer-hub`. The hub's dist directory includes all eleven demos as separate relative pages with their own sample files. Standalone builds still link back to the public hub. Use Node 24 to run `npm test --workspaces --if-present`.
+Run `npm ci`, then `npm run build -w apps/primer-hub` and `npm run preview -w apps/primer-hub`. The hub's dist directory includes all twelve demos as separate relative pages with their own sample files. Standalone builds still link back to the public hub. Use Node 24 to run `npm test --workspaces --if-present`.
 
 ## Model notes
 

@@ -87,3 +87,187 @@
     padding-block: 4px;
   }
 }
+.step-wiring,
+.lead-select,
+.meter-pins,
+.meter-actions,
+.meter-guide header,
+.meter-guide footer {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.step-wiring,
+.step-note {
+  grid-column: 1 / -1;
+}
+.step-wiring {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.lead-select {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  padding: 3px;
+  border-radius: 10px;
+  gap: 2px;
+  width: fit-content;
+}
+.experiment .lead-select button,
+.experiment .meter-button,
+.meter-actions button,
+.meter-guide header button {
+  font: 650 13px var(--font-body);
+  padding: 8px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.experiment .lead-select button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--card);
+}
+.experiment .meter-button,
+.experiment .meter-actions button {
+  background: var(--wash);
+  color: var(--ink);
+  border: 1px solid var(--line);
+}
+.experiment .meter-button:hover,
+.meter-actions button:hover,
+.meter-pins button:hover {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.step-note {
+  font: 500 13px/1.45 var(--font-body);
+  color: var(--ink-2);
+}
+.experiment .meter-guide {
+  width: min(805px, 94vw);
+  max-height: 92dvh;
+  overflow: auto;
+}
+.experiment .meter-guide button {
+  float: none;
+}
+.meter-guide header {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.experiment .meter-guide h2 {
+  font-size: 22px;
+}
+.meter-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 24px;
+  margin: 20px 0;
+}
+.meter-columns section:first-child {
+  background: var(--sheet);
+  border-radius: 16px;
+  padding: 18px;
+}
+.experiment .meter-guide p {
+  font: 480 14px/1.48 var(--font-body);
+  margin-top: 10px;
+  color: var(--ink-2);
+}
+.meter-guide output {
+  display: block;
+  background: #193349;
+  color: #94f5cf;
+  padding: 14px 8px;
+  border-radius: 10px;
+  font: 650 16px var(--technical);
+  text-align: center;
+  margin: 16px 0;
+}
+.meter-pins {
+  align-items: stretch;
+}
+.meter-pins button {
+  flex: 1;
+  display: grid;
+  gap: 6px;
+  justify-items: center;
+  padding: 10px 2px;
+  border-radius: 9px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.meter-pins i {
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #283f54;
+  border: 4px solid #e1ae65;
+  display: block;
+}
+.meter-pins button[aria-pressed="true"] {
+  background: #1b7b72;
+  color: white;
+}
+.meter-pins b {
+  font-size: 11px;
+}
+.meter-actions,
+.meter-log {
+  margin-top: 15px;
+}
+.meter-log {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 5px;
+  font-size: 12px;
+}
+.meter-guide footer {
+  gap: 20px;
+  font-weight: 650;
+  font-size: 13px;
+}
+.meter-guide a {
+  color: var(--accent);
+}
+@media (max-width: 700px) {
+  .meter-columns {
+    grid-template-columns: 1fr;
+  }
+  .experiment .meter-guide > div {
+    padding: 15px;
+  }
+}
+@media (max-width: 1180px) {
+  .experiment .lead-select button,
+  .experiment .meter-button {
+    font-size: 12px;
+    padding: 7px 6px;
+  }
+}
+.meter-question {
+  margin-top: 19px;
+  font-size: 13px;
+}
+.meter-question div {
+  display: flex;
+  gap: 6px;
+  margin: 7px 0;
+}
+.experiment .meter-question button {
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  min-width: 36px;
+  padding: 5px;
+}
+.experiment .meter-question button[aria-pressed="true"] {
+  color: white;
+  background: #1d746e;
+}
+.meter-question span {
+  display: block;
+  min-height: 3em;
+  color: var(--ink-2);
+}
+.meter-guide footer {
+  flex-wrap: wrap;
+}

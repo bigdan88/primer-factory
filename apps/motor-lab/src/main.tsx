@@ -1,3 +1,5 @@
+import { WiringGuide } from "./StepperGuide";
+import type { Leads } from "./wiring";
 import { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@primer/kit";
@@ -373,6 +375,8 @@ function ACDrive(props: Picker) {
   );
 }
 function StepDrive(props: Picker) {
+  const [leads, setLeads] = useState<Leads>(4);
+
   const { kind } = props,
     hybrid = kind === "Hybrid stepper";
   const defaults = hybrid ? { ...stepDefaults, pulses: 200, load: 0.2 } : stepDefaults;
@@ -380,7 +384,7 @@ function StepDrive(props: Picker) {
   const m = useMemo(() => stepPoint(s, hybrid), [s, hybrid]);
   const period = s.division * 4;
   const scale = Math.max(1, Math.ceil(s.pulses / 12));
-  const play = usePlayhead(s.pulses / m.steps / scale);
+  const play = usePlayhead(s.pulses / m.steps / scale, true, false);
   const i = pulseIndex(play.pos, m.steps);
   const change = (p: Partial<typeof stepDefaults>) => {
     set({ ...s, ...p });
@@ -399,6 +403,7 @@ function StepDrive(props: Picker) {
       title="Motor Lab"
       subtitle={hybrid ? "Hybrid stepper · 1.8°" : "PM stepper · 7.5°"}
       reset={() => {
+        setLeads(4);
         set(defaults);
         play.scrub(0);
       }}
@@ -414,6 +419,7 @@ function StepDrive(props: Picker) {
       stage={
         <Motor
           kind={kind}
+          leads={leads}
           turn={m.missed ? 0 : (m.sign * i) / m.steps}
           scale={{ phase: i === m.steps ? period : phase, division: s.division, reverse: s.reverse }}
           values={stepPhase(i, s)}
@@ -428,6 +434,12 @@ function StepDrive(props: Picker) {
       ]}
       settings={
         <>
+          <WiringGuide n={leads} set={setLeads} pause={() => play.scrub(play.pos)} />
+          <p className="step-note">
+            {leads === 4
+              ? "Each pulse shifts the magnetic field. The rotor follows. Two H-bridges can reverse the current in coils A and B independently."
+              : "The fifth lead, COM, joins both center taps. To flip a pole, the driver switches which half of a coil carries current."}
+          </p>
           <Options
             name="Microsteps per full step"
             value={s.division}
@@ -480,7 +492,11 @@ function StepDrive(props: Picker) {
       }
       attempt={
         <>
-          <p>Keep the pulse rate fixed. Change from full steps to eight microsteps and compare angle and speed.</p>
+          <p>
+            {s.division === 1
+              ? "Press One pulse four times. Follow the highlighted coil and watch the white shaft mark. Switch direction to reverse the order."
+              : `Press One pulse ${s.division} times to travel one full step. See how the driver shares current between the two phases along the way.`}
+          </p>
           <button onClick={() => change({ division: s.division === 8 ? 1 : 8 })}>
             {s.division === 8 ? "Restore full steps" : "Try ⅛ steps"}
           </button>
@@ -489,7 +505,7 @@ function StepDrive(props: Picker) {
       graphs={
         <>
           <Plot
-            title="Winding currents"
+            title={leads === 5 ? "Equivalent phase currents" : "Winding currents"}
             lines={currents}
             xUnit="pulses"
             labels={rows(5).map((j) => String(j * s.division) + (j === 4 ? " pulses" : ""))}
@@ -518,6 +534,13 @@ function StepDrive(props: Picker) {
             The drawing compresses the winding layout into a single view. The white mark tracks shaft angle.
           </p>
           <p>
+            The four-wire version uses two independent coils. In the five-wire example current enters COM, and the
+            highlighted half of each winding sets the magnetic polarity. The negative sign on the plot means opposite
+            field direction. Microsteps assume ideal current regulation, including the half windings in the five-wire
+            example. A simple on/off driver cannot reproduce arbitrary current levels. Both drawings use the same torque
+            envelope to isolate the wiring change.
+          </p>
+          <p>
             One pulse advances one commanded increment. Microstepping divides a full step using sine and cosine winding
             currents. The plot shows one electrical cycle. The playhead spans one commanded revolution. Animation is
             limited to 12 pulses per second. At zero rate use One pulse for manual steps.
@@ -533,7 +556,7 @@ function StepDrive(props: Picker) {
   );
 }
 function App() {
-  const [kind, choose] = useState<Kind>("BLDC");
+  const [kind, choose] = useState<Kind>(location.hash === "#stepper" ? "Hybrid stepper" : "BLDC");
   const Lab = kind.startsWith("AC") ? ACDrive : kind.endsWith("stepper") ? StepDrive : DC;
   return <Lab key={kind} kind={kind} choose={choose} />;
 }

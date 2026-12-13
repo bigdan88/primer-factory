@@ -24,11 +24,21 @@ const mark = (children: ReactNode) => (
 
 export const DEMOS: Demo[] = [
   {
+    slug: "dishwasher-lab",
+    title: "Dishwasher Lab",
+    kind: "Lab",
+    summary: "Follow the water through a 3D dishwasher, from the first fill to the last drop.",
+    blurb: "Run a wash cycle, pull the machine apart and trace its sensors and pumps to the controller. Block the inlet to see why a cycle stops.",
+    items: ["3D cutaway", "Exploded view", "Control board", "Cycle replay", "Blocked inlet"],
+    url: "./dishwasher-lab/index.html",
+    logo: null,
+  },
+  {
     slug: "motor-lab",
     title: "Motor Lab",
     kind: "Lab",
     summary: "Compare six motor types, from brushed DC and AC induction to hybrid steppers.",
-    blurb: "Step through commutation, compare induction and synchronous speed, and see how a stepper turns pulses into precise movement.",
+    blurb: "Step through commutation, compare induction and synchronous speed, and identify four- and five-wire stepper leads with a virtual meter.",
     items: ["BLDC", "Brushed DC", "AC induction", "AC synchronous", "PM stepper", "Hybrid stepper"],
     url: "./motor-lab/index.html",
     logo: null,

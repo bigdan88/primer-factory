@@ -524,7 +524,48 @@ function ConverterMark() {
   );
 }
 
+function DishwasherMark() {
+  return (
+    <g transform="translate(5 0)">
+      <path fill={ink} opacity=".12" stroke="none" d="M38 140l106-35 177 36-113 36Z" />
+      <path fill="#6391a5" d="M118 29l69-17 107 16v106l-65 21-111-20Z" />
+      <path fill="#fffefa" d="M118 29l69-17 107 16-65 19Z" />
+      <path fill="#d6e8e9" d="M118 29l111 18v108l-111-20Z" />
+      <g transform="matrix(1 .17 0 1 118 29)">
+        <path fill={ink} d="M6 16h99v85H6Z" />
+        <rect x="6" y="4" width="54" height="7" rx="3" fill="#68909c" />
+        <rect x="76" y="4" width="16" height="7" rx="2" fill={teal} />
+        <circle cx="100" cy="7" r="4" fill={orange} />
+        {row(4).map((i) => (
+          <g transform={`translate(${10 + i * 22} 24)`} key={i}>
+            <circle cx="16" cy="10" r="6" stroke={cream} strokeWidth="3" />
+            <path d="M0 1h16l1 17H0Z" fill={[teal, cream, orange, cream][i]} />
+            <ellipse cx="8" cy="1" rx="8" ry="3" fill="white" />
+          </g>
+        ))}
+        <path fill="#88a7ba" d="M2 44h107v5H2Z" />
+        {row(7).map((i) => (
+          <g key={i} transform={`translate(${14 + i * 12} 72) rotate(18)`}>
+            <ellipse rx="11" ry="19" fill={i === 4 ? orange : cream} />
+            <ellipse rx="6" ry="15" opacity=".5" />
+          </g>
+        ))}
+        <path d="M7 79h98M7 88h98M7 92h98" stroke="#a2d4dc" strokeWidth="3" />
+        {row(9).map((i) => (
+          <path key={i} d={`M${9 + i * 11} 79v13`} stroke="#a2d4dc" />
+        ))}
+      </g>
+      <path fill="#7494a7" d="M45 150l73-22 111 19v7l-76 21-108-20Z" />
+      <path fill="#f8f7ec" d="M45 150l73-22 111 19-76 22Z" />
+      <path fill="#b4ced4" d="M69 149l53-15 82 14-53 15Z" />
+      <path fill={teal} d="M122 146l17-5 27 5-18 5Z" />
+      <path stroke="#437d97" d="M91 56l-14-18m5 33-24-7m20 27-18 6" />
+    </g>
+  );
+}
+
 const illustrations: Record<string, ReactNode> = {
+  "dishwasher-lab": <DishwasherMark />,
   "motor-lab": <MotorMark />,
   "battery-lab": <BatteryMark />,
   "power-electronics-lab": <ConverterMark />,

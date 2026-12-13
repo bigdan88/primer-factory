@@ -1,0 +1,755 @@
+body {
+  overflow: auto;
+}
+.dw {
+  --gap: clamp(10px, 1.5vh, 18px);
+  max-width: 1860px;
+  margin: auto;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(10px, 1.6vh, 26px) clamp(12px, 1.8vw, 32px);
+}
+.dw :is(button, select, a) {
+  font-weight: 660;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    box-shadow 0.15s;
+}
+.dw :is(button, select, a):focus-visible,
+.dw g[role="button"]:focus-visible {
+  outline: 3px solid var(--signal);
+  outline-offset: 1px;
+}
+.dw button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.dw h2,
+.dw h3,
+.dw p {
+  margin: 0;
+}
+.dw button,
+.dw-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+}
+.dw button {
+  font-size: 13px;
+  line-height: 1.25;
+  border-radius: 10px;
+}
+.dw button svg[viewBox="0 0 24 24"] {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+.dw-actions {
+  margin-left: auto;
+  gap: 9px;
+}
+.dw-actions button,
+.dw-actions .hub-link,
+.dw-controls button,
+.dw-controls select,
+.dw-notes button {
+  padding: 0 13px;
+  height: 36px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  box-shadow: var(--lift);
+  border-radius: 11px;
+  font-size: 13px;
+}
+.dw .dw-actions .gallery-theme {
+  width: 36px;
+  padding: 0;
+}
+.dw-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(342px, 27vw, 440px);
+  grid-template-rows: 1fr auto;
+  gap: var(--gap);
+}
+.dw-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.dw-stage {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 490px;
+}
+.dw-view-head,
+.dw-overline,
+.dw-controls,
+.dw-steps,
+.dw-badges,
+.dw-pair,
+.dw-scope,
+.dw-zoom,
+.dw-tabs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.dw-view-head,
+.dw-overline {
+  justify-content: space-between;
+}
+.dw-view-head {
+  padding: 10px 15px;
+  border-bottom: 1px solid var(--line);
+}
+.dw-tabs,
+.dw-steps {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 3px;
+  gap: 2px;
+}
+.dw-tabs button,
+.dw-label,
+.dw-steps button {
+  padding: 9px 15px;
+  white-space: nowrap;
+}
+.dw-tabs button[aria-pressed="true"],
+.dw-play,
+.dw-steps button[aria-pressed="true"] {
+  background: #21394c;
+  color: white;
+  box-shadow: 0 2px 4px #163c5017;
+}
+.dw-label[aria-pressed="true"],
+.dw-trace {
+  background: var(--wash);
+}
+.dw button:hover:enabled:not([aria-pressed="true"], .dw-play, .dw-scope button),
+.dw-actions a:hover {
+  background: var(--paper-2);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.dw-scene {
+  position: relative;
+  flex: 1;
+  isolation: isolate;
+  background:
+    radial-gradient(var(--grid-line) 0.8px, transparent 0.9px) center/18px 18px,
+    radial-gradient(ellipse at 52% 40%, var(--card) 10%, var(--wash));
+}
+.dw-viewport,
+.dw-viewport canvas,
+.dw-annotations,
+.dw-annotations svg,
+.dw-board,
+.dw-map {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.dw-viewport canvas {
+  touch-action: none;
+  cursor: grab;
+}
+.dw-board,
+.dw-map {
+  padding: 2% 2% 4%;
+}
+.dw :is(.dw-board, .dw-map) g[role="button"] {
+  cursor: pointer;
+}
+.dw :is(.dw-board, .dw-map) g[role="button"]:hover {
+  filter: brightness(1.12) drop-shadow(0 2px 6px #18394f38);
+}
+.dw-annotations {
+  pointer-events: none;
+}
+.dw-annotations path {
+  stroke: color-mix(in srgb, var(--ink-2) 61%, transparent);
+  fill: none;
+  stroke-width: 1.2;
+}
+.dw-annotations circle {
+  fill: var(--ink-2);
+  stroke: white;
+  stroke-width: 1.4;
+}
+.dw-annotations g[data-picked="true"] path {
+  stroke: #f18f57;
+  stroke-width: 2;
+}
+.dw-annotations g[data-picked="true"] circle {
+  fill: #ff8852;
+  stroke: white;
+}
+.dw-annotations button {
+  position: absolute;
+  pointer-events: auto;
+  transform: translateY(-50%);
+  font-size: clamp(11px, 1vw, 14px);
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  padding: 9px 12px;
+  box-shadow: var(--lift);
+  border-radius: 20px;
+}
+.dw-annotations button[aria-pressed="true"] {
+  background: #243b50;
+  color: white;
+  border-color: #ff9b64;
+}
+
+.dw i[data-live] {
+  width: 7px;
+  height: 7px;
+  border-radius: 100%;
+  background: #a4b5c0;
+  flex: none;
+}
+.dw i[data-live="true"] {
+  background: #21bfa6;
+  box-shadow: 0 0 0 3px #1bb69620;
+}
+.dw-zoom {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  box-shadow: var(--lift);
+  gap: 0;
+}
+.dw-zoom button {
+  font-size: 19px;
+  width: 32px;
+  height: 30px;
+}
+.dw-hint {
+  position: absolute;
+  bottom: 16px;
+  left: 18px;
+  font: 600 11px var(--technical);
+  color: var(--ink-2);
+  pointer-events: none;
+}
+.dw-aside {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  min-width: 0;
+}
+.dw-inspect,
+.dw-explain {
+  padding: clamp(14px, 1.76vh, 25px) clamp(17px, 1.5vw, 24px);
+  display: flex;
+  flex-direction: column;
+  gap: clamp(8px, 1vh, 14px);
+  justify-content: center;
+}
+.dw-explain {
+  background: linear-gradient(125deg, var(--wash), var(--card) 126%);
+  flex: 1;
+}
+.dw-overline {
+  font: 650 11px var(--technical);
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+  color: var(--ink-2);
+}
+.dw-overline span {
+  letter-spacing: 0;
+}
+.dw-explain h2 {
+  font-size: clamp(24px, 2vw, 32px);
+  letter-spacing: -0.04em;
+  line-height: 1.14;
+}
+.dw p {
+  color: var(--ink-2);
+  font-size: clamp(14px, 1vw, 16px);
+  line-height: 1.43;
+}
+.dw-badges {
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 3px;
+}
+.dw-badges button {
+  font-size: 12px;
+  padding: 7px 8px;
+  border-radius: 8px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink-2);
+}
+.dw-badges button[data-active="true"] {
+  color: var(--ink);
+  background: color-mix(in srgb, #51daba 21%, var(--card));
+}
+.dw-inspect {
+  flex: 1 0 auto;
+  min-height: fit-content;
+}
+.dw-explain {
+  flex: 1 0 auto;
+  min-height: fit-content;
+}
+.dw.circuit .lab-head {
+  padding-bottom: 12px;
+}
+.dw.circuit .lab-head p {
+  font-size: 12px;
+  line-height: 1.18;
+}
+.dw [data-side="left"] {
+  left: 2%;
+}
+.dw [data-side="right"] {
+  right: 2%;
+}
+.dw select {
+  color: inherit;
+  min-width: 0;
+  background-color: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  padding: 7px 8px;
+}
+.dw-inspect select {
+  width: 100%;
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+.dw-pair {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.dw-pair div {
+  flex: 1;
+  min-width: 0;
+}
+.dw-pair strong {
+  display: block;
+  color: var(--ink);
+  font-size: 15px;
+}
+.dw .dw-trace,
+.dw .dw-fault {
+  justify-content: flex-start;
+  padding: 10px 14px;
+  min-height: 38px;
+}
+.dw .dw-fault {
+  padding: 12px 20px;
+  font-size: 14px;
+  border-radius: var(--radius);
+}
+.dw-fault svg:first-child {
+  color: var(--accent-2);
+}
+.dw [data-warn="true"] {
+  background: color-mix(in srgb, #ff9754 17%, var(--card));
+}
+.dw-trace svg:last-child,
+.dw-fault svg:last-child {
+  margin-left: auto;
+}
+.dw-cycle {
+  grid-column: 1/-1;
+  padding: 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  overflow: visible;
+}
+.dw-controls {
+  gap: 11px;
+}
+.dw-controls .dw-play {
+  background: #20384d;
+  color: white;
+  min-width: 90px;
+}
+.dw-controls .dw-play:hover {
+  background: #30617b;
+}
+.dw-controls output {
+  font: 700 14px var(--technical);
+  padding-left: 6px;
+}
+.dw-controls output span {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.dw-controls input {
+  flex: 1;
+  min-width: 60px;
+  margin: 0 5px;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.dw-steps {
+  padding: 3px;
+}
+.dw-steps button {
+  flex: 1;
+  font-size: 14px;
+}
+.dw-steps b {
+  font: 600 11px var(--technical);
+  opacity: 0.72;
+}
+.dw-steps button[data-past="true"] {
+  color: var(--accent);
+  background: var(--wash);
+}
+.dw-scope {
+  background: #172e42;
+  color: white;
+  border-radius: 12px;
+  padding: 14px 0;
+  gap: 0;
+}
+.dw-scope button {
+  width: 25%;
+  padding: 0 1.6%;
+  gap: 7%;
+  border-radius: 0;
+  justify-content: space-between;
+  text-align: left;
+  cursor: crosshair;
+}
+.dw-scope button + button {
+  border-left: 1px solid #ffffff23;
+}
+.dw-scope button div {
+  cursor: pointer;
+}
+.dw-scope span {
+  font-size: 12px;
+  color: #d3e0ef;
+  white-space: nowrap;
+}
+.dw-scope b {
+  display: block;
+  white-space: nowrap;
+  font-size: 22px;
+  letter-spacing: -0.035em;
+}
+.dw-scope small {
+  font-size: 14px;
+}
+.dw-scope button svg {
+  width: 58%;
+  height: 42px;
+  min-width: 0;
+  overflow: visible;
+}
+.dw-notes {
+  padding: 26px;
+  max-width: min(570px, 94vw);
+  max-height: 90dvh;
+  overflow: auto;
+  color: var(--ink);
+}
+.dw-notes button {
+  float: right;
+  padding: 8px;
+}
+.dw-notes p {
+  margin: 12px 0;
+}
+.dw-notes h3 {
+  margin: 22px 0 8px;
+}
+.dw-notes a {
+  color: var(--accent);
+}
+.dw-notes::backdrop {
+  background: #0a233885;
+}
+[data-theme="dark"] .dw-tabs button[aria-pressed="true"],
+[data-theme="dark"] .dw-steps button[aria-pressed="true"],
+[data-theme="dark"] .dw-play {
+  background: #a7e3e7;
+  color: #163249;
+}
+
+@media (max-height: 835px) and (min-width: 981px) {
+  .dw {
+    padding: 10px 16px;
+    --gap: 9px;
+  }
+  .dw.circuit .lab-head {
+    padding-bottom: 8px;
+  }
+  .dw-aside p {
+    font-size: 13px;
+    line-height: 1.38;
+  }
+  .dw .dw-overline {
+    font-size: 10px;
+  }
+  .dw-explain,
+  .dw-inspect {
+    gap: 6px;
+    padding: 10px 16px;
+  }
+  .dw-inspect select {
+    font-size: 16px;
+    padding: 5px;
+  }
+  .dw-explain h2 {
+    font-size: 22px;
+  }
+  .dw .dw-badges {
+    margin-top: 0;
+  }
+  .dw-badges button {
+    padding: 5px 7px;
+  }
+  .dw .dw-stage {
+    min-height: 416px;
+  }
+  .dw .dw-fault,
+  .dw .dw-trace {
+    padding: 8px 16px;
+  }
+
+  .dw-view-head {
+    padding: 6px 10px;
+  }
+  .dw .dw-cycle {
+    padding: 8px;
+    gap: 6px;
+  }
+  .dw .dw-controls button,
+  .dw .dw-controls select {
+    height: 32px;
+  }
+  .dw .dw-scope {
+    padding: 8px 0;
+  }
+  .dw-scope b {
+    font-size: 19px;
+  }
+  .dw-steps button {
+    padding: 7px;
+  }
+  .dw-pair {
+    padding-top: 6px;
+  }
+}
+@media (max-width: 1150px) {
+  .dw-grid {
+    grid-template-columns: minmax(0, 1fr) 322px;
+  }
+  .dw-tabs button,
+  .dw-label {
+    padding: 9px;
+    font-size: 12px;
+  }
+  .dw-annotations button {
+    padding: 8px;
+  }
+  .dw-badges button {
+    padding: 6px;
+    font-size: 11px;
+  }
+  .dw-badges {
+    gap: 4px;
+  }
+  .dw-inspect,
+  .dw-explain {
+    padding: 14px;
+  }
+}
+@media (max-width: 980px) {
+  .dw-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .dw-stage {
+    min-height: clamp(460px, 60vh, 650px);
+  }
+  .dw-cycle {
+    grid-row: 2;
+  }
+  .dw-aside {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  .dw-fault {
+    grid-column: 1/-1;
+  }
+  .dw-scope button {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+  }
+  .dw-scope button svg {
+    width: 100%;
+    height: 27px;
+  }
+  .dw-steps button {
+    padding: 9px 3px;
+    font-size: 12px;
+  }
+  .dw-actions span {
+    display: none;
+  }
+}
+@media (max-width: 674px) {
+  .dw {
+    padding: 10px;
+    --gap: 10px;
+  }
+  .dw .lab-head {
+    gap: 8px;
+  }
+  .dw.circuit .lab-head p,
+  .dw .gallery-mark,
+  .dw-hint,
+  .dw .dw-label,
+  .dw-annotations {
+    display: none;
+  }
+  .dw .lab-head h1 {
+    font-size: 20px;
+  }
+  .dw-actions {
+    gap: 5px;
+  }
+  .dw .dw-actions button,
+  .dw .dw-actions .hub-link {
+    font-size: 12px;
+    padding: 0 7px;
+    min-width: 32px;
+    height: 32px;
+  }
+  .dw-board,
+  .dw-map {
+    min-height: 100%;
+  }
+  .dw-stage {
+    min-height: clamp(355px, 47dvh, 490px);
+  }
+  .dw-zoom {
+    top: auto;
+    bottom: 6px;
+    right: 6px;
+  }
+  .dw-zoom button {
+    width: 29px;
+  }
+  .dw-view-head {
+    padding: 6px;
+  }
+  .dw-tabs {
+    width: 100%;
+  }
+  .dw-tabs button {
+    flex: 1;
+    font-size: 11px;
+    padding: 9px 3px;
+  }
+  .dw-aside {
+    display: flex;
+  }
+  .dw-controls {
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: space-between;
+  }
+  .dw-controls button,
+  .dw-controls select {
+    font-size: 11px;
+    padding: 0 6px;
+    gap: 3px;
+    height: 32px;
+  }
+  .dw-controls .dw-play {
+    min-width: 57px;
+  }
+  .dw-controls input {
+    order: 1;
+    flex-basis: 100%;
+    margin: 0;
+    height: 20px;
+  }
+  .dw-controls output {
+    font-size: 12px;
+    padding: 0;
+  }
+  .dw-controls output span {
+    display: none;
+  }
+  .dw-cycle {
+    padding: 8px;
+    gap: 7px;
+  }
+  .dw-steps button {
+    flex-direction: column;
+    gap: 3px;
+    font-size: 10px;
+  }
+  .dw-scope {
+    padding: 9px 0;
+  }
+  .dw-scope span,
+  .dw-scope small {
+    font-size: 10px;
+    white-space: normal;
+  }
+  .dw-scope b {
+    font-size: 16px;
+  }
+  .dw-scope button {
+    min-height: 90px;
+  }
+  .dw-scope button div {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  .dw-board,
+  .dw-map {
+    padding: 0;
+  }
+}
+@media (max-width: 370px) {
+  .dw .lab-head h1 {
+    font-size: 17px;
+  }
+  .dw .dw-steps button {
+    font-size: 9px;
+    padding: 8px 0;
+  }
+  .dw-tabs button {
+    font-size: 10px;
+  }
+  .dw-controls select {
+    width: 67px;
+  }
+}
