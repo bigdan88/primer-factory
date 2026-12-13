@@ -1,0 +1,922 @@
+.pcb {
+  --green: #10766e;
+  --good: var(--accent);
+  --dim: var(--ink-2);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 14px;
+  min-height: 720px;
+  height: 100dvh;
+  padding: 14px 20px 20px;
+  font: 500 14px/1.48 var(--font-body);
+  color: var(--ink);
+}
+[data-theme="dark"] .pcb {
+  --good: #8ae0ca;
+}
+body:has(.pcb) {
+  overflow: auto;
+}
+.pcb :is(p, h2, h3) {
+  margin: 0;
+}
+.pcb h2 {
+  font: 710 19px/1.2 var(--display);
+  letter-spacing: -0.035em;
+}
+.pcb h3 {
+  font: 700 16px var(--display);
+  letter-spacing: -0.02em;
+}
+.pcb p {
+  color: var(--dim);
+  font: 500 13px/1.52 var(--font-body);
+}
+.pcb :is(button, select),
+.pcb .upload,
+.pcb .toLab {
+  font: 650 13px/1.25 var(--font-body);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  background: var(--card);
+  border-radius: 10px;
+  padding: 9px 12px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  transition:
+    background 0.16s,
+    border-color 0.16s,
+    color 0.16s;
+}
+.pcb :is(button, select):enabled:hover,
+.pcb .upload:hover,
+.pcb .toLab:hover {
+  background: var(--wash);
+  border-color: var(--good);
+}
+.pcb :is(button, select, input, a):focus-visible,
+.pcb .upload:focus-within {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+.pcb :is(button, select):disabled {
+  opacity: 0.47;
+  cursor: default;
+}
+.pcb button.cta {
+  color: white;
+  background: var(--green);
+  border-color: var(--green);
+  box-shadow: 0 2px 3px #0b211d21;
+}
+.pcb button.cta:enabled:hover {
+  background: #0b5d57;
+}
+.pcb button.danger {
+  color: var(--signal);
+}
+.pcb .lab-head {
+  gap: 12px;
+  min-width: 0;
+  padding-bottom: 0;
+}
+.pcb .lab-head .heading p {
+  margin-top: 4px;
+}
+.pcb .lab-head .help {
+  min-width: 34px;
+}
+.pcb .switchboard,
+.pcb .between,
+.pcb .inline,
+.pcb .edits,
+.pcb .toggle,
+.pcb .layer,
+.pcb .layers,
+.pcb .worktop,
+.pcb .autos,
+.pcb .toolrow,
+.pcb .key {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pcb .switchboard {
+  margin: 0 auto;
+}
+.pcb .switchboard select {
+  font-size: 15px;
+  padding: 11px 14px;
+  border-color: var(--ink);
+  max-width: 310px;
+}
+.pcb :is(.worktop, .panel, .drawingPane, .numbers, dialog) {
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.pcb .worktop {
+  padding: 9px 14px;
+  gap: 16px;
+}
+.pcb .project {
+  width: clamp(202px, 17vw, 305px);
+  display: grid;
+  min-width: 0;
+}
+.pcb .project strong {
+  font: 700 17px var(--display);
+  letter-spacing: -0.035em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pcb .project small {
+  font-size: 11.5px;
+  color: var(--dim);
+  margin-top: 3px;
+}
+.pcb .toggle {
+  padding: 3px;
+  border-radius: 12px;
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+  gap: 3px;
+}
+.pcb :is(.toggle, .layer) button {
+  border: 1px solid transparent;
+  background: none;
+  padding: 7px 12px;
+  border-radius: 8px;
+}
+.pcb button[aria-pressed="true"] {
+  background: var(--wash);
+  border-color: var(--good);
+  color: var(--good);
+}
+.pcb .toggle button[aria-pressed="true"] {
+  color: white;
+  background: #1b3348;
+  border-color: #1b3348;
+  box-shadow: 0 2px 5px #1f2d3b23;
+}
+[data-theme="dark"] .pcb .toggle button[aria-pressed="true"] {
+  background: #276161;
+  border-color: #3f7874;
+}
+.pcb .edits {
+  gap: 5px;
+}
+.pcb .edits button {
+  font: 500 21px/1 var(--font-body);
+  padding: 6px;
+  width: 35px;
+}
+.pcb .autos {
+  margin-left: auto;
+}
+.pcb .desk {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: clamp(232px, 18vw, 300px) minmax(0, 1fr) clamp(252px, 20vw, 330px);
+  min-height: 0;
+}
+.pcb .desk > aside,
+.pcb .middle {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: thin;
+  padding-bottom: 2px;
+}
+.pcb .panel {
+  padding: 18px;
+  display: grid;
+  gap: 13px;
+  flex: none;
+  overflow-wrap: anywhere;
+}
+.pcb .between,
+.pcb .key {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pcb .inline {
+  flex-wrap: wrap;
+}
+.pcb .tag {
+  font: 650 11.5px var(--technical);
+  color: var(--good);
+  background: var(--wash);
+  border-radius: 7px;
+  padding: 5px 8px;
+}
+.pcb .red {
+  color: var(--signal);
+  background: color-mix(in srgb, #fb7b59 15%, var(--card));
+}
+.pcb .lesson {
+  background: linear-gradient(148deg, color-mix(in srgb, var(--wash) 88%, var(--card)), var(--card));
+  position: relative;
+  overflow: hidden;
+}
+.pcb .lesson .eyebrow {
+  font: 700 11px var(--technical);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--good);
+}
+.pcb .lesson h2 {
+  font-size: 24px;
+}
+.pcb .lesson .pairHint {
+  background: #19374a;
+  color: #fff1b6;
+  font: 650 12px var(--technical);
+  padding: 12px 4px;
+}
+.pcb .lesson .pairHint:hover {
+  background: #245367;
+}
+.pcb .lesson strong,
+.pcb .readout {
+  font: 650 13px/1.4 var(--technical);
+  color: var(--good);
+}
+.pcb .netlist {
+  display: grid;
+  gap: 5px;
+}
+.pcb .netlist button {
+  justify-content: start;
+  padding: 11px 10px;
+  line-height: 1.32;
+  text-align: left;
+  gap: 9px;
+}
+.pcb .netlist b {
+  font: 650 13px var(--technical);
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.pcb .netlist button span {
+  margin-left: auto;
+  white-space: nowrap;
+  font-size: 12px;
+  color: var(--dim);
+  font-weight: 550;
+}
+.pcb :is(.key, .layer, .netlist) i {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 10px;
+  background: #22a487;
+}
+.pcb :is(.key, .netlist) i.open {
+  background: #f6a24d;
+}
+.pcb .key {
+  font-size: 11.5px;
+  color: var(--dim);
+}
+.pcb .key i {
+  margin-right: 5px;
+}
+.pcb .drawingPane {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  overflow: hidden;
+  min-height: 404px;
+}
+.pcb :is(.toolrow, .layers) {
+  padding: 11px 14px;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.pcb .toolrow .width {
+  margin-left: auto;
+}
+.pcb .toolrow .width,
+.pcb .layers label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 650;
+}
+.pcb .layers .layer {
+  border-radius: 10px;
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+  padding: 2px 9px 2px 2px;
+  gap: 5px;
+}
+.pcb .layer button {
+  font-size: 12px;
+  padding: 6px 8px;
+}
+.pcb .layer i {
+  height: 11px;
+  width: 11px;
+  border-radius: 3px;
+}
+.pcb .layers label:first-of-type {
+  margin-left: auto;
+}
+.pcb input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+.pcb .surface,
+.pcb .webgl {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  color: #c4d6e6;
+  background: radial-gradient(ellipse at 48% 44%, #294257, #101e30 80%);
+  isolation: isolate;
+}
+.pcb .surface::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(#c5e8fa20 0.8px, transparent 1px);
+  background-size: 14px 14px;
+  pointer-events: none;
+}
+.pcb .editor,
+.pcb .webgl canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+.pcb .editor {
+  font: 500 1px var(--technical);
+}
+.pcb .editor .trace,
+.pcb .editor .land {
+  cursor: pointer;
+}
+.pcb .editor .package {
+  cursor: move;
+}
+.pcb .editor .land:hover circle:last-child,
+.pcb .editor .land:focus-visible circle:last-child {
+  fill: white;
+}
+.pcb .editor .trace:hover polyline:first-child,
+.pcb .editor .package:hover rect:first-child {
+  stroke: #fff5ac;
+}
+.pcb .editor:active {
+  cursor: grabbing;
+}
+.pcb .editor:is(.Route, .Erase),
+.pcb .editor.Route .trace {
+  cursor: crosshair;
+}
+.pcb .editor:is(.Route, .Erase) .package {
+  pointer-events: none;
+}
+.pcb .editor.Erase .trace:hover polyline:nth-child(2) {
+  stroke: #fa5647;
+}
+.pcb .hud,
+.pcb .tip,
+.pcb .zoom {
+  position: absolute;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  font: 550 11px/1.4 var(--technical);
+}
+.pcb .hud,
+.pcb .tip {
+  pointer-events: none;
+}
+.pcb .hud {
+  inset: 12px 15px auto;
+  justify-content: space-between;
+  z-index: 1;
+}
+.pcb .tip {
+  left: 15px;
+  bottom: 14px;
+  right: 145px;
+  font-family: var(--font-body);
+  font-size: 12px;
+}
+.pcb .zoom {
+  bottom: 9px;
+  right: 13px;
+  background: #21394e;
+  border: 1px solid #cce1ef36;
+  border-radius: 9px;
+  gap: 0;
+}
+.pcb .zoom button {
+  padding: 6px 9px;
+  color: #edf8fc;
+  font: 600 12px var(--technical);
+  background: transparent;
+  border: none;
+}
+.pcb .zoom button:hover {
+  background: #345877;
+}
+.pcb .air {
+  animation: dash 1.8s linear infinite;
+}
+.pcb .beacon {
+  animation: pulse 1.6s ease-in-out infinite alternate;
+}
+@keyframes dash {
+  to {
+    stroke-dashoffset: -2.72;
+  }
+}
+@keyframes pulse {
+  to {
+    stroke-width: 0.42;
+    opacity: 0.75;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pcb .air,
+  .pcb .beacon {
+    animation: none;
+  }
+}
+.pcb .assembly {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  flex: 1;
+}
+.pcb .assembly .layers {
+  font-size: 13px;
+  color: var(--dim);
+}
+.pcb .numbers {
+  display: grid;
+  grid-template-columns: 1.4fr 1fr 1.5fr 0.8fr 0.8fr;
+  padding: 17px 5px;
+  flex: none;
+}
+.pcb .numbers div {
+  display: grid;
+  gap: 5px;
+  align-content: start;
+  padding: 0 clamp(9px, 1.35vw, 24px);
+  border-left: 1px solid var(--line);
+}
+.pcb .numbers .percent {
+  border: 0;
+}
+.pcb .numbers small {
+  color: var(--dim);
+  font: 650 10.5px var(--technical);
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+.pcb .numbers b {
+  font: 620 clamp(17px, 1.44vw, 23px) var(--technical);
+  letter-spacing: -0.05em;
+}
+.pcb .numbers .percent b {
+  color: var(--good);
+}
+.pcb .numbers progress {
+  accent-color: var(--green);
+  width: 100%;
+  height: 6px;
+  min-width: 0;
+  max-width: 125px;
+}
+.pcb .inspect label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.pcb .inspect label b,
+.pcb .size strong {
+  font: 630 13px var(--technical);
+}
+.pcb .inspect select {
+  padding: 6px 9px;
+}
+.pcb .inspect input {
+  width: 100%;
+  accent-color: var(--green);
+  cursor: pointer;
+}
+.pcb .inspect .readout {
+  background: var(--wash);
+  padding: 11px;
+  border-radius: 9px;
+}
+.pcb .inspect .padLink {
+  justify-content: space-between;
+  font: 600 12px var(--technical);
+}
+.pcb .inspect .inline button {
+  flex: auto;
+  padding: 8px;
+  font-size: 12px;
+}
+.pcb .meter {
+  background: #152b3e;
+  color: #bcd0db;
+  padding: 13px;
+  border-radius: 10px;
+  display: grid;
+  gap: 8px;
+  font-size: 12px;
+}
+.pcb .meter span {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.pcb .meter b {
+  font: 600 13px var(--technical);
+  color: #87efd1;
+}
+.pcb .checks .ok {
+  color: var(--good);
+}
+.pcb .checks .fine {
+  font-size: 12px;
+  border-top: 1px solid var(--line);
+  padding-top: 11px;
+}
+.pcb .linkRow button {
+  padding: 7px;
+  font: 630 12px var(--technical);
+}
+.pcb .problem {
+  display: grid;
+  text-align: left;
+  justify-content: start;
+  background: color-mix(in srgb, #f68e59 11%, var(--card));
+  font-weight: 500;
+  line-height: 1.43;
+}
+.pcb .problem b {
+  color: var(--signal);
+}
+.pcb .notice {
+  position: fixed;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  color: white;
+  background: #162e43;
+  box-shadow: 0 8px 35px #06182a4d;
+  max-width: 90vw;
+  width: max-content;
+  padding: 16px;
+  z-index: 10;
+  border-color: #ffffff46;
+}
+.pcb .notice:hover {
+  background: #234357 !important;
+}
+.pcb dialog {
+  color: var(--ink);
+  padding: 24px;
+  width: min(535px, 92vw);
+  max-height: 90dvh;
+}
+.pcb dialog[open] {
+  display: grid;
+  gap: 16px;
+}
+.pcb dialog::backdrop {
+  background: #11233688;
+}
+.pcb .upload {
+  position: relative;
+  overflow: hidden;
+}
+.pcb .upload input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pcb .toLab {
+  text-decoration: none;
+}
+.pcb dialog [role="alert"] {
+  color: var(--signal);
+}
+@media (max-width: 1260px) {
+  .pcb {
+    padding: 12px;
+    gap: 10px;
+  }
+  .pcb .panel {
+    padding: 14px;
+    gap: 10px;
+  }
+  .pcb .desk {
+    grid-template-columns: 214px minmax(0, 1fr) 245px;
+    gap: 10px;
+  }
+  .pcb .worktop {
+    gap: 10px;
+  }
+  .pcb .numbers div {
+    padding: 0 10px;
+  }
+  .pcb .toggle button {
+    padding: 7px 9px;
+  }
+  .pcb .layers {
+    gap: 7px;
+  }
+}
+@media (max-width: 1080px) {
+  .pcb {
+    height: auto;
+    min-height: 100dvh;
+  }
+  .pcb .desk {
+    grid-template-columns: 225px minmax(0, 1fr);
+  }
+  .pcb .right {
+    grid-column: 1/-1;
+    display: grid !important;
+    grid-template-columns: 1fr 1fr;
+    align-items: start;
+  }
+  .pcb .middle {
+    min-height: 625px;
+  }
+  .pcb .left {
+    max-height: 725px;
+  }
+  .pcb .lab-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .pcb .switchboard {
+    order: 4;
+    flex: 1 0 100%;
+  }
+  .pcb .switchboard select {
+    max-width: none;
+    flex: 1;
+  }
+  .pcb .help {
+    margin-left: auto;
+  }
+}
+@media (max-width: 860px) {
+  .pcb .worktop {
+    flex-wrap: wrap;
+  }
+  .pcb .project {
+    flex: 1;
+  }
+  .pcb .desk {
+    display: flex;
+    flex-direction: column;
+  }
+  .pcb .middle {
+    order: 1;
+    min-height: 560px;
+  }
+  .pcb .left {
+    display: contents !important;
+  }
+  .pcb .left .lesson {
+    order: 0;
+  }
+  .pcb .left .panel:not(.lesson) {
+    order: 3;
+  }
+  .pcb .right {
+    order: 2;
+  }
+  .pcb .tip {
+    font-size: 11px;
+  }
+}
+@media (max-width: 620px) {
+  .pcb {
+    padding: 9px;
+  }
+  .pcb .gallery-mark,
+  .pcb .heading p {
+    display: none !important;
+  }
+  .pcb .lab-head h1 {
+    font-size: 20px !important;
+  }
+  .pcb .lab-head .help {
+    min-width: 29px;
+  }
+  .pcb .lab-head button {
+    padding: 7px 9px;
+  }
+  .pcb .switchboard select {
+    padding: 8px 5px;
+    font-size: 13px;
+  }
+  .pcb .switchboard button,
+  .pcb .worktop button {
+    padding: 8px;
+    font-size: 12px;
+  }
+  .pcb .edits button {
+    font-size: 17px;
+  }
+  .pcb .project {
+    flex-basis: 40%;
+  }
+  .pcb .project strong {
+    font-size: 14px;
+  }
+  .pcb .project small {
+    font-size: 10px;
+  }
+  .pcb .worktop {
+    padding: 9px;
+    gap: 9px;
+  }
+  .pcb .lesson {
+    gap: 7px;
+  }
+  .pcb .lesson h2 {
+    font-size: 20px;
+  }
+  .pcb .lesson .pairHint {
+    padding: 7px;
+  }
+  .pcb p {
+    font-size: 12.5px;
+  }
+  .pcb .right {
+    grid-template-columns: 1fr;
+  }
+  .pcb .middle {
+    min-height: 505px;
+  }
+  .pcb .toolrow,
+  .pcb .layers {
+    padding: 7px;
+    gap: 5px;
+  }
+  .pcb .toolrow button,
+  .pcb .toolrow select,
+  .pcb .layer button {
+    font-size: 11.5px;
+    padding: 6px;
+  }
+  .pcb .layer {
+    gap: 3px;
+  }
+  .pcb .layer i {
+    height: 7px;
+    width: 7px;
+  }
+  .pcb .layers label {
+    font-size: 11px;
+  }
+  .pcb .layers label:first-of-type {
+    margin-left: 0;
+  }
+  .pcb .toolrow .toggle svg {
+    display: none;
+  }
+  .pcb .tip {
+    right: 120px;
+    font-size: 10px;
+    bottom: 7px;
+    left: 9px;
+  }
+  .pcb .hud {
+    font-size: 10px;
+    inset: 8px 10px auto;
+  }
+  .pcb .zoom {
+    bottom: 7px;
+    right: 8px;
+  }
+  .pcb .zoom button {
+    padding: 5px 7px;
+  }
+  .pcb .numbers {
+    padding: 11px 0;
+    grid-template-columns: 1.2fr 0.9fr 1.4fr 0.59fr 0.59fr;
+  }
+  .pcb .numbers div {
+    padding: 0 5px;
+  }
+  .pcb .numbers small {
+    letter-spacing: 0;
+    font-size: 9px;
+  }
+  .pcb .numbers b {
+    font-size: 13px;
+  }
+  .pcb .numbers progress {
+    width: 52px;
+  }
+  .pcb .drawingPane {
+    min-height: 420px;
+  }
+  .pcb .surface,
+  .pcb .webgl {
+    min-height: 300px;
+  }
+  .pcb .drawingPane {
+    overflow: visible;
+  }
+  .pcb .toolrow .width {
+    font-size: 0;
+    gap: 0;
+  }
+}
+@media (max-width: 375px) {
+  .pcb .toolrow .toggle button {
+    padding-inline: 5px;
+  }
+  .pcb .lab-head h1 {
+    font-size: 17px !important;
+  }
+  .pcb .worktop .toggle button {
+    padding-inline: 6px;
+  }
+  .pcb .numbers div:last-child {
+    display: none;
+  }
+  .pcb .numbers {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.pcb .resize {
+  font-weight: 600;
+  font-size: 13px;
+}
+.pcb .resize summary {
+  cursor: pointer;
+  color: var(--good);
+}
+.pcb .resize[open] :is(p, label) {
+  margin-top: 10px;
+}
+.pcb .switchboard {
+  min-width: 0;
+}
+.pcb .editor :is(.land, .package):focus {
+  outline: none;
+}
+.pcb .editor .land:focus-visible circle:first-of-type,
+.pcb .editor .package:focus-visible rect:first-of-type {
+  stroke: #fff6b3;
+  stroke-width: 0.24;
+}
+.pcb .lesson .pairHint,
+.pcb .netlist b {
+  white-space: normal;
+}
+.pcb .trace:hover {
+  opacity: 1;
+}
+.pcb .surface .editor .land:hover circle:nth-last-child(2) {
+  stroke: #fff8c5;
+  stroke-width: 0.25;
+}
+@media (max-width: 360px) {
+  .pcb .lab-head {
+    gap: 5px;
+  }
+  .pcb .switchboard {
+    gap: 4px;
+  }
+  .pcb .switchboard select {
+    max-width: calc(100% - 130px);
+  }
+}

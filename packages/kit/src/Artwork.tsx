@@ -564,7 +564,66 @@ function DishwasherMark() {
   );
 }
 
+function PcbDesignMark() {
+  return (
+    <g>
+      <path d="M38 112 154 39 328 92 211 165Z" fill={ink} stroke="none" opacity=".15" />
+      <path d="M37 94 151 25 323 74V85L211 155 37 105Z" fill="#286973" />
+      <path d="M37 94 151 25 323 74 211 144Z" fill="#238b80" />
+      <g transform="matrix(1 .29 -1 .61 151 25)">
+        <rect x="8" y="8" width="155" height="97" rx="7" stroke="#b4ebc7" strokeWidth="1.2" />
+        <path
+          d="M34 31H64L76 43H105M77 52H104L118 38H148M78 66H123L138 81H153M20 78H45L67 56H78"
+          stroke="#ffb077"
+          strokeWidth="5"
+        />
+        <path d="M21 93H77L102 68H131M78 40H52L37 55H22M121 16V29L103 47H77" stroke="#89d6ff" strokeWidth="4" />
+        <path d="M88 93H127L145 75" stroke="#ffeda7" strokeWidth="2.5" strokeDasharray="5 5" />
+        {[
+          [16, 16],
+          [155, 16],
+          [16, 97],
+          [155, 97],
+          [140, 38],
+          [121, 16],
+          [88, 93],
+          [146, 80],
+          [34, 31],
+          [37, 55],
+          [20, 78],
+        ].map(([x, y], i) => (
+          <g key={i}>
+            <circle cx={x} cy={y} r="5.6" fill="#ffdd8f" />
+            <circle cx={x} cy={y} r="1.65" fill={ink} />
+          </g>
+        ))}
+        {row(5).map((i) => (
+          <path key={i} d={`M${59 + i * 8} 29v52`} stroke="#dfe7d9" strokeWidth="4" />
+        ))}
+        <rect x="51" y="35" width="48" height="39" rx="3" fill="#1b3344" />
+        <rect x="45" y="29" width="48" height="39" rx="3" fill="#3c5366" />
+        <circle cx="52" cy="36" r="2.4" fill={cream} stroke="none" />
+        <path d="M60 47h21M60 55h13" stroke="#b0c7d6" />
+      </g>
+      {[
+        [120, 72],
+        [215, 55],
+      ].map(([x, y], i) => (
+        <g key={i} transform={`translate(${x} ${y})`}>
+          <path d="M-14 0V23A14 7 0 0 0 14 23V0" fill="#355675" />
+          <path d="M6 4V27" stroke="#e7efe6" strokeWidth="4" />
+          <ellipse rx="14" ry="7" fill="#ecf4f0" />
+          <path d="M-7 -3 7 3M-6 3 6 -3" strokeWidth="1.3" />
+        </g>
+      ))}
+      <path d="M258 108 268 151 277 139 291 158 301 151 286 133 301 130Z" fill={cream} strokeWidth="3.3" />
+      <path d="M257 96 254 84M245 102 235 96M269 101 277 93" stroke={cream} strokeWidth="3" />
+    </g>
+  );
+}
+
 const illustrations: Record<string, ReactNode> = {
+  "pcb-design-lab": <PcbDesignMark />,
   "dishwasher-lab": <DishwasherMark />,
   "motor-lab": <MotorMark />,
   "battery-lab": <BatteryMark />,

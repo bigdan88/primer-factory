@@ -1,0 +1,114 @@
+import { readDesign, readFile } from "../../circuit-lab/src/projects.ts";
+import { devices, caption } from "../../circuit-lab/src/model.ts";
+import { base, geometry, pt, equal, type Board, type XY, type Route } from "./board.ts";
+import { tasks } from "./routing.ts";
+
+export function saveBoard(board: Board) {
+  return JSON.stringify({ format: "pcb-design-lab", version: 1, board }, null, 2);
+}
+function valid(value: unknown, description: string): asserts value {
+  if (!value) throw Error("Invalid " + description + ".");
+}
+export function openBoard(raw: string): Board {
+  valid(raw.length <= 1000000, "file size");
+  const doc = JSON.parse(raw);
+  if (doc.format === "circuit-lab") return base(readFile(raw));
+  valid(doc.format === "pcb-design-lab" && doc.version === 1 && doc.board, "PCB project");
+  const d = doc.board as Board,
+    design = readDesign(d.design);
+  const number = (x: number, min: number, max: number) => Number.isFinite(x) && x >= min && x <= max;
+  const grid = (x: number, min: number, max: number) => number(x, min, max) && Number.isInteger(x);
+  valid(
+    design.parts.length &&
+      grid(d.width, 20, 300) &&
+      grid(d.height, 20, 300) &&
+      number(d.gap, 0.1, 2) &&
+      [18, 35, 70].includes(d.foil),
+    "board settings",
+  );
+  valid(Array.isArray(d.positions) && d.positions.length === design.parts.length, "part count");
+  const positions = d.positions.map(({ x, y, rot }) => {
+    valid(grid(x, 0, d.width) && grid(y, 0, d.height) && grid(rot, 0, 3), "placement");
+    return { x, y, rot };
+  });
+  const b: Board = {
+    design,
+    positions,
+    width: d.width,
+    height: d.height,
+    foil: d.foil,
+    gap: d.gap,
+    routes: [],
+    task: tasks.includes(d.task) ? d.task : "Free layout",
+  };
+  const g = geometry(b);
+  valid(Array.isArray(d.routes) && d.routes.length <= 300, "route count");
+  let total = 0;
+  b.routes = d.routes.map(({ from, to, width, legs }: Route) => {
+    valid(
+      g.node.has(from) &&
+        from !== to &&
+        g.node.get(from) === g.node.get(to) &&
+        number(width, 0.15, 3) &&
+        Array.isArray(legs) &&
+        legs.length > 0,
+      "route",
+    );
+    let last = pt(g.byKey.get(from)!);
+    const clean = legs.map(({ layer, points }, i) => {
+      valid(
+        (layer === 0 || layer === 1) &&
+          legs[i - 1]?.layer !== layer &&
+          Array.isArray(points) &&
+          points.length >= 2 &&
+          equal(last, points[0]),
+        "layer change",
+      );
+      total += points.length;
+      valid(total <= 2500, "point count");
+      const coords = points.map((p, j): XY => {
+        valid(
+          Array.isArray(p) && p.length === 2 && grid(p[0], -6, d.width + 6) && grid(p[1], -6, d.height + 6),
+          "trace point",
+        );
+        const dx = Math.abs(p[0] - last[0]),
+          dy = Math.abs(p[1] - last[1]);
+        valid(!j || ((dx || dy) && (!dx || !dy || dx === dy)), "trace angle");
+        last = p;
+        return [p[0], p[1]];
+      });
+      return { layer, points: coords };
+    });
+    valid(equal(last, pt(g.byKey.get(to)!)), "trace endpoint");
+    return { from, to, width, legs: clean };
+  });
+  return b;
+}
+export function download(data: string, name: string, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 3000);
+}
+export function partsList(b: Board) {
+  return [
+    "Reference,Device,Value,X_mm,Y_mm,Rotation_deg",
+    ...b.design.parts.map((p, i) =>
+      [p.id, devices[p.k][0], caption(p), b.positions[i].x, b.positions[i].y, b.positions[i].rot * 90].join(","),
+    ),
+  ].join("\r\n");
+}
+export function artwork(b: Board, layer: number) {
+  const g = geometry(b);
+  const dot = ([x, y]: XY, r: number, fill: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${b.width}mm" height="${b.height}mm" viewBox="0 0 ${b.width} ${b.height}">
+ <title>PCB Design Lab · ${layer ? "Bottom" : "Top"} copper viewed from above · Teaching artwork</title>
+ <rect width="100%" height="100%" rx="2" fill="#103e3c"/>
+ ${b.routes.flatMap((r) => r.legs.filter((l) => l.layer === layer).map((l) => `<polyline points="${l.points.join(" ")}" fill="none" stroke="#ffbc70" stroke-width="${r.width}" stroke-linecap="round" stroke-linejoin="round"/>`)).join("")}
+ ${g.holes.map((h) => dot(h, 1.95, "#e7ba6c") + dot(h, 1.45, "#132537")).join("")}
+ ${g.pads.map((p) => dot(pt(p), 1, "#ffd377") + dot(pt(p), 0.42, "#132537")).join("")}
+ ${b.routes.flatMap((r) => r.legs.slice(1).map((l) => dot(l.points[0], 0.68, "#ffd377") + dot(l.points[0], 0.28, "#132537"))).join("")}
+ </svg>`;
+}

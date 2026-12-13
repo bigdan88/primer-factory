@@ -24,6 +24,16 @@ const mark = (children: ReactNode) => (
 
 export const DEMOS: Demo[] = [
   {
+    slug: "pcb-design-lab",
+    title: "PCB Design Lab",
+    kind: "Lab",
+    summary: "Place parts, route copper on two layers and find shorts before inspecting your board in 3D.",
+    blurb: "Finish a buck converter, shrink a current loop or repair a short. Bring in a schematic from Circuit Lab and see how your layout affects trace length, resistance and voltage drop.",
+    items: ["Guided challenges", "Footprint placement", "Two-layer routing", "Vias", "Design checks", "3D assembly"],
+    url: "./pcb-design-lab/index.html",
+    logo: null,
+  },
+  {
     slug: "dishwasher-lab",
     title: "Dishwasher Lab",
     kind: "Lab",

@@ -1,3 +1,5 @@
+import { inSuite } from "@primer/kit";
+import { encodeShare } from "./projects";
 import { useMemo, useState, useRef, useEffect } from "react";
 import { layout } from "./pcb";
 import { mountBoard, type Viewpoint } from "./renderBoard";
@@ -40,6 +42,11 @@ export function Board({ d, r, select, selected, ambient, seconds, go, showHeat }
       description="Generated from the schematic with generic through-hole packages. Sources appear as connectors."
       rail={
         <>
+          {inSuite && (
+            <button className="run" onClick={() => location.assign("../pcb-design-lab/index.html" + encodeShare(d))}>
+              Open in PCB Design Lab →
+            </button>
+          )}
           <Pick label="Locate part" value={p.id} options={partOptions(d)} set={select} />
           <div className="rack">
             <b>{caption(p)}</b>

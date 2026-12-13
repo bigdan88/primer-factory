@@ -3,7 +3,41 @@ import { network, pinKeys } from "./network.ts";
 
 export type Pad = { key: string; x: number; y: number; net: number };
 export type Site = { p: Part; x: number; y: number; pads: Pad[] };
-export type Track = { net: number; layer: number; points: [number, number][] };
+export type Track = { width?: number; net: number; layer: number; points: [number, number][] };
+export function footprint(p: Part, x: number, y: number, node: Map<string, number>): Site {
+  const offsets =
+    p.k === "bridge"
+      ? [
+          [-4, -3],
+          [-4, 3],
+          [4, -3],
+          [4, 3],
+        ]
+      : p.k === "triac"
+        ? [
+            [-4, 0],
+            [4, 0],
+            [0, 0],
+          ]
+        : [
+            [-5, 0],
+            [5, 0],
+          ];
+  const site = {
+    x,
+    y,
+    p,
+    pads: pinKeys(p).map((key, k) => {
+      let [u, v] = offsets[k];
+      for (let q = 0; q < p.rot; q++) [u, v] = [-v, u];
+      const pad = { x: x + u, y: y + v, key, net: node.get(key)! };
+
+      return pad;
+    }),
+  };
+
+  return site;
+}
 export function layout(d: Design) {
   const { node, nets } = network(d);
   const cols = Math.max(1, Math.ceil(Math.sqrt(d.parts.length * 1.2) - (d.parts.length === 4 ? 0.25 : 0))),
@@ -18,36 +52,8 @@ export function layout(d: Design) {
     row.forEach((p, i) => {
       const x = 13 + i * 22 + (cols - row.length) * 11,
         y = 12 + j * 20;
-      const offsets =
-        p.k === "bridge"
-          ? [
-              [-4, -3],
-              [-4, 3],
-              [4, -3],
-              [4, 3],
-            ]
-          : p.k === "triac"
-            ? [
-                [-4, 0],
-                [4, 0],
-                [0, 0],
-              ]
-            : [
-                [-5, 0],
-                [5, 0],
-              ];
-      const site = {
-        x,
-        y,
-        p,
-        pads: pinKeys(p).map((key, k) => {
-          let [u, v] = offsets[k];
-          for (let q = 0; q < p.rot; q++) [u, v] = [-v, u];
-          const pad = { x: x + u, y: y + v, key, net: node.get(key)! };
-          pads.set(key, pad);
-          return pad;
-        }),
-      };
+      const site = footprint(p, x, y, node);
+      for (const pad of site.pads) pads.set(pad.key, pad);
       sites.push(site);
     });
   }
@@ -142,4 +148,4 @@ export function layout(d: Design) {
   }
   return { width, height, sites, pads: [...pads.values()], holes, tracks, missed, nets };
 }
-export type Layout = ReturnType<typeof layout>;
+export type Layout = ReturnType<typeof layout> & { vias?: { x: number; y: number; net: number }[] };

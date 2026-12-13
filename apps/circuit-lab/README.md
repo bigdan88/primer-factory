@@ -34,6 +34,10 @@ The reader implements a subset of [ngspice netlist syntax](https://ngspice.sourc
 - **Faults** makes an open 1 GΩ or a short 1 mΩ. A bridge short connects its DC output pins. Source faults remove the internal drive. Restore individual devices or clear all faults. Faults persist when changing views.
 - **3D PCB** generates generic through-hole packages and routes both layers from terminal connectivity. Click a part, orbit, inspect copper, download a parts list or show heating. Red dashed paths identify unrouted connections. A flat routing view is available without WebGL 2. This is a conceptual board without manufacturing checks or real footprint assignments.
 
+## Continue with layout
+
+In the bundled gallery, select **3D PCB** and then **Open in PCB Design Lab**. The [layout editor](../pcb-design-lab/README.md) opens the schematic with unrouted footprints. Move components, route traces and add vias there. For separate installations, download a Circuit Lab project and open it in PCB Design Lab using **Files**.
+
 ## Working on a large sheet
 
 Drag empty grid space to pan. Scroll or pinch to zoom around the pointer from 10% to 400%. The percentage resets the scale to 100%. Fit or double-click the grid to frame all the parts. The expand icon hides the scope while you work. Parts and saved blocks can be placed on either side of the original sheet in both axes. The simulator supports 48 parts per design.

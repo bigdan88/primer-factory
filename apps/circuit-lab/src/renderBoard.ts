@@ -38,11 +38,11 @@ function mask(board: Layout, layer: number, style: Style) {
     if (track.layer !== layer && !style.copper) continue;
     const other = track.layer !== layer;
     if (other) c.setLineDash([0.55, 0.35]);
-    stroke(track.points, "#05282488", 0.79);
+    stroke(track.points, "#05282488", (track.width ?? 0.51) + 0.28);
     stroke(
       track.points,
       style.net === track.net ? "#ffdc65" : other ? "#78b4ed" : style.copper ? "#eda75f" : "#27887a",
-      0.51,
+      track.width ?? 0.51,
     );
     c.setLineDash([]);
   }
@@ -95,6 +95,10 @@ function mask(board: Layout, layer: number, style: Style) {
     }
     c.restore();
   }
+  for (const { x, y, net } of board.vias ?? []) {
+    dot(x, y, 0.68, net === style.net ? "#fff79b" : "#eaba6a");
+    dot(x, y, 0.3, "#132832");
+  }
   for (const { key, x, y, net } of board.pads) {
     if (key.endsWith(".0")) {
       c.fillStyle = "#caf1d2";
@@ -107,7 +111,7 @@ function mask(board: Layout, layer: number, style: Style) {
   c.fillStyle = "#eafef3";
   c.font = "bold 1.08px monospace";
   c.textAlign = "center";
-  c.fillText("C I R C U I T   /   02", width / 2, 1.7, width - 12);
+  c.fillText(board.vias ? "P C B   /   01" : "C I R C U I T   /   02", width / 2, 1.7, width - 12);
   return surface;
 }
 
@@ -301,7 +305,7 @@ export function mountBoard(el: HTMLDivElement, board: Layout, select: (id: strin
   scene.add(substrate);
   const planes = [0, 1].map((side) => {
     const plane = new T.Mesh(
-      new T.PlaneGeometry(w - 0.5, h - 0.5),
+      new T.PlaneGeometry(w, h),
       new T.MeshStandardMaterial({ roughness: 0.67, metalness: 0.17, side: T.DoubleSide }),
     );
     plane.position.set(w / 2, side ? -1.44 : 0.01, h / 2);
