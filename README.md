@@ -31,6 +31,10 @@ Each of the three new labs includes play, pause, stepping, plot inspection and a
 - **Battery Lab** uses a simplified [equivalent circuit](https://www.mathworks.com/help/simscape-battery/ref/batteryequivalentcircuit.html) for each group with an illustrative voltage curve, series resistance and ideal charge redistribution before a run. Health is an input. The model stops at the first full or empty group.
 - **Power Electronics Lab** has three selectable [converter topologies](https://www.ti.com/lit/eb/slyu036a/slyu036a.pdf#page=29). A periodic solver estimates ripple and losses under a small-ripple approximation. Use Circuit Lab for free wiring.
 
+## Appliance project
+
+The [superautomatic espresso machine playbook](docs/playbook/espresso-machine.md) describes how to link mechanical CAD, PCB data and operating traces for an interactive brew cycle.
+
 ## Knowledge base
 
 Use this repo to build tutorials and presentations. [docs/](docs/README.md) has the playbooks (new tutorial, presenting, deploying, lesson design), engine guides, a verification recipe, a log of past mistakes, and the backlog. In Claude Code, say *"build a primer on X"* (the `new-tutorial` skill) or *"deploy learn-x"* (the `deploy-primer` skill).

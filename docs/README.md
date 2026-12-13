@@ -9,6 +9,7 @@ A **primer** is an interactive, illustrated tutorial. It has isometric drawings 
 | I want to… | Read |
 |---|---|
 | Build a new tutorial or talk | [playbook/new-tutorial.md](playbook/new-tutorial.md) |
+| Build a superautomatic espresso machine cutaway with linked PCB and brew replay | [playbook/espresso-machine.md](playbook/espresso-machine.md) |
 | Present one live | [playbook/presenting.md](playbook/presenting.md) |
 | Buy the hardware for a test station shared by many projects | [playbook/station-hardware.md](playbook/station-hardware.md) |
 | Publish it | [playbook/deploying.md](playbook/deploying.md) |
