@@ -2,7 +2,7 @@ import { definePrimer } from "@primer/kit";
 import "./extra.css";
 import { SupplyStage, stageLabels } from "./SupplyStage";
 import { charger } from "./charger";
-import { scr, fuse, snubber, pi, safetyY, frequency, gan } from "./lessons/tradeoffs";
+import { cmc, scr, fuse, snubber, pi, safetyY, frequency, gan } from "./lessons/tradeoffs";
 import { buildSteps } from "./assembly";
 import { input, switching } from "./lessons/build";
 import meet from "./lessons/01-meet";
@@ -91,6 +91,7 @@ const stages = {
   snubber,
   pi,
   "y-cap": safetyY,
+  cmc,
   scr,
   frequency,
   gan,
@@ -116,8 +117,16 @@ export const primer = definePrimer({
       term: "SCR",
       def: "A silicon-controlled rectifier is a thyristor. A gate pulse starts conduction, which continues as long as current stays above the holding current.",
     },
+    {
+      term: "Dummy load",
+      def: "A temporary load that draws current in place of the next stage or the device that will use the power.",
+    },
     { term: "Snubber", def: "A network that damps switching transients, often a resistor in series with a capacitor." },
     { term: "π filter", def: "Two shunt capacitors separated by a series element, usually a choke or resistor." },
+    {
+      term: "Common-mode choke",
+      def: "A pair of windings on a shared magnetic core. Each winding carries a different conductor. Their fields add for common-mode noise and cancel for balanced load current.",
+    },
     {
       term: "Common-mode noise",
       def: "Unwanted current flowing in the same direction on the cable conductors and returning through another path.",

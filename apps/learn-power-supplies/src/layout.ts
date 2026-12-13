@@ -17,6 +17,7 @@ type Kind =
   | "optical"
   | "sensor"
   | "choke"
+  | "coupled"
   | "disc"
   | "scr"
   | "usb";
@@ -41,7 +42,7 @@ export function layout(s: Setup) {
     const start = contacts.get(a),
       end = contacts.get(b);
     if (!start || !end) throw Error("Missing terminal on " + a + " → " + b);
-    const back = ["N", "GND", "PRIMARY", "RETURN"].includes(net);
+    const back = ["N", "N_FILTERED", "GND", "PRIMARY", "RETURN"].includes(net);
     tracks.push({ net, a, b, back, path: [start, ...bends, end] });
   }
   const across = (pitch: number): Point[] => [
@@ -141,8 +142,8 @@ export function layout(s: Setup) {
     live = s.fuse ? "FUSED" : "LINE";
   if (s.fuse) wire("LINE", "J1.1", "F1.1", [-66, -7.5]);
   if (!s.bridge) {
-    // Terminate the incoming pair in the meter sockets until BR1 is installed.
-    place("TP1", "meter", "probe", -40, 0, vertical(5), "AC");
+    // The dummy load is across the AC test sockets for the first two lessons.
+    place("TP1", "sockets", "probe", -40, 0, vertical(5), "AC");
     wire(
       live,
       line,
@@ -155,6 +156,9 @@ export function layout(s: Setup) {
           ] as Point[])),
     );
     wire("N", "J1.2", "TP1.2", [-57, 4.5], [-56.5, 5]);
+    place("RT", "meter", "load", -23, 0, vertical(9), s.dummy);
+    wire(live, "TP1.1", "RT.1", [-27, -5]);
+    wire("N", "RT.2", "TP1.2", [-27, 5]);
     return { parts, tracks, contacts };
   }
   if (s.half) place("D1", "rectify", "diode", -45, -4, across(7));
@@ -168,28 +172,51 @@ export function layout(s: Setup) {
   const hi = s.half ? "D1.2" : "BR1.3",
     lo = s.half ? "J1.2" : "BR1.4";
   const ret = s.half ? "N" : "PRIMARY";
-  wire(
-    live,
-    line,
-    s.half ? "D1.1" : "BR1.1",
-    ...(s.fuse
-      ? ([
-          [-46, -10],
-          [-52, -4],
-        ] as Point[])
-      : ([
-          [-60, -4.5],
-          [-59.5, -4],
-        ] as Point[])),
-  );
-  if (!s.half) wire("N", "J1.2", "BR1.2", [-60, 4.5], [-59.5, 4]);
+  if (s.cmc) {
+    // L and N each run through an independent winding on the same core.
+    place(
+      "L2",
+      "cmc",
+      "coupled",
+      -59,
+      17,
+      [
+        [-6, -6],
+        [6, -6],
+        [-6, 6],
+        [6, 6],
+      ],
+      s.cmInductance + " mH",
+    );
+    if (s.fuse) wire(live, line, "L2.1", [-54, -18], [-60, -12], [-60, 6]);
+    else wire(live, line, "L2.1", [-60, -4.5], [-60, 6]);
+    wire("L_FILTERED", "L2.2", "BR1.1", [-56, 8], [-56, -0.8]);
+    wire("N", "J1.2", "L2.3", [-69, 19]);
+    wire("N_FILTERED", "L2.4", "BR1.2", [-49, 19], [-49, 7.8]);
+  } else {
+    wire(
+      live,
+      line,
+      s.half ? "D1.1" : "BR1.1",
+      ...(s.fuse
+        ? ([
+            [-46, -10],
+            [-52, -4],
+          ] as Point[])
+        : ([
+            [-60, -4.5],
+            [-59.5, -4],
+          ] as Point[])),
+    );
+    if (!s.half) wire("N", "J1.2", "BR1.2", [-60, 4.5], [-59.5, 4]);
+  }
   if (s.reservoir) {
     place("C1", "smooth", "can", -26, -6, vertical(5), s.bulk + " µF");
     wire("BUS", hi, "C1.1", [-34, -4], [-27, -11]);
     wire(ret, lo, "C1.2", [-31, 4]);
   }
   if (!s.switching) {
-    place("RT", "meter", "load", -15, 14, across(9), "TEST");
+    place("RT", "meter", "load", -15, 14, across(9), s.dummy);
     wire("BUS", s.reservoir ? "C1.1" : hi, "RT.2", [-16, -11], [-8, -3], [-8, 12]);
     wire(ret, s.reservoir ? "C1.2" : lo, "RT.1", [-26, 9], [-24, 11]);
     return { parts, tracks, contacts };
@@ -207,7 +234,7 @@ export function layout(s: Setup) {
   wire(ret, "R2.2", "Q1.3", [-13, 22], [-13, 16.5]);
   wire(ret, "U1.2", "R2.2", [-36, 23], [-33, 26], [-23.5, 26]);
   if (!s.transformer) {
-    place("RT", "meter", "load", -10, -5, vertical(9), "TEST");
+    place("RT", "meter", "load", -10, -5, vertical(9), s.dummy);
     wire("BUS", "C1.1", "RT.1", [-19, -11], [-16, -14]);
     wire("DRAIN", "RT.2", "Q1.2", [-10, 7], [-13, 10]);
     return { parts, tracks, contacts };
@@ -247,7 +274,7 @@ export function layout(s: Setup) {
     wire("RETURN", "CY.2", "T1.4", [7, 1]);
   }
   if (!s.usb) {
-    place("RT", "meter", "load", 53, 1, across(9), "TEST");
+    place("RT", "meter", "load", 53, 1, across(9), s.dummy);
     wire("OUT", "C4.1", "RT.2", [53.2, -2.8]);
     wire("RETURN", "C4.2", "RT.1", [40.2, 4.8]);
     return { parts, tracks, contacts };

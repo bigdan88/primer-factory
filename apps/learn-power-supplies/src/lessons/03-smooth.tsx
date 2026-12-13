@@ -18,20 +18,20 @@ export default defineLesson({
   paramGroup: "charger",
   title: "Smooth it with a capacitor",
   summary:
-    "Add C1 across the bridge output. Near each peak the bridge charges C1. Between peaks, C1 supplies the test load and its voltage falls. That variation is ripple.",
+    "Add C1 across the bridge output. Near each peak the bridge charges C1. Between peaks, C1 supplies dummy load RT and its voltage falls. That variation is ripple.",
   bullets: [
-    { icon: "hand", text: <>Select C1 to change its size. Adjust Load to draw more power</> },
-    { icon: "eye", text: <>Compare the bulk voltage at the peaks and between them</> },
+    { icon: "hand", text: <>Select C1 to change its size. Raise RT’s peak power to draw more current</> },
+    { icon: "eye", text: <>Compare the voltage at C1 during and between peaks</> },
     { icon: "bolt", text: <>The mains current comes in short, tall spikes, only near the peaks</> },
   ],
   params: [
     { key: "bulk", label: "Capacitor", options: CAPS, initial: 22, control: true, format: (v) => `${v} µF` },
-    { key: "w", label: "Load", options: WATTS, initial: 10, control: true, format: (v) => `${v} W` },
+    { key: "w", label: "RT at peak", options: WATTS, initial: 10, control: true, format: (v) => `${v} W` },
   ],
   codeLang: "js",
   code: `// A reservoir capacitor after the bridge
 const C = {{bulk}}e-6;          // farads
-const P = {{w}};             // watts drawn by the load
+const P = {{w}};             // RT power at the peak
 const I = P / ("{{line}}" === "120 V" ? 170 : 325);           // amps (roughly P / Vpk)
 
 // near each peak: diodes on, mains refills C
@@ -99,17 +99,17 @@ const ripple = I / (2 * hz * C);   // volts, peak to peak`,
         { tp: "TP1", label: "AC in", unit: "V", color: "coral", fn: (x) => at(fe.vin, x) },
         {
           tp: "TP2",
-          label: "Bulk",
+          label: "C1 voltage",
           unit: "V",
           color: "green",
           fn: (x) => at(fe.vout, x),
           min: fe.vpk * 0.55,
           max: fe.vpk * 1.02,
         },
-        { tp: "I1", label: "Mains I", unit: "A", color: "amber", fn: (x) => at(fe.iin, x) },
+        { tp: "I1", label: "Mains current", unit: "A", color: "amber", fn: (x) => at(fe.iin, x) },
         {
           tp: "I2",
-          label: "Cap I",
+          label: "C1 current",
           unit: "A",
           color: "cyan",
           fn: (x) => Math.abs(at(fe.iin, x)) - at(fe.vout, x) / fe.r,

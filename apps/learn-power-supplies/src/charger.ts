@@ -4,6 +4,10 @@ import { chargerDrive, piResponse, ring, yReturn } from "./tradeoffs";
 export const sweep = 5200;
 export const charger = {
   bulk: 22,
+  w: 10,
+  cmL: 1,
+  cmMode: "Fitted",
+  cmFreq: 100,
   protection: "Fitted",
   amps: 8,
   width: 8,

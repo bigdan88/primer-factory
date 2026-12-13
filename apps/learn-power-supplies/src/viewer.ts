@@ -1,4 +1,6 @@
 import * as T from "three";
+import { compareParts } from "./changes";
+import type { Setup } from "./assembly";
 import { board3d } from "./board3d";
 import type { PrimerStageProps } from "@primer/kit";
 
@@ -204,6 +206,18 @@ export function createViewer(host: HTMLDivElement, latest: () => State, onView: 
     );
     camera.updateMatrixWorld();
     const rects: DOMRect[] = [];
+    for (const marker of host.querySelectorAll<HTMLElement>(".ps-spot")) {
+      const [ref, key] = marker.dataset.pin!.split(".");
+      const p = model.parts.find((p) => p.ref === ref)?.pins[+key - 1];
+      marker.hidden = !p;
+      if (!p) continue;
+      const v = new T.Vector3(p[0], 0.92, p[1]).project(camera);
+      const x = ((v.x + 1) * w) / 2,
+        y = ((1 - v.y) * h) / 2;
+      marker.style.left = x + "px";
+      marker.style.top = y + "px";
+      rects.push(new DOMRect(x - 12, y - 12, 24, 24));
+    }
     for (const tag of host.querySelectorAll<HTMLButtonElement>(".ps-tag")) {
       const anchor = model.hits.get(tag.dataset.id!);
       if (!anchor) {
@@ -230,16 +244,115 @@ export function createViewer(host: HTMLDivElement, latest: () => State, onView: 
       if (!tag.hidden) rects.push(new DOMRect(x, y, wide, high));
     }
   }
+  // The board is redrawn with the destination routing. Pads stay fixed
+  // while packages leave, travel to a new footprint or settle onto the PCB.
+  type Model = ReturnType<typeof board3d>;
+  let motion: { start: number; old?: Model; update: (progress: number) => void } | undefined;
+  function finish() {
+    if (!motion) return;
+    motion.update(1);
+    if (motion.old) {
+      scene.remove(motion.old.board);
+      motion.old.dispose();
+    }
+    motion = undefined;
+    renderer.shadowMap.needsUpdate = true;
+    dirty = true;
+  }
+  function transition(next: Model, old: Model | undefined, from: Setup | undefined, to: Setup, id: string) {
+    const { added, moved, removed, modified } = compareParts(from, to);
+    const toLift = new Set(removed.map((p) => p.ref));
+    const previous = new Map(old?.parts.map((p) => [p.ref, p]));
+    const fading = new Map<T.Material, number>();
+    if (old) {
+      // Keep only the departing bodies for the first part of the animation.
+      old.board.children.forEach((o) => (o.visible = false));
+      for (const ref of toLift) {
+        const body = old.bodies.get(ref);
+        if (!body) continue;
+        body.visible = true;
+        body.traverse((child) => {
+          if (child instanceof T.Mesh) {
+            fading.set(child.material, child.material.opacity);
+            child.material.transparent = true;
+            child.material.needsUpdate = true;
+          }
+        });
+      }
+    }
+    const changed = [...added, ...moved, ...modified];
+    const emphasis = changed.length
+      ? changed
+      : next.parts.filter(
+          (p) => p.group === id || (id === "meet" && p.ref === "J2") || (id === "switch" && p.ref === "Q1"),
+        );
+    const rings = emphasis.map((p) => {
+      const ring = new T.Mesh(
+        new T.RingGeometry(1, 1.14, 48),
+        new T.MeshBasicMaterial({ color: 0xffcd70, transparent: true, depthWrite: false, side: T.DoubleSide }),
+      );
+      ring.rotation.x = -Math.PI / 2;
+      ring.position.set(p.x, 0.76, p.z);
+      next.board.add(ring);
+      const radius = Math.max(4, ...p.pins.map(([x, z]) => Math.hypot(x - p.x, z - p.z) + 1.5));
+      return { ring, radius };
+    });
+    function update(progress: number) {
+      const lift = clamp(progress * 3, 0, 1);
+      for (const ref of toLift) {
+        const body = old?.bodies.get(ref);
+        if (body) {
+          body.position.y = lift * 16;
+          body.visible = lift < 1;
+        }
+      }
+      for (const [material, opacity] of fading) material.opacity = opacity * (1 - lift * lift);
+      changed.forEach((part, index) => {
+        const body = next.bodies.get(part.ref);
+        if (!body) return;
+        const start = (toLift.size ? 0.18 : 0) + (0.19 * index) / Math.max(1, changed.length - 1);
+        const u = clamp((progress - start) / 0.55, 0, 1),
+          e = u * u * (3 - 2 * u);
+        const source = previous.get(part.ref);
+        if (source && (source.x !== part.x || source.z !== part.z)) {
+          body.position.set((source.x - part.x) * (1 - e), Math.sin(e * Math.PI) * 18, (source.z - part.z) * (1 - e));
+        } else if (!source) {
+          body.visible = progress >= start;
+          body.position.y = (1 - e) * 17;
+        }
+      });
+      for (const { ring, radius } of rings) {
+        ring.scale.setScalar(radius * (1 + 0.28 * progress));
+        ring.material.opacity = 0.98 * Math.min(1, (1 - progress) * 4);
+        ring.visible = progress < 1;
+      }
+    }
+    motion = { old, start: performance.now(), update };
+    update(0);
+  }
+
   let af = 0,
     priorTime = -1;
   function animate(now: number) {
     af = requestAnimationFrame(animate);
-    if (latest().schematic) return;
+    if (latest().schematic) {
+      finish();
+      return;
+    }
     const {
       props: { settings, t, running },
       cut,
       clamp: latched,
     } = latest();
+    if (motion) {
+      const u = (now - motion.start) / 1450;
+      if (u >= 1 || settings.reduceMotion) finish();
+      else {
+        motion.update(Math.max(0, u));
+        renderer.shadowMap.needsUpdate = true;
+        dirty = true;
+      }
+    }
     if (settings.turntable && !grab && !settings.reduceMotion && now > nextRotation) orbit(aim + Math.PI / 4, tilt);
     const moving = Math.abs(yaw - aim) + Math.abs(pitch - tilt) > 0.0003;
     if (moving) {
@@ -256,6 +369,7 @@ export function createViewer(host: HTMLDivElement, latest: () => State, onView: 
   }
   af = requestAnimationFrame(animate);
   function clear() {
+    finish();
     if (model) {
       scene.remove(model.board);
       model.dispose();
@@ -269,9 +383,24 @@ export function createViewer(host: HTMLDivElement, latest: () => State, onView: 
     refresh() {
       dirty = true;
     },
-    build(s: Parameters<typeof board3d>[0]) {
-      clear();
+    build(s: Parameters<typeof board3d>[0], from: Setup | undefined, id: string, animate: boolean, replay: boolean) {
+      finish();
+      const canMove =
+        animate &&
+        !latest().schematic &&
+        !s.dc &&
+        !latest().props.settings.reduceMotion &&
+        !matchMedia("(prefers-reduced-motion:reduce)").matches;
+      let old: Model | undefined;
+      if (canMove && from && !from.dc) {
+        if (replay) {
+          clear();
+          old = board3d({ ...from, copper: s.copper });
+          scene.add(old.board);
+        } else old = model;
+      } else clear();
       model = board3d(s);
+      if (canMove) transition(model, old, from, s, id);
       scene.add(model.board);
       renderer.shadowMap.needsUpdate = true;
       dirty = true;

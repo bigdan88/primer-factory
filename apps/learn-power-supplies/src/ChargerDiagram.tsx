@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import type { Probe } from "./probes";
 import type { Setup } from "./assembly";
 import type { Params } from "@primer/kit";
 
@@ -9,10 +10,14 @@ interface Props {
   select: (id: string) => void;
   cut: boolean;
   clamp: boolean;
+  probe?: Probe;
+  changed: string[];
+  motion: boolean;
   labels: boolean;
 }
 // Functional paths only. Omit the startup circuit and gate-drive detail.
 const hitArea: Record<string, number[]> = {
+  cmc: [55, 55, 80, 174],
   inlet: [15, 75, 55, 178],
   fuse: [71, 42, 65, 60],
   rectify: [137, 58, 57, 173],
@@ -29,12 +34,27 @@ const hitArea: Record<string, number[]> = {
   "y-cap": [310, 208, 110, 42],
   regulate: [292, 252, 160, 35],
 };
-export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, clamp, labels }: Props) {
+export function ChargerDiagram({
+  setup: s,
+  params: p,
+  highlight,
+  select,
+  cut,
+  clamp,
+  labels,
+  probe,
+  changed,
+  motion,
+}: Props) {
   function part(id: string, name: string, x: number, y: number, children: ReactNode) {
     const [left, top, width, height] = hitArea[id];
     return (
       <g
-        className={["ps-symbol", id === highlight ? "chosen" : ""].join(" ")}
+        className={[
+          "ps-symbol",
+          id === highlight ? "chosen" : "",
+          motion && changed.includes(id) ? "ps-arrive" : "",
+        ].join(" ")}
         aria-label={name}
         role="button"
         tabIndex={0}
@@ -69,11 +89,12 @@ export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, cl
     const y = (bottom + top) / 2;
     return <path d={`M${x} ${top} V${y - 17}l-6 4 12 6-12 6 12 6-12 6 6 6 V${bottom}`} />;
   };
+  const offset = s.cmc ? 78 : 0;
   const width = s.transformer ? (s.usb ? 780 : 675) : s.switching ? 406 : s.reservoir ? 348 : s.bridge ? 305 : 230;
   return (
     <div className="ps-map" data-early={!s.transformer}>
       <svg
-        viewBox={`0 0 ${width} 303`}
+        viewBox={`${-offset} 0 ${width + offset} 303`}
         aria-label="Simplified flyback schematic"
         stroke="currentColor"
         strokeWidth="2.3"
@@ -81,8 +102,15 @@ export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, cl
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <rect className="ps-region" x={6} y={9} width={s.transformer ? 348 : width - 12} height={280} rx={24} />
-        <text x="70" y="36">
+        <rect
+          className="ps-region"
+          x={6 - offset}
+          y={9}
+          width={s.transformer ? 348 + offset : width - 12}
+          height={280}
+          rx={24}
+        />
+        <text x={70 - offset} y="36">
           PRIMARY
         </text>
         {s.transformer && (
@@ -94,40 +122,62 @@ export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, cl
             </text>
           </>
         )}
-        {part(
-          "inlet",
-          p.line + " AC",
-          57,
-          246,
-          <>
-            <path d="M46 124V84H71M46 166V206H139" />
-            <circle cx="46" cy="145" r="21" />
-            <path d="M32 145q7-18 14 0t14 0" />
-          </>,
-        )}
-        {s.fuse ? (
-          part(
-            "fuse",
-            cut ? "F1 open" : "F1 · Fuse",
-            96,
-            62,
+        <g transform={`translate(${-offset} 0)`}>
+          {part(
+            "inlet",
+            p.line + " AC",
+            57,
+            246,
             <>
-              <path d="M71 84H80M112 84H139" />
-              <rect x="80" y="76" width="32" height="16" rx="3" />
-              <path d={cut ? "M80 84h9m14 0h9" : "M80 84h32"} />
+              <path d="M46 124V84H71M46 166V206H139" />
+              <circle cx="46" cy="145" r="21" />
+              <path d="M32 145q7-18 14 0t14 0" />
             </>,
-          )
-        ) : (
-          <path d="M71 84H139" />
-        )}
+          )}
+          {s.fuse ? (
+            part(
+              "fuse",
+              cut ? "F1 open" : "F1 · Fuse",
+              96,
+              62,
+              <>
+                <path d="M71 84H80M112 84H139" />
+                <rect x="80" y="76" width="32" height="16" rx="3" />
+                <path d={cut ? "M80 84h9m14 0h9" : "M80 84h32"} />
+              </>,
+            )
+          ) : (
+            <path d="M71 84H139" />
+          )}
+        </g>
+        {s.cmc &&
+          part(
+            "cmc",
+            "L2",
+            100,
+            61,
+            <>
+              <path d="M61 84H73a8 8 0 0 1 16 0a8 8 0 0 1 16 0a8 8 0 0 1 16 0H139M61 206H73a8 8 0 0 0 16 0a8 8 0 0 0 16 0H139" />
+              <path d="M73 98H121 M73 103H121 M73 187H121 M73 192H121" />
+              <path d="M97 103V187" strokeDasharray="4 6" opacity=".5" />
+              <circle cx="68" cy="75" r="2.7" fill="currentColor" />
+              <circle cx="68" cy="215" r="2.7" fill="currentColor" />
+            </>,
+          )}
         {!s.bridge ? (
           <>
-            <path d="M139 84H179M139 206H179" />
-            <circle cx="184" cy="84" r="5" />
-            <circle cx="184" cy="206" r="5" />
-            <text x="177" y="151">
-              {s.fuse ? "Test" : "AC"}
-            </text>
+            <path d="M139 84H184M139 206H184" />
+            {dots([184], 84)}
+            {dots([184], 206)}
+            <g className={motion && changed.includes("meter") ? "ps-arrive" : ""}>
+              {resistor(184, 84, 206)}
+              <text x={151} y={141}>
+                RT
+              </text>
+              <text x={151} y={160}>
+                {s.dummy}
+              </text>
+            </g>
           </>
         ) : (
           <>
@@ -177,9 +227,11 @@ export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, cl
             {!s.switching ? (
               <>
                 <path d={s.reservoir ? "M193 84H299M193 206H299" : "M193 84H250M193 206H250"} />
-                {resistor(s.reservoir ? 299 : 250, 84, 206)}
+                <g className={motion && changed.includes("meter") ? "ps-arrive" : ""}>
+                  {resistor(s.reservoir ? 299 : 250, 84, 206)}
+                </g>
                 <text x={s.reservoir ? 299 : 250} y={64}>
-                  Test load
+                  RT · {s.dummy}
                 </text>
               </>
             ) : (
@@ -187,9 +239,9 @@ export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, cl
                 <path d="M193 84H330M193 206H330" />
                 {!s.transformer ? (
                   <>
-                    {resistor(330, 84, 150)}
+                    <g className={motion && changed.includes("meter") ? "ps-arrive" : ""}>{resistor(330, 84, 150)}</g>
                     <text x="330" y="66">
-                      Test load
+                      RT · {s.dummy}
                     </text>
                   </>
                 ) : (
@@ -297,9 +349,9 @@ export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, cl
             ) : (
               <>
                 <path d="M533 84H600M533 206H600" />
-                {resistor(600, 84, 206)}
+                <g className={motion && changed.includes("meter") ? "ps-arrive" : ""}>{resistor(600, 84, 206)}</g>
                 <text x={600} y={64}>
-                  Test load
+                  RT · {s.dummy}
                 </text>
               </>
             )}
@@ -328,6 +380,20 @@ export function ChargerDiagram({ setup: s, params: p, highlight, select, cut, cl
             {dots([514, ...(s.pi ? [610] : []), ...(s.scr ? [676] : []), ...(s.cy ? [312, 418] : [])], 206)}
           </>
         )}
+        {probe?.spots.map(([pin, x, y], i) => (
+          <g key={pin} className="ps-schematic-spot" transform={`translate(${x} ${y})`} pointerEvents="none">
+            <circle r="10" strokeWidth="2.4" />
+            <text y={5}>
+              {probe.spots.length === 2 && ["Voltage", "Reference"].includes(probe.kind)
+                ? i
+                  ? "−"
+                  : "+"
+                : probe.kind === "Current"
+                  ? "I"
+                  : "•"}
+            </text>
+          </g>
+        ))}
       </svg>
     </div>
   );

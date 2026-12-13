@@ -1,15 +1,19 @@
-import { useMemo, useEffect, useRef, useState } from "react";
+import { useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { label, Scope, type Params, type Lesson, type PrimerStageProps } from "@primer/kit";
 import { ChargerDiagram } from "./ChargerDiagram";
 import { createViewer, type Angle } from "./viewer";
 import { sweep } from "./charger";
 import { crowbar, fusePulse } from "./tradeoffs";
 import { assembly, buildSteps, isDC, stepIndex } from "./assembly";
+import { compareParts, explanation } from "./changes";
+import { probes } from "./probes";
 import { layout } from "./layout";
 
 const tags: Record<string, string> = {
   inlet: "AC in",
-  meter: "Test load",
+  meter: "RT · Dummy load",
+  sockets: "AC test sockets",
+  cmc: "L2 · Common mode",
   reservoir: "C4 · Output",
   fuse: "F1 · Fuse",
   rectify: "Bridge",
@@ -42,7 +46,7 @@ function partNames(id: string, p: Params, params: Params) {
     : {
         ...tags,
         rectify: setup.half ? "D1 · Half-wave" : "BR1 · Bridge",
-        meter: setup.bridge ? "Test load" : "AC probes",
+        meter: "RT · " + setup.dummy + (id === "fuse" ? " pulse" : " load"),
         gan: setup.gan ? "Q1 · GaN" : "Q1 · Si",
       };
   return Object.fromEntries(layout(setup).parts.map((part) => [part.group, legend[part.group]]));
@@ -68,7 +72,45 @@ export function SupplyStage(props: PrimerStageProps) {
   const names = useMemo(() => partNames(id, p, params), [id, p, params]);
   const [copper, setCopper] = useState(false);
   const setup = assembly(id, p, params);
-  const setupKey = JSON.stringify({ ...setup, copper });
+  const setupKey = JSON.stringify(setup);
+  const [iteration, replay] = useState(0);
+  const [showSpots, setShowSpots] = useState(false);
+  const [channel, chooseChannel] = useState(0);
+  const active = settings.scope !== false;
+  const spec = lesson.scope?.(props);
+  const points = probes(id, setup);
+  const selected = Math.min(channel, points.length - 1);
+  const probe = active && showSpots ? points[selected] : undefined;
+  const trace = probe ? spec?.traces[selected] : undefined;
+  const previous = useRef<{ id: string; setup: ReturnType<typeof assembly> }>();
+  const change = useMemo(() => {
+    const last = previous.current;
+    const adjacent = index > 0 ? assembly(buildSteps[index - 1][0], p, { ...p, n: p.n ?? 16 }) : undefined;
+    const from = last && !isDC(last.id) ? last.setup : adjacent;
+    const diff = compareParts(from, setup);
+    const groups = [...new Set([...diff.added, ...diff.modified, ...diff.moved].map((part) => part.group))];
+    const badges = (
+      [
+        ["Added", diff.added],
+        ["Removed", diff.removed],
+        ["Moved", diff.moved],
+        ["Updated", diff.modified],
+      ] as const
+    )
+      .filter(([, parts]) => parts.length)
+      .map(([label, parts]) => ({ label, refs: parts.map((p) => p.ref).join(", ") }));
+    const summary = badges.map((b) => b.label + " " + b.refs).join(" · ");
+    return {
+      from,
+      badges,
+      groups: groups.length ? groups : [id === "meet" ? "out" : id],
+      summary,
+      back: last?.id !== id && last && !isDC(last.id) && stepIndex(last.id) !== index - 1,
+    };
+  }, [id, setupKey]);
+  useLayoutEffect(() => {
+    previous.current = { id, setup };
+  }, [id, setupKey]);
   const [inspect, setInspect] = useState<string>();
   useEffect(() => {
     setInspect(Object.keys(names).find((k) => names[k] === focus?.text));
@@ -112,6 +154,7 @@ export function SupplyStage(props: PrimerStageProps) {
       return;
     }
     const target: Record<string, string> = {
+      sockets: id,
       inlet: "input",
       meter: id,
       diode: "flyback",
@@ -132,14 +175,16 @@ export function SupplyStage(props: PrimerStageProps) {
       flyback: "n",
       regulate: "loop",
       gan: "device",
-      meter: id === "smooth" ? "w" : "flyLoad",
+      meter: id === "flyback" ? "flyLoad" : "w",
+      cmc: "cmMode",
       pi: "filter",
       snubber: "cap",
       "y-cap": "cy",
       scr: "scr",
       fuse: "protection",
     };
-    if (actions[part]) props.cycle(actions[part]);
+    if (part === "meter" && id === "fuse") props.setParam("width", +p.width > 15 ? 8 : 24);
+    else if (actions[part]) props.cycle(actions[part]);
     setInspect(part);
   }
   const pos = cursor ?? (running ? (props.t / sweep) % 1 : id === "fuse" ? 0.95 : id === "scr" ? 0.6 : 0.27);
@@ -161,25 +206,41 @@ export function SupplyStage(props: PrimerStageProps) {
       engine.current = undefined;
     };
   }, []);
+  const built = useRef<{ id: string; iteration: number; copper: boolean }>();
   useEffect(() => {
-    engine.current?.build(JSON.parse(setupKey));
-  }, [setupKey]);
+    const last = built.current;
+    const repeat = !!last && last.iteration !== iteration;
+    const animate = !last || last.id !== id || repeat || (last.copper === copper && !!change.summary);
+    engine.current?.build({ ...setup, copper }, change.from, id, animate, repeat);
+    built.current = { id, iteration, copper };
+  }, [id, setupKey, copper, iteration]);
   useEffect(() => {
     engine.current?.refresh();
-  }, [id, highlight, settings.labels, schematic, copper, focus, cut, clamp, running]);
+  }, [id, highlight, settings.labels, schematic, copper, focus, cut, clamp, running, probe?.text, selected, active]);
   useEffect(() => {
     setInspect(undefined);
     setCursor(undefined);
+    chooseChannel(0);
   }, [id]);
   useEffect(() => {
     if (!copper) engine.current?.reveal(inspect ?? id);
   }, [inspect, id, copper]);
-  const spec = lesson.scope?.(props);
-  const active = settings.scope !== false;
+  // On narrow screens a distant secondary-side marker can be outside the schematic viewport.
+  useLayoutEffect(() => {
+    const map = host.current?.querySelector<HTMLElement>(".ps-map");
+    const marker = map?.querySelector(".ps-schematic-spot");
+    if (!map || !marker || map.clientWidth >= map.scrollWidth) return;
+    const area = map.getBoundingClientRect(),
+      point = marker.getBoundingClientRect();
+    if (point.left < area.left || point.right > area.right) map.scrollLeft += point.left - area.left - area.width / 2;
+  }, [schematic, probe?.text, selected, id]);
+  const note = change.back && change.summary && change.summary.length < 76 ? change.summary : explanation(id, setup);
+  const markerClass = "kscope-ch " + (trace?.color ?? "green");
   const details: Record<string, string> = {
     input: String(p.line),
     fuse: String(p.line),
     switch: "100 kHz",
+    cmc: setup.cmc ? setup.cmInductance + " mH" : "Bypass",
     rectify: String(p.line),
     smooth: params.bulk + " µF · " + params.w + " W",
     flyback: params.n + ":1 · " + (p.line === "120 V" ? 170 : 325) + " V bus",
@@ -189,6 +250,7 @@ export function SupplyStage(props: PrimerStageProps) {
     input: "AC inlet",
     fuse: "Input protection",
     switch: "PWM switch",
+    cmc: "AC noise filter",
     buck: "Buck converter",
     boost: "Boost converter",
     flyback: "Open-loop flyback",
@@ -204,7 +266,7 @@ export function SupplyStage(props: PrimerStageProps) {
         ? "SCR latched"
         : (details[id] ?? (setup.gan ? "GaN" : "Silicon") + " · " + p.khz + " kHz");
   return (
-    <div className="ps-stage">
+    <div className={"ps-stage " + markerClass} data-reduce={!!settings.reduceMotion}>
       <div className="ps-bar">
         <div className="ps-board-title">
           <i />
@@ -224,6 +286,30 @@ export function SupplyStage(props: PrimerStageProps) {
           {running ? "■ Stop" : "▶ Run"}
         </button>
       </div>
+      {!dc && (
+        <div className="ps-changes" key={id + iteration}>
+          <button
+            type="button"
+            aria-label="Replay changes"
+            title={change.summary || "Highlight this step"}
+            onClick={() => replay((n) => n + 1)}
+          >
+            ↻ <span>Replay</span>
+          </button>
+          <span aria-live="polite" title={change.summary}>
+            {note}
+          </span>
+          {note !== change.summary && change.summary.length < 54 && (
+            <div className="ps-deltas">
+              {change.badges.map((b) => (
+                <small key={b.label} data-kind={b.label}>
+                  {b.label} {b.refs}
+                </small>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       <div
         className={"ps-board" + (settings.grid ? " ps-grid" : "")}
         data-parts={Object.keys(names).join(" ")}
@@ -241,6 +327,18 @@ export function SupplyStage(props: PrimerStageProps) {
               aria-label="3D converter board. Drag to orbit, shift-drag to pan, scroll to zoom. Press 0 to reset."
             />
             {!schematic &&
+              probe?.spots.map(([pin], j) => (
+                <span className="ps-spot" key={pin} data-pin={pin} aria-hidden="true">
+                  {probe.spots.length === 2 && ["Voltage", "Reference"].includes(probe.kind)
+                    ? j
+                      ? "−"
+                      : "+"
+                    : probe.kind === "Current"
+                      ? "I"
+                      : "•"}
+                </span>
+              ))}
+            {!schematic &&
               !copper &&
               settings.labels &&
               ids.map((k) => (
@@ -257,6 +355,10 @@ export function SupplyStage(props: PrimerStageProps) {
         )}
         {schematic && (
           <ChargerDiagram
+            key={id + iteration + setupKey}
+            probe={probe}
+            changed={change.groups}
+            motion={!settings.reduceMotion}
             setup={setup}
             params={{ ...p, ...params }}
             highlight={highlight}
@@ -310,6 +412,11 @@ export function SupplyStage(props: PrimerStageProps) {
         {(!copper || schematic) && (
           <button aria-pressed={settings.labels} onClick={props.toggleLabels}>
             Labels
+          </button>
+        )}
+        {active && spec && (!dc || !failed) && (
+          <button className="ps-probes" aria-pressed={showSpots} onClick={() => setShowSpots(!showSpots)}>
+            Probes
           </button>
         )}
         <button aria-pressed={active} onClick={props.toggleScope}>
@@ -377,15 +484,52 @@ export function SupplyStage(props: PrimerStageProps) {
           onPointerLeave={() => setCursor(undefined)}
           onPointerMove={(e) => {
             const r = e.currentTarget.querySelector("svg")?.getBoundingClientRect();
+            if (r && e.clientX > r.right) {
+              setCursor(undefined);
+              return;
+            }
             if (r) setCursor(Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)));
           }}
         >
           <Scope
             {...spec}
+            traces={spec.traces.map((tr, k) => ({ ...tr, tp: String.fromCharCode(65 + k) }))}
+            onTrace={
+              failed && dc
+                ? undefined
+                : (k) => {
+                    chooseChannel(k);
+                    setShowSpots(true);
+                  }
+            }
+            selectedTrace={probe ? selected : undefined}
             lane={spec.traces.length > 3 ? 23 : 29}
             cursor={cursor ?? spec.cursor ?? pos}
             sweep={running && cursor === undefined}
           />
+          {trace && probe && (
+            <div className="ps-explain" role="status">
+              <b>
+                {String.fromCharCode(65 + selected)} · {probe.kind}
+              </b>
+              <span>{probe.text}</span>
+              <code>
+                {probe.spots
+                  .map(
+                    ([pin], n) =>
+                      ((probe.kind === "Voltage" || probe.kind === "Reference") && probe.spots.length === 2
+                        ? n
+                          ? "− "
+                          : "+ "
+                        : "") + pin,
+                  )
+                  .join("  ")}
+              </code>
+              <button aria-label="Hide probes" onClick={() => setShowSpots(false)}>
+                ×
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>

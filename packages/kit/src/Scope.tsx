@@ -50,11 +50,14 @@ export interface ScopeProps {
   lane?: number;
   /** draw ahead of the cursor dimmed, like a sweeping scope (default true) */
   sweep?: boolean;
+  /** Optional linked view. Click a lane or its legend to locate the channel. */
+  onTrace?: (index: number) => void;
+  selectedTrace?: number;
 }
 
 const N = 480;
 
-export function Scope({ title, traces, cursor, axis = ["time →", ""], divisions = 4, lane = 40, sweep = true }: ScopeProps) {
+export function Scope({ title, traces, cursor, axis = ["time →", ""], divisions = 4, lane = 40, sweep = true, onTrace, selectedTrace }: ScopeProps) {
   const w = 300;
   const h = lane * traces.length;
   const cut = cursor === undefined || !sweep ? N : Math.round(cursor * N);
@@ -62,7 +65,10 @@ export function Scope({ title, traces, cursor, axis = ["time →", ""], division
     <div className="kscope">
       <div className="kscope-head"><span>{title}</span>{cursor !== undefined && <i className="kscope-live">LIVE</i>}</div>
       <div className="kscope-body">
-        <svg viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ height: h }}>
+        <svg viewBox={`0 0 ${w} ${h}`} onClick={onTrace ? e => {
+            const r = e.currentTarget.getBoundingClientRect();
+            onTrace(Math.max(0, Math.min(traces.length-1, Math.floor((e.clientY-r.top)*traces.length/r.height))));
+          } : undefined} preserveAspectRatio="none" style={{ height: h }}>
           {Array.from({ length: divisions - 1 }, (_, i) => (
             <line key={`v${i}`} x1={((i + 1) * w) / divisions} x2={((i + 1) * w) / divisions} y1={0} y2={h} className="kscope-grid" />
           ))}
@@ -78,6 +84,7 @@ export function Scope({ title, traces, cursor, axis = ["time →", ""], division
             const zero = lo < 0 && hi > 0 ? Y(0) : null;
             return (
               <g key={tr.label} className={`kscope-ch ${tr.color ?? "green"}`}>
+                {onTrace && <rect x={0} y={k * lane} width={w} height={lane} fill={k===selectedTrace?"var(--ch)":"transparent"} opacity={0.09} />}
                 {k > 0 && <line x1={0} x2={w} y1={k * lane} y2={k * lane} className="kscope-sep" />}
                 {zero !== null && <line x1={0} x2={w} y1={zero} y2={zero} className="kscope-zero" />}
                 <path d={path(0, cut)} className="kscope-trace" />
@@ -89,8 +96,12 @@ export function Scope({ title, traces, cursor, axis = ["time →", ""], division
           {cursor !== undefined && <line x1={cursor * w} x2={cursor * w} y1={0} y2={h} className="kscope-cursor" />}
         </svg>
         <div className="kscope-legend" style={{ gridTemplateRows: `repeat(${traces.length}, ${lane}px)` }}>
-          {traces.map((tr) => (
-            <div key={tr.label} className={`kscope-ch ${tr.color ?? "green"}`}>
+          {traces.map((tr,k) => (
+            <div key={tr.label} className={`kscope-ch ${tr.color ?? "green"}`} {...(onTrace ? {
+              role:"button", tabIndex:0, "aria-label":"Locate "+tr.label, "aria-pressed":k===selectedTrace,
+              onClick:()=>onTrace(k),
+              onKeyDown:(e)=>{if(e.key==="Enter"||e.key===" "){e.preventDefault();onTrace(k)}}
+            }:{})}>
               <span>{tr.tp && <em>{tr.tp}</em>}{tr.label}</span>
               <b>{cursor !== undefined ? `${fmt(tr.fn(cursor), tr.digits)} ${tr.unit}` : "–"}</b>
             </div>

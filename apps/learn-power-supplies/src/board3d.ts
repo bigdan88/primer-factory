@@ -17,6 +17,8 @@ export function board3d(s: Setup & { copper: boolean }) {
   const materials = new Map<number, T.MeshStandardMaterial>();
   const geometry = new Map<string, T.BufferGeometry>();
   const resources = new Set<T.Texture>();
+  const bodies = new Map<string, T.Group>();
+  let parent = board;
   let owner = "";
   const group = (id: string, x: number, z: number, top: number) => {
     owner = id;
@@ -40,7 +42,7 @@ export function board3d(s: Setup & { copper: boolean }) {
     m.position.set(x, y, z);
     m.receiveShadow = true;
     m.castShadow = !!owner;
-    board.add(m);
+    parent.add(m);
     if (owner) {
       m.userData.id = owner;
       picks.push(m);
@@ -97,7 +99,7 @@ export function board3d(s: Setup & { copper: boolean }) {
     );
     mesh.position.set(x, y, z);
     mesh.rotation.x = -Math.PI / 2;
-    board.add(mesh);
+    parent.add(mesh);
     return mesh;
   }
   const blot = texture(128, 128, (g) => {
@@ -157,7 +159,7 @@ export function board3d(s: Setup & { copper: boolean }) {
       mat(0xafc2cd),
     );
     stripe.position.set(x, h / 2 + 1.9, z);
-    board.add(stripe);
+    parent.add(stripe);
     print(value, x, h * 0.61, z + r + 0.05, r * 1.5, r * 0.58, "#e6ecff", true);
   }
   function fet(x: number, z: number, t: string) {
@@ -180,6 +182,23 @@ export function board3d(s: Setup & { copper: boolean }) {
     });
     const foot = ([px, pz]: Point) => [new T.Vector3(px, 0.2, pz), new T.Vector3(px, 2.5, pz)];
     pipe([...foot(pins[0]), ...path, ...foot(pins[1]).reverse()], 0.47, CU);
+  }
+  function coupled(x: number, z: number, pins: Point[]) {
+    shadow(x, z, 18, 18);
+    const core = shape("double-core", () => new T.TorusGeometry(5.95, 2.62, 20, 64), x, 3.85, z, 0x32445b);
+    core.rotation.x = Math.PI / 2;
+    for (const side of [-1, 1]) {
+      const base = side < 0 ? 0 : 2;
+      const winding = Array.from({ length: 145 }, (_, j) => {
+        const fraction = j / 144,
+          theta = tau * 12 * fraction;
+        const angle = side * (Math.PI - 0.32 - (Math.PI - 0.64) * fraction);
+        const r = 5.95 + 3.04 * Math.cos(theta);
+        return new T.Vector3(x + r * Math.cos(angle), 3.85 + 3.04 * Math.sin(theta), z + r * Math.sin(angle));
+      });
+      const foot = ([px, pz]: Point) => [new T.Vector3(px, 0.2, pz), new T.Vector3(px, 3.4, pz)];
+      pipe([...foot(pins[base]), ...winding, ...foot(pins[base + 1]).reverse()], 0.45, side < 0 ? CU : 0xffb556);
+    }
   }
   function axial(pins: Point[], height: number, halfBody: number) {
     for (const [x, z] of pins) {
@@ -266,6 +285,8 @@ export function board3d(s: Setup & { copper: boolean }) {
       const main = [
         "LINE",
         "FUSED",
+        "L_FILTERED",
+        "N_FILTERED",
         "N",
         "BUS",
         "OUT",
@@ -317,6 +338,7 @@ export function board3d(s: Setup & { copper: boolean }) {
         ink(label, x, where, size);
       } else {
         if (kind === "can") ink(ref, x, z - depth - (ref === "C1" ? 6 : 3.7));
+        else if (kind === "coupled") ink("L2  " + value, x, z - 10.3, 1.88);
         else if (kind === "choke") ink(value, x, z - 11.8, 1.9);
         else if (kind === "fuse" || kind === "diode") ink(ref, x, z + (kind === "fuse" ? -5 : 4.5));
         else if (kind === "bridge") ink(ref, x, z + 9);
@@ -354,6 +376,7 @@ export function board3d(s: Setup & { copper: boolean }) {
       optical: 6,
       sensor: 5,
       choke: 9,
+      coupled: 9,
       disc: 16,
       scr: 10,
       usb: 9,
@@ -372,11 +395,14 @@ export function board3d(s: Setup & { copper: boolean }) {
         if (s.copper) cyl(px, 0.51, pz, 0.46, 0.11, 0x1c4044);
         else {
           cyl(px, 0.47, pz, 0.75, 0.32, METAL);
-          if (!["diode", "choke", "disc", "load"].includes(kind)) cyl(px, 2.15, pz, 0.46, 4.25, METAL);
+          if (!["diode", "choke", "coupled", "disc", "load"].includes(kind)) cyl(px, 2.15, pz, 0.46, 4.25, METAL);
         }
       }
     }
     if (s.copper) return;
+    parent = new T.Group();
+    bodies.set(ref, parent);
+    board.add(parent);
     function smdFeet() {
       for (const [px, pz] of pins) {
         const sign = Math.sign(px - x);
@@ -485,6 +511,9 @@ export function board3d(s: Setup & { copper: boolean }) {
         block(x, 1.02, z, 4.1, 1.45, 1.96, kind === "resistor" ? 0x242d3d : 0xd4a165, 0.22);
         if (kind === "resistor") print(ref, x, 1.77, z, 3.55, 1.45);
         break;
+      case "coupled":
+        coupled(x, z, pins);
+        break;
       case "choke":
         toroid(x, z, pins);
         break;
@@ -498,7 +527,10 @@ export function board3d(s: Setup & { copper: boolean }) {
     }
   }
 
-  for (const p of parts) mount(p);
+  for (const p of parts) {
+    mount(p);
+    parent = board;
+  }
   group("", 0, 0, 0);
   const dots = tracks.map(({ net }) =>
     shape(
@@ -518,7 +550,7 @@ export function board3d(s: Setup & { copper: boolean }) {
   function flow(phase: number | null, cut: boolean, clamp: boolean) {
     dots.forEach((dot, i) => {
       const { net, path } = tracks[i];
-      dot.visible = phase !== null && !cut && (dc || s.bridge || s.fuse) && (net !== "TRIP" || clamp);
+      dot.visible = phase !== null && !cut && (net !== "TRIP" || clamp);
       if (!dot.visible) return;
       const t = ((phase! + i * 0.21) % 1) * (path.length - 1),
         a = path[Math.floor(t)],
@@ -538,5 +570,5 @@ export function board3d(s: Setup & { copper: boolean }) {
     });
     for (const resource of [...geos, ...mats, ...resources]) resource.dispose();
   }
-  return { board, hits, picks, flow, dispose, W, D };
+  return { board, hits, picks, flow, dispose, parts, bodies, W, D };
 }

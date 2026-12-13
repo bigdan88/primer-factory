@@ -1,5 +1,5 @@
 import { defineLesson, type Params, type Param, type Prim, type ScopeProps, type SimArgs } from "@primer/kit";
-import { fusePulse, ring, crowbar } from "../tradeoffs";
+import { chokeResponse, fusePulse, ring, crowbar } from "../tradeoffs";
 import { at } from "../circuits";
 import { sweep, busV, d5, drive, filter, commonMode } from "../charger";
 import { capacitor, inductor, ic } from "../parts";
@@ -95,9 +95,9 @@ export const fuse = lesson({
   id: "fuse",
   title: "Why add a fuse?",
   summary:
-    "F1 sits in series between the AC inlet and the bridge. If a fault draws too much current for too long, the link melts and cuts input power. A short surge as C1 charges can reach the same peak and leave F1 intact.",
+    "F1 is in series with the AC inlet. For this fault test RT acts as a programmable dummy load that requests a current pulse. If the pulse lasts too long the link melts and cuts the current.",
   experiment:
-    "Keep 8 A and 1 A²s fixed. Stretch the pulse past 16 ms and watch delivered current stop while demand continues.",
+    "Keep 8 A and 1 A²s fixed. Stretch the pulse past 16 ms and watch delivered current stop while RT still requests current.",
   params: [
     pick("protection", "F1 in model", ["Fitted", "Absent"], "Fitted"),
     knob("amps", "Pulse current", 8, 1, 15, 1, "A"),
@@ -131,9 +131,9 @@ const trip_ms = 1000 * limit / I ** 2;`,
         title: "One current pulse",
         axis: ["time →", "100 ms · fresh link each pass"],
         traces: [
-          { tp: "I1", label: "Demand", unit: "A", color: "amber", fn: m.demanded, max: 15 },
-          { tp: "I2", label: "Delivered", unit: "A", color: "green", fn: m.actual, max: 15 },
-          { label: "I²t", unit: "A²s", color: "coral", fn: m.integral, max: Math.max(+p.limit, m.stress) },
+          { tp: "I1", label: "RT request", unit: "A", color: "amber", fn: m.demanded, max: 15 },
+          { tp: "I2", label: "Line current", unit: "A", color: "green", fn: m.actual, max: 15 },
+          { label: "Accumulated I²t", unit: "A²s", color: "coral", fn: m.integral, max: Math.max(+p.limit, m.stress) },
         ],
       },
     };
@@ -146,7 +146,7 @@ export const snubber = lesson({
   summary:
     "When Q1 turns on, the output diode D5 stops conducting. Stray inductance and capacitance make its reverse voltage ring. R3 and C3 in series across D5 absorb part of this spike, reducing diode stress and noise at a cost in heat.",
   experiment:
-    "Choose 0 pF to remove the snubber. Add it back, then vary R. Compare both peaks on the same voltage scale.",
+    "Both voltage traces are across D5. Coral replays the circuit without R3 and C3. Green uses your settings. Choose 0 pF and the traces match.",
   params: [pick("cap", "RC capacitor", [0, 220, 680, 1500], 680, " pF"), knob("r", "Resistance", 10, 2, 50, 1, "Ω")],
   details:
     "Both traces begin with 2 A in a 20 nH loop around the reverse voltage of D5 (5 V plus the bulk voltage divided by 16), with 0.55 Ω of series loss and 200 pF of node capacitance. A time-step solver tracks the additional series RC branch. Resistor energy covers only this 120 ns transient. The steady switching loss estimate C × V² × f assumes a full charge and discharge every cycle.",
@@ -165,17 +165,25 @@ const loss_W = C * V ** 2 * {{khz}} * 1000;`,
       ir = (x: number) => at(m.resistor, x);
     return {
       metrics: [
-        ["Bare peak", bare.peak.toFixed(1) + " V"],
-        ["RC peak", m.peak.toFixed(1) + " V"],
+        ["D5 without RC", bare.peak.toFixed(1) + " V"],
+        [+p.cap ? "D5 with RC" : "D5 · RC off", m.peak.toFixed(1) + " V"],
         ["RC loss ≈", digits(+p.cap * 1e-12 * (5 + busV(p) / 16) ** 2 * +p.khz * 1e6) + " mW"],
       ],
       scope: {
-        title: "Turn-off · same voltage scale",
+        title: "D5 reverse voltage · same scale",
         axis: ["time →", "120 ns · D5 reverse bias"],
         traces: [
-          { label: "Bare", unit: "V", color: "coral", min: -6, max: 46, fn: (x) => at(bare.voltage, x) },
-          { tp: "TP1", label: "Selected", unit: "V", color: "green", min: -6, max: 46, fn: (x) => at(m.voltage, x) },
-          { label: "RC current", unit: "A", color: "amber", fn: ir },
+          { label: "D5 without RC", unit: "V", color: "coral", min: -6, max: 46, fn: (x) => at(bare.voltage, x) },
+          {
+            tp: "TP1",
+            label: +p.cap ? "D5 with R3 + C3" : "D5 · RC off",
+            unit: "V",
+            color: "green",
+            min: -6,
+            max: 46,
+            fn: (x) => at(m.voltage, x),
+          },
+          { label: "R3 current", unit: "A", color: "amber", fn: ir },
         ],
       },
     };
@@ -185,11 +193,14 @@ export const pi = lesson({
   id: "pi",
   title: "Why a π filter?",
   summary:
-    "After D5, the reservoir capacitor alone leaves switching ripple on the USB rail. Add L1 in series and C2 across the load. L1 impedes rapid current changes and C2 carries residual AC current. The three parts form a π.",
+    "C4 stores charge after D5 and feeds the load between pulses. A little ripple remains. Add L1 in series to oppose fast current changes and C2 at USB to carry ripple current. C4, L1 and C2 form the π filter.",
   experiment:
-    "Compare both filters at the charger frequency. Select Sweep and try 16 kHz with 10 µH and 10 µF. Resonance can amplify ripple.",
+    "Compare the ripple at C4 with USB after L1. Choose C4 only to join those points. Try a 16 kHz sweep tone to see resonance amplify ripple.",
   params: [
-    pick("filter", "Output", ["Single C", "C–L–C"], "C–L–C"),
+    {
+      ...pick("filter", "Output", ["Single C", "C–L–C"], "C–L–C"),
+      display: (v) => (v === "Single C" ? "C4 only" : "C4 + L1 + C2"),
+    },
     pick("stimulus", "Test", ["Charger", "Sweep"], "Charger"),
     { ...knob("f", "Sweep tone", 16, 1, 250, 1, "kHz"), visible: (p) => p.stimulus === "Sweep" },
     { ...pick("l", "Inductor", [2.2, 10, 47], 10, " µH"), visible: (p) => p.filter === "C–L–C" },
@@ -209,14 +220,14 @@ const w = 2 * Math.PI * f;
 const XL = w * L;
 const XC = 1 / (w * C2);
 const f0 = 1 / (2 * Math.PI * Math.sqrt(L*C2));`,
-  thumb: [...capacitor(-12, 0, 5, 11, "C1", 0, "a"), ...inductor(0, 0), ...capacitor(12, 0, 5, 11, "C2")],
+  thumb: [...capacitor(-12, 0, 5, 11, "C4", 0, "a"), ...inductor(0, 0), ...capacitor(12, 0, 5, 11, "C2")],
   analyze: (p) => {
     const freq = p.stimulus === "Sweep" ? +p.f : +p.khz,
       m = filter(p, freq),
       scale = 100 * Math.max(1, m.gain, m.beforeGain);
     return {
       metrics: [
-        ["Reservoir", digits(m.beforeGain * 100) + " mV"],
+        ["C4 peak", digits(m.beforeGain * 100) + " mV"],
         ["USB peak", digits(m.gain * 100) + " mV"],
         ["Test tone", freq + " kHz"],
       ],
@@ -224,9 +235,23 @@ const f0 = 1 / (2 * Math.PI * Math.sqrt(L*C2));`,
         title: "AC ripple · equal scales",
         axis: ["time →", digits(3000 / freq) + " µs · 3 cycles"],
         traces: [
-          { label: "Source", unit: "mV", color: "cyan", fn: (x) => 100 * sine(x), ...full(scale) },
-          { tp: "TP1", label: "Reservoir", unit: "mV", color: "amber", fn: m.before, ...full(scale) },
-          { tp: "TP2", label: "USB", unit: "mV", color: "green", fn: m.after, ...full(scale) },
+          { label: "Test ripple", unit: "mV", color: "cyan", fn: (x) => 100 * sine(x), ...full(scale) },
+          {
+            tp: "TP1",
+            label: p.filter === "C–L–C" ? "C4 before L1" : "C4 ripple",
+            unit: "mV",
+            color: "amber",
+            fn: m.before,
+            ...full(scale),
+          },
+          {
+            tp: "TP2",
+            label: p.filter === "C–L–C" ? "USB after L1" : "USB at C4",
+            unit: "mV",
+            color: "green",
+            fn: m.after,
+            ...full(scale),
+          },
         ],
       },
     };
@@ -277,6 +302,71 @@ const cableShare = stray / (CY + stray);`,
     };
   },
 });
+export const cmc = lesson({
+  id: "cmc",
+  title: "Add a common-mode choke",
+  summary:
+    "L2 puts line and neutral on one core. Load current goes out and back, so the fields cancel. Common-mode noise travels the same way on both wires. The fields add and L2 opposes the noise.",
+  experiment:
+    "Bypass L2, then fit it again. Try opposite currents. CY provides a local return path while L2 keeps noise off the AC cable.",
+  params: [
+    pick("cmMode", "L2", ["Fitted", "Bypass"], "Fitted"),
+    pick("cmSignal", "Currents", ["Same way", "Opposite"], "Same way"),
+    pick("cmL", "Effective L", [0.1, 0.47, 1, 2.2], 1, " mH"),
+    pick("cmFreq", "Test tone", [10, 50, 100, 200], 100, " kHz"),
+  ],
+  details:
+    "A 50 mV peak test source drives a 50 Ω path per conductor. The same high-frequency tone is used in both directions to isolate the effect of coupling. Both current arrows point into J1. Equal opposite currents see zero inductance in this ideal model. Equal same-direction currents return through an external stray path. This separate test omits leakage inductance, winding resistance, saturation, resonances and interaction with CY. The numbers illustrate the principle and do not predict compliance.",
+  source: [
+    "Coilcraft · Designing common-mode filters",
+    "https://www.coilcraft.com/en-us/other/common-mode-choke-design/",
+  ],
+  code: `// Per conductor, ideal coupling
+const sameWay = "{{cmSignal}}" === "Same way";
+const fitted = "{{cmMode}}" === "Fitted";
+const L = fitted && sameWay ? {{cmL}} * 1e-3 : 0;
+const X = 2 * Math.PI * {{cmFreq}} * 1000 * L;
+const gain = 50 / Math.hypot(50, X);
+const line_mA = 1 * gain;
+const neutral_mA = sameWay ? line_mA : -line_mA;`,
+  thumb: inductor(0, 0),
+  analyze: (p) => {
+    const fitted = p.cmMode === "Fitted",
+      common = p.cmSignal === "Same way";
+    const m = chokeResponse(+p.cmFreq, +p.cmL, fitted, common);
+    return {
+      metrics: [
+        ["Fields", !fitted ? "Bypass" : common ? "Add" : "Cancel"],
+        ["Line peak", digits(m.gain) + " mA"],
+        ["Reduction", digits(m.attenuation) + " dB"],
+      ],
+      scope: {
+        title: common ? "Common mode · same direction" : "Differential mode · opposite directions",
+        axis: ["time →", digits(3000 / +p.cmFreq) + " µs · 3 cycles"],
+        traces: [
+          { label: "Line without L2", unit: "mA", color: "coral", fn: m.reference, ...full(1) },
+          {
+            label: fitted ? "Line with L2" : "Line · bypass",
+            unit: "mA",
+            color: "green",
+            fn: m.line,
+            digits: 3,
+            ...full(1),
+          },
+          {
+            label: fitted ? "Neutral with L2" : "Neutral · bypass",
+            unit: "mA",
+            color: "cyan",
+            fn: m.neutral,
+            digits: 3,
+            ...full(1),
+          },
+        ],
+      },
+    };
+  },
+});
+
 const speed = knob("khz", "Switching", 100, 50, 250, 10, "kHz");
 const device = pick("device", "Q1", ["Silicon", "GaN"], "Silicon");
 const mains = pick("line", "AC input", ["120 V", "230 V"], "230 V");

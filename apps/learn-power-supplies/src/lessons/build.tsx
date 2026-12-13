@@ -9,47 +9,64 @@ export const mainsControl: Param = {
   options: ["120 V", "230 V"],
   control: true,
 };
+export const dummyControl: Param = {
+  key: "w",
+  label: "Dummy load RT",
+  initial: 10,
+  options: [5, 10, 20],
+  control: true,
+  format: (v) => v + " W",
+};
 export const input = defineLesson({
   id: "input",
   paramGroup: "charger",
   title: "Start with the AC inlet",
   summary:
-    "We’ll build a 5 V phone charger from left to right. So far the board has just one part, the AC inlet. The scope shows the voltage between its two terminals. There’s no load yet, so no current flows.",
+    "Start with a simulated resistor RT across the AC inlet. This dummy load stands in for the rest of the charger, so we can measure current before adding any electronics.",
   bullets: [
     {
       icon: "wave",
-      text: "Change the input. The labeled voltage is the RMS value. The sine wave reaches a higher peak and reverses direction each half-cycle.",
+      text: "Double the load power. At the same RMS voltage the model halves RT, so current doubles. The two waves peak together.",
     },
     {
       icon: "hand",
-      text: "Choose Add fuse below the board. Use Back to undo a step or Copper to see exactly where the leads land.",
+      text: "Choose Probes, then select a scope line to locate it on the board or schematic.",
     },
     {
       icon: "bolt",
       text: "This is a simulation. The diagrams omit safety and layout details required for real mains hardware.",
     },
   ],
-  params: [mainsControl],
+  params: [mainsControl, dummyControl],
   codeLang: "js",
   code: `const rms = parseFloat("{{line}}");
 const hz = rms === 120 ? 60 : 50;
 const peak = rms * Math.SQRT2;
 const volts = t => peak * Math.sin(2 * Math.PI * hz * t);
-const amps = 0; // open circuit`,
+const RT = rms ** 2 / {{w}}; // simulated resistor
+const amps = t => volts(t) / RT;`,
   simulate: ({ params, running, t }) => {
     const peak = lineV(params) * Math.SQRT2,
       hz = lineV(params) === 120 ? 60 : 50;
     return {
       peak,
       hz,
-      status: "Open circuit · " + peak.toFixed(1) + " V peak · " + hz + " Hz",
+      rt: lineV(params) ** 2 / +params.w,
+      status:
+        "RT " +
+        (lineV(params) ** 2 / +params.w / 1000).toFixed(2) +
+        " kΩ · " +
+        ((1000 * +params.w) / lineV(params)).toFixed(1) +
+        " mA RMS · " +
+        hz +
+        " Hz",
       cursor: running ? (t / sweep) % 1 : undefined,
     };
   },
   thumb: { prims: acInlet(0, 0) },
   scene: () => ({ prims: acInlet(0, 0) }),
   scope: ({ sim }) => ({
-    title: "AC input · open circuit",
+    title: "AC inlet and dummy load RT",
     axis: ["time →", (2000 / sim.hz).toFixed(1) + " ms · 2 cycles"],
     cursor: sim.cursor,
     traces: [
@@ -61,7 +78,14 @@ const amps = 0; // open circuit`,
         min: -340,
         max: 340,
       },
-      { label: "Current", unit: "A", color: "amber", fn: () => 0, min: -1, max: 1 },
+      {
+        label: "RT current",
+        unit: "mA",
+        color: "amber",
+        fn: (x) => (1000 * sim.peak * Math.sin(4 * Math.PI * x)) / sim.rt,
+        min: -250,
+        max: 250,
+      },
     ],
   }),
 });
@@ -80,6 +104,7 @@ export const switching = defineLesson({
     { icon: "hand", text: "The next step replaces the test load with T1 and adds an isolated output." },
   ],
   params: [
+    { ...dummyControl, label: "RT at full duty" },
     {
       key: "pulse",
       label: "Duty cycle",
@@ -95,14 +120,16 @@ const Vbus = "{{line}}" === "230 V" ? 325 : 170;
 const duty = {{pulse}} / 100;
 const gate = t => (t * 100000) % 1 < duty;
 const vLoad = t => gate(t) ? Vbus : 0;
-const average = Vbus * duty;`,
+const RT = Vbus ** 2 / {{w}};
+const avgPower = {{w}} * duty;`,
   simulate: ({ params, running, t }) => {
     const bus = busV(params),
       duty = +params.pulse / 100;
     return {
       bus,
       duty,
-      status: "Test load · " + (bus * duty).toFixed(1) + " V average · 100 kHz",
+      onCurrent: (+params.w * 1000) / bus,
+      status: "RT · " + (bus * duty).toFixed(1) + " V average · " + (+params.w * duty).toFixed(2) + " W average",
       cursor: running ? (t / sweep) % 1 : undefined,
     };
   },
@@ -116,8 +143,9 @@ const average = Vbus * duty;`,
       axis: ["time →", "30 µs · 3 cycles"],
       traces: [
         { label: "Gate", unit: "", color: "cyan", fn: gate, digits: 0 },
-        { label: "Load", unit: "V", color: "green", fn: (x) => sim.bus * gate(x) },
-        { label: "Average", unit: "V", color: "amber", fn: () => sim.bus * sim.duty, max: sim.bus },
+        { label: "RT voltage", unit: "V", color: "green", fn: (x) => sim.bus * gate(x) },
+        { label: "RT current", unit: "mA", color: "amber", fn: (x) => sim.onCurrent * gate(x), max: 120 },
+        { label: "RT mean", unit: "V", color: "violet", fn: () => sim.bus * sim.duty, min: 0, max: sim.bus },
       ],
     };
   },

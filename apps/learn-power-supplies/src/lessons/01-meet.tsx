@@ -1,6 +1,7 @@
 import { defineLesson, type Params, type SimResult } from "@primer/kit";
 import { chargerBoard, chargerLabels, chargerReadings } from "../boards";
 import { at, flyback, frontEnd, MAINS, SLOW } from "../circuits";
+import { chokeResponse } from "../tradeoffs";
 import { transformer } from "../parts";
 
 import { drive, d5, filter, commonMode, lineV } from "../charger";
@@ -9,7 +10,15 @@ function analyze(p: Params) {
   const line = lineV(p) === 230 ? MAINS["230 V 50 Hz"] : MAINS["120 V 60 Hz"];
   const sw = drive(p);
   const fe = frontEnd(line, true, +p.bulk * 1e-6, 5 + sw.loss);
-  return { fe, sw, hz: line.hz, mv: 100 * filter(p).gain, reverse: d5(p).peak, noise: commonMode(p).cable * 100 };
+  return {
+    fe,
+    sw,
+    cm: chokeResponse(+p.cmFreq, +p.cmL, p.cmMode === "Fitted").attenuation,
+    hz: line.hz,
+    mv: 100 * filter(p).gain,
+    reverse: d5(p).peak,
+    noise: commonMode(p).cable * 100,
+  };
 }
 let previous: Params | undefined;
 let result: ReturnType<typeof analyze>;
@@ -20,7 +29,7 @@ export default defineLesson<SimResult & { result: ReturnType<typeof analyze> }>(
   title: "Review the finished supply",
   paramGroup: "charger",
   summary:
-    "Follow power from the AC inlet on the left to the USB port on the right. The bridge and C1 make a DC bus. Q1 pulses the transformer, and D5 rectifies its output. Feedback holds USB at 5 V.",
+    "Trace the AC input through to USB. The bridge and C1 make a DC bus. Q1 pulses the transformer, and D5 rectifies its output. Feedback holds USB at 5 V.",
   bullets: [
     {
       icon: "hand",
@@ -52,6 +61,7 @@ regulate(usb, 5);`,
           <ul>
             <li>USB ripple uses a 100 mV peak test tone at the selected switching frequency.</li>
             <li>D5 peak includes ringing at the selected line voltage.</li>
+            <li>L2 reduction uses the common-mode test tone at the AC inlet. It is independent of the CY test.</li>
             <li>Cable noise is the share of a 1 MHz test current returning via the cable.</li>
             <li>Q1 loss includes conduction, turn-off and gate drive.</li>
           </ul>
@@ -75,8 +85,12 @@ regulate(usb, 5);`,
         <b>{result.reverse.toFixed(1)} V</b>
       </div>
       <div>
-        <span>Noise via cable</span>
+        <span>USB cable noise</span>
         <b>{+result.noise.toPrecision(3)}%</b>
+      </div>
+      <div>
+        <span>AC noise reduction · L2</span>
+        <b>{result.cm.toFixed(1)} dB</b>
       </div>
       <div>
         <span>Q1 + gate drive</span>

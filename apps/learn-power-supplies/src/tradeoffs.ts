@@ -160,3 +160,20 @@ export function crowbar(fitted: boolean, fault: boolean, threshold: number) {
     current: (x: number) => (latched(x) ? 2 - volts(x) / 5 : 0),
   };
 }
+
+// First-order common-mode equivalent. L is the effective inductance per
+// conductor for equal, in-phase currents. Perfect coupling in differential mode.
+export function chokeResponse(kHz: number, mH: number, fitted: boolean, common = true) {
+  const ratio = fitted && common ? (tau * kHz * mH) / 50 : 0;
+  const gain = 1 / Math.hypot(1, ratio);
+  const phase = Math.atan(ratio);
+  const reference = (x: number) => Math.sin(3 * tau * x);
+  const line = (x: number) => gain * Math.sin(3 * tau * x - phase);
+  return {
+    gain,
+    attenuation: -20 * Math.log10(gain),
+    reference,
+    line,
+    neutral: (x: number) => (common ? 1 : -1) * line(x),
+  };
+}

@@ -1,3 +1,4 @@
+import { chokeResponse } from "../src/tradeoffs.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -102,4 +103,20 @@ test("Bypass and removal affect the modeled supply", () => {
   assert.ok(piResponse(100, 10, 10, true, 5).gain < reservoir.gain);
   assert.ok(piResponse(16, 10, 10, true, 5).gain > 1);
   near(ring(680, 10, 5 + 325 / 16).peak - ring(680, 10, 5 + 170 / 16).peak, 155 / 16);
+});
+test("Common-mode choke attenuates in-phase noise and passes ideal balanced current", () => {
+  const cm = chokeResponse(100, 1, true),
+    dm = chokeResponse(100, 1, true, false),
+    bypass = chokeResponse(100, 1, false);
+  assert(Math.abs(cm.attenuation - 22.012) < 0.01);
+  assert.equal(dm.gain, 1);
+  assert.equal(bypass.gain, 1);
+  assert(chokeResponse(10, 1, true).gain > cm.gain);
+  assert(chokeResponse(100, 2.2, true).gain < cm.gain);
+  for (let n = 0; n <= 100; n++) {
+    const x = n / 100;
+    assert.equal(cm.line(x), cm.neutral(x));
+    assert.equal(dm.line(x), -dm.neutral(x));
+    assert.equal(bypass.line(x), bypass.reference(x));
+  }
 });

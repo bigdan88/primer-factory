@@ -1,4 +1,4 @@
-import { mainsControl } from "./build";
+import { mainsControl, dummyControl } from "./build";
 import { defineLesson } from "@primer/kit";
 import { chargerBoard, chargerLabels, chargerReadings } from "../boards";
 import { at, frontEnd, MAINS, SLOW, VF } from "../circuits";
@@ -10,22 +10,27 @@ export default defineLesson({
   paramGroup: "charger",
   title: "Rectify AC",
   summary:
-    "The wall gives you AC: the voltage swings positive, then negative, 50 or 60 times a second. A diode only lets current through one way, so it can stop the swing going backwards. One diode throws half the wave away. Four diodes in a bridge flip the negative half up instead.",
+    "One diode blocks the negative half of the AC wave. The four diodes in BR1 steer both halves through RT in the same direction.",
   bullets: [
-    { icon: "play", text: <>The bridge now feeds a temporary load. Compare its output with the AC input.</> },
     {
-      icon: "hand",
+      icon: "play",
       text: (
         <>
-          Click the bridge, or the <code>mode</code> chip, to switch between one diode and a bridge
+          Move RT across the rectifier output. Its power setting applies at the voltage peak. Compare the current in RT
+          with the alternating input current.
         </>
       ),
+    },
+    {
+      icon: "hand",
+      text: <>Choose half-wave and watch every other pulse disappear.</>,
     },
     { icon: "wave", text: <>We’ll keep the full bridge when we add C1 in the next step.</> },
   ],
   params: [
     { key: "mode", label: "Rectifier", options: ["bridge", "half-wave"], initial: "bridge", control: true },
     mainsControl,
+    { ...dummyControl, label: "RT at peak" },
   ],
   codeLang: "js",
   code: `// Rectifier: diodes only conduct anode → cathode
@@ -37,11 +42,12 @@ const rectifier = "{{mode}}";
 // neutral above live: N → D2 → load → D3 → L
 //   (half-wave: nothing flows on this half)
 
+const RT = (Vpk - 0.9 * (rectifier === "bridge" ? 2 : 1)) ** 2 / {{w}};
 Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
   simulate: ({ params, t, running }) => {
     const bridge = params.mode === "bridge";
     const m = MAINS[params.line === "120 V" ? "120 V 60 Hz" : "230 V 50 Hz"];
-    const fe = frontEnd(m, bridge, 0, 10);
+    const fe = frontEnd(m, bridge, 0, +params.w);
     const x = running ? (t / (2 * SLOW)) % 1 : undefined;
     const s = x === undefined ? 0 : Math.sin(4 * Math.PI * x);
     const half = (x === undefined ? 0 : s >= 0 ? 1 : -1) as 1 | -1 | 0;
@@ -97,8 +103,24 @@ Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
       axis: ["time →", `${(2000 / m.hz).toFixed(0)} ms, slowed down`],
       traces: [
         { tp: "TP1", label: "AC in", unit: "V", color: "coral", fn: (x) => at(fe.vin, x) },
-        { tp: "TP2", label: "Vout", unit: "V", color: "green", fn: (x) => at(fe.vout, x), min: -fe.vpk, max: fe.vpk },
-        { tp: "I1", label: "Mains I", unit: "A", color: "amber", fn: (x) => at(fe.iin, x), digits: 3 },
+        {
+          tp: "TP2",
+          label: "RT voltage",
+          unit: "V",
+          color: "green",
+          fn: (x) => at(fe.vout, x),
+          min: -fe.vpk,
+          max: fe.vpk,
+        },
+        { label: "Mains current", unit: "mA", color: "amber", fn: (x) => 1000 * at(fe.iin, x), min: -125, max: 125 },
+        {
+          label: "RT current",
+          unit: "mA",
+          color: "violet",
+          fn: (x) => (1000 * at(fe.vout, x)) / fe.r,
+          min: -125,
+          max: 125,
+        },
       ],
     };
   },

@@ -78,8 +78,8 @@ export const DEMOS: Demo[] = [
     summary: "Build a 5 V charger one part at a time. Trace the copper and measure each stage on a scope.",
     title: "Learn Power Supplies",
     kind: "Primer",
-    blurb: "Trace a flyback charger in 3D. Compare ripple, tame switching spikes and trigger an SCR crowbar.",
-    items: ["AC inlet", "Fuse", "Rectify", "Smooth", "PWM switch", "Flyback", "Feedback", "Snubber", "π filter", "Y capacitor", "SCR crowbar", "Switching frequency", "GaN", "Finished supply", "Buck", "Boost"],
+    blurb: "Replay each assembly step, locate scope probes in 3D and compare the snubber, π filter and common-mode choke.",
+    items: ["AC inlet", "Fuse", "Rectify", "Smooth", "PWM switch", "Flyback", "Feedback", "Snubber", "π filter", "Y capacitor", "Common-mode choke", "SCR crowbar", "Switching frequency", "GaN", "Finished supply", "Buck", "Boost"],
     url: "https://learn-power-supplies.vercel.app",
     logo: mark(<>
       <path d="M6 20 C 11 4, 16 4, 21 20 S 31 36, 36 20" />
