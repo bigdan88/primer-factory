@@ -1,15 +1,31 @@
 import { route, obstacle } from "./routing";
-import { useState, useRef, type PointerEvent, type ReactNode } from "react";
+import { useState, useRef, useEffect, useMemo, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "@primer/kit";
-import { caption, devices, part, pins, point, type Kind, type Part, type Point, type Design } from "./model";
+import { FlowTime, FreezeTime } from "./Timeline";
+import { Blocks } from "./Blocks";
+import { assign, channels, measure, probeName, side } from "./probes";
+import {
+  type Block,
+  type Channel,
+  type Probe,
+  insertBlock,
+  caption,
+  devices,
+  part,
+  pins,
+  point,
+  type Kind,
+  type Part,
+  type Point,
+  type Design,
+} from "./model";
 import { SymbolBody, PartArt } from "./Symbols";
 import { watts, type Result } from "./solver";
 
 type Pin = ReturnType<typeof pins>[number];
 type Drag = { p: Part; start: Point; offset?: Point; next?: Point };
 const snap = (v: number, max: number) => Math.max(80, Math.min(max - 80, Math.round(v / 20) * 20));
-const W = 800,
-  H = 360;
+const W = 800;
 function wire(a: Point, b: Point) {
   const x = (a.x + b.x) / 2;
   return "M" + a.x + " " + a.y + "H" + x + "V" + b.y + "H" + b.x;
@@ -35,10 +51,122 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
   const [end, setEnd] = useState<Point>();
   const [zoom, setZoom] = useState(1);
   const [guide, setGuide] = useState("");
-  const all = d.parts.map((p) => (drag?.p.id === p.id && drag.next ? { ...p, ...drag.next } : p));
-  const terminals = all.flatMap(pins);
-  const boxes = all.map(obstacle),
-    used: [Point, Point][] = [];
+
+  const [blocksOpen, showBlocks] = useState(false);
+  const [target, aim] = useState<Channel>("output");
+  const [tool, arm] = useState<"V" | "ΔV" | "I">();
+  const [positive, first] = useState<string>();
+  const [flow, setFlow] = useState(false);
+  const [tick, setTick] = useState(0);
+  const [fixed, freeze] = useState<number>();
+  const H = Math.max(360, ...d.parts.map((p) => p.y + 100));
+  const scroll = useRef<HTMLDivElement>(null);
+  const currents = useMemo(
+    () => (flow ? d.wires.map(([a, b]) => measure(d, result, { kind: "wire", a, b })) : []),
+    [d, result, flow],
+  );
+  const length = Object.values(result.traces)[0]?.amps.length ?? 0;
+  const resume = useRef(0);
+  useEffect(() => {
+    if (!flow || !length) return;
+    if (fixed !== undefined) {
+      resume.current = Math.round(fixed * (length - 1));
+      setTick(resume.current);
+      return;
+    }
+    const start = performance.now() - (resume.current * 2000) / result.steps;
+    resume.current = 0;
+    const id = setInterval(() => setTick(Math.floor(((performance.now() - start) / 2000) * result.steps)), 42);
+    return () => clearInterval(id);
+  }, [result, flow, fixed, length]);
+  const sample = length ? (fixed === undefined ? tick % length : Math.round(fixed * (length - 1))) : 0;
+  const targetName = target === "input" ? "A" : "B";
+  function cancel() {
+    first(undefined);
+    arm(undefined);
+    setLink(undefined);
+    setGuide("");
+  }
+  function probe(key: string, other?: string) {
+    if (!tool) return;
+    if (tool === "ΔV" && !positive) {
+      first(key);
+      return;
+    }
+    const p: Probe =
+      tool === "ΔV"
+        ? { kind: tool, a: positive!, b: key }
+        : tool === "I" && other
+          ? { kind: "wire", a: key, b: other }
+          : { kind: tool, a: key };
+    if (p.kind === "wire" && !side(d.wires, key, other!)) {
+      setGuide("Parallel ideal wires have no unique current. Probe a terminal instead.");
+      return;
+    }
+    change(assign(d, target, "", p));
+    cancel();
+    setGuide(
+      targetName +
+        " · " +
+        probeName(p) +
+        (p.kind === "V"
+          ? " relative to " + result.reference
+          : p.kind === "I"
+            ? " · positive into pin"
+            : p.kind === "wire"
+              ? " · positive from 1 to 2"
+              : "") +
+        " · Esc to dismiss",
+    );
+  }
+  function addBlock(b: Block, at?: Point) {
+    let dest: Point | undefined;
+    if (at) {
+      const r = svg.current!.getBoundingClientRect();
+      if (at.x < r.left || at.x > r.right || at.y < r.top || at.y > r.bottom) return;
+      dest = new DOMPoint(at.x, at.y).matrixTransform(svg.current!.getScreenCTM()!.inverse());
+    }
+    const placed = insertBlock(d, b, dest);
+    cancel();
+    if (!placed) {
+      setGuide("This sheet holds 24 parts. Remove a part or choose a smaller block.");
+      return;
+    }
+    change(placed);
+    select(placed.focus);
+    setZoom(1);
+    setGuide(b.name + " added · " + b.hint);
+    requestAnimationFrame(() => {
+      const pane = scroll.current;
+      if (pane) {
+        const part = placed.parts.find((p) => p.id === placed.focus)!;
+        const y = part.y / Math.max(360, ...placed.parts.map((p) => p.y + 80));
+        pane.scrollTop = y * pane.scrollHeight - pane.clientHeight / 3;
+      }
+    });
+  }
+  const instruction = tool
+    ? targetName +
+      " · " +
+      (tool === "V"
+        ? "Pick a wire or pin · reference " + result.reference
+        : tool === "I"
+          ? "Pick a wire, pin or component for current"
+          : positive
+            ? "Positive " + positive + " · pick the negative point"
+            : "Pick the positive point, then the negative point") +
+      " · Esc cancels"
+    : "";
+  const { all, terminals, paths } = useMemo(() => {
+    const all = d.parts.map((p) => (drag?.p.id === p.id && drag.next ? { ...p, ...drag.next } : p));
+    const terminals = all.flatMap(pins);
+    const boxes = all.map(obstacle);
+    const used: [Point, Point][] = [];
+    const paths = d.wires.map(([a, b]) =>
+      route(terminals.find((q) => q.key === a)!, terminals.find((q) => q.key === b)!, boxes, used),
+    );
+    return { all, terminals, paths };
+  }, [d.parts, d.wires, drag]);
   function coords(e: PointerEvent) {
     const pos = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.current!.getScreenCTM()!.inverse());
     return point(pos.x, pos.y);
@@ -67,16 +195,28 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
         }
     }
     if (!pos) {
-      setGuide("Drag the part to an empty position.");
-      return;
+      pos = { x: 240, y: H + 100 };
+      requestAnimationFrame(() => {
+        if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
+      });
     }
-    change({ ...d, parts: [...d.parts, { ...p, ...pos }], input: d.input || p.id, output: d.output || p.id });
+    change({
+      ...d,
+      parts: [...d.parts, { ...p, ...pos }],
+      input: d.probes?.input ? "" : d.input || p.id,
+      output: d.probes?.output || !d.parts.length ? "" : d.output || p.id,
+    });
     select(p.id);
     setGuide("");
   }
   function start(e: PointerEvent, p: Part, existing = false) {
     if (e.button !== 0) return;
     e.stopPropagation();
+    if (tool && existing) {
+      probe(p.id + (p.k === "bridge" ? (tool === "I" ? ".3" : ".2") : ".0"));
+      return;
+    }
+    cancel();
     e.currentTarget.setPointerCapture(e.pointerId);
     const here = coords(e);
     setDrag({
@@ -121,6 +261,10 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
     setLink(undefined);
   }
   function begin(q: Pin, e?: PointerEvent) {
+    if (tool) {
+      probe(q.key);
+      return;
+    }
     if (link) {
       connect(link, q);
       return;
@@ -130,6 +274,13 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
     setEnd(q);
     setGuide("");
   }
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") cancel();
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, []);
   const source = all.find((p) => p.id === d.input);
   const drawing = drag?.next && !drag.offset ? [...all, { ...drag.p, ...drag.next }] : all;
   return (
@@ -149,31 +300,88 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
       }}
     >
       <aside className="parts box">
-        <h2>Components</h2>
-        <p>Drag or click to add</p>
-        <div className="bins">
-          {(Object.keys(devices) as Kind[]).map((k) => (
-            <button
-              key={k}
-              onPointerDown={(e) => start(e, makePart(k, d))}
-              onClick={(e) => {
-                if (!e.detail) place(makePart(k, d));
-              }}
-              title={"Add " + devices[k][0]}
-            >
-              <PartArt kind={k} />
-              {devices[k][0]}
-            </button>
-          ))}
+        <div className="palette-tabs">
+          <button aria-pressed={!blocksOpen} onClick={() => showBlocks(false)}>
+            Parts
+          </button>
+          <button aria-pressed={blocksOpen} onClick={() => showBlocks(true)}>
+            Blocks
+          </button>
         </div>
+        <p>Drag or click to add</p>
+        {blocksOpen ? (
+          <Blocks d={d} drop={addBlock} />
+        ) : (
+          <div className="bins">
+            {(Object.keys(devices) as Kind[]).map((k) => (
+              <button
+                key={k}
+                onPointerDown={(e) => start(e, makePart(k, d))}
+                onClick={(e) => {
+                  if (!e.detail) place(makePart(k, d));
+                }}
+                title={"Add " + devices[k][0]}
+              >
+                <PartArt kind={k} />
+                {devices[k][0]}
+              </button>
+            ))}
+          </div>
+        )}
       </aside>
       <section className="drawing box">
         <div className="draw-head">
           <h2>Schematic</h2>
-          <span className="auto">
-            <i />
-            Auto solve
-          </span>
+          <div className="probe-tools" aria-label="Probe tools">
+            <div>
+              {channels.map((id) => (
+                <button
+                  key={id}
+                  data-channel={id}
+                  aria-pressed={target === id}
+                  title={"Send probe to " + (id === "input" ? "A" : "B")}
+                  onClick={() => {
+                    aim(id);
+                    first(undefined);
+                    setGuide("");
+                  }}
+                >
+                  {id === "input" ? "A" : "B"}
+                </button>
+              ))}
+            </div>
+            {(["V", "ΔV", "I"] as const).map((mode) => (
+              <button
+                key={mode}
+                aria-pressed={tool === mode}
+                title={
+                  mode === "V"
+                    ? "Voltage to reference"
+                    : mode === "I"
+                      ? "Current through a wire, terminal or part"
+                      : "Voltage between two points"
+                }
+                onClick={() => {
+                  cancel();
+                  arm(tool === mode ? undefined : mode);
+                }}
+              >
+                {mode}
+                {mode === "ΔV" ? "" : " probe"}
+              </button>
+            ))}
+            <button
+              aria-pressed={flow}
+              title="Animate conventional current over the simulated time window"
+              onClick={() => {
+                setFlow(!flow);
+                setGuide("");
+              }}
+            >
+              <Icon name="wave" size={14} />
+              Flow
+            </button>
+          </div>
           <div className="small-tools">
             <button title="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.25)}>
               −
@@ -186,15 +394,20 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
             </button>
           </div>
         </div>
-        <div className="canvas-scroll">
+        <div ref={scroll} className="canvas-scroll">
           <svg
             ref={svg}
-            className="sheet"
-            viewBox="0 0 800 360"
-            style={{ width: zoom * 100 + "%", height: zoom * 100 + "%" }}
+            className={tool ? "sheet probing" : "sheet"}
+            viewBox={"0 0 800 " + H}
+            style={{
+              minHeight: H > 360 ? H * zoom * 0.88 : undefined,
+              width: zoom * 100 + "%",
+              height: zoom * 100 + "%",
+            }}
             aria-label="Circuit schematic"
             onPointerDown={(e) => {
               if (e.target === svg.current) {
+                cancel();
                 setLink(undefined);
                 setGuide("");
                 select("");
@@ -202,25 +415,39 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
             }}
           >
             {d.wires.map(([a, b], i) => {
-              const from = terminals.find((q) => q.key === a)!,
-                to = terminals.find((q) => q.key === b)!;
-              const path = route(from, to, boxes, used);
-              const cut = () => change({ ...d, wires: d.wires.filter((_, j) => i !== j) });
+              const path = paths[i];
+              const marked = channels.find((c) => {
+                const m = d.probes?.[c];
+                return m?.kind === "wire" && m.a === a && m.b === b;
+              });
+              const amps = currents[i]?.[sample] ?? 0;
+              const cut = () => (tool ? probe(a, b) : change({ ...d, wires: d.wires.filter((_, j) => i !== j) }));
               return (
                 <g
                   key={a + "/" + b}
                   className="lead"
+                  data-channel={marked}
                   tabIndex={0}
                   role="button"
-                  aria-label={"Remove wire " + a + " to " + b}
+                  aria-label={(tool ? "Probe wire " : "Remove wire ") + a + " to " + b}
                   onClick={cut}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === "Delete") cut();
                   }}
                 >
-                  <title>Click to remove this wire</title>
+                  <title>{tool ? "Probe " + a + " → " + b : "Click to remove this wire"}</title>
                   <path d={path} stroke="transparent" strokeWidth={15} />
-                  <path d={path} strokeWidth={3} />
+                  <path d={path} strokeWidth={marked ? 5 : 3} />
+                  {flow && Math.abs(amps) > 1e-6 && (
+                    <path
+                      className="flow-path"
+                      d={path}
+                      strokeWidth={3.5}
+                      strokeDasharray="4 13"
+                      strokeDashoffset={(-Math.sign(amps) * tick * 80) / result.steps}
+                      pointerEvents="none"
+                    />
+                  )}
                 </g>
               );
             })}
@@ -237,11 +464,19 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
             {drawing.map((p) => {
               const vertical = p.rot % 2 === 1,
                 bridge = p.k === "bridge";
-              const tx = vertical ? (p.x > 600 ? -39 : 39) : 0,
-                ty = vertical ? -4 : bridge ? -68 : -52;
+              const stacked =
+                vertical &&
+                !bridge &&
+                p.y >= 100 &&
+                drawing.some(
+                  (o) => o.id !== p.id && o.rot % 2 === 1 && Math.abs(o.x - p.x) < 202 && Math.abs(o.y - p.y) < 85,
+                );
+              const tx = vertical && !stacked ? (p.x > 600 ? -39 : 39) : 0,
+                ty = stacked ? -78 : vertical ? -4 : bridge ? -68 : -52;
               const trace = result.traces[p.id],
                 active = selected === p.id;
-              const marked = p.id === d.output ? "B" : source?.id === p.id ? "A" : "";
+              const marked =
+                !d.probes?.output && p.id === d.output ? "B" : !d.probes?.input && source?.id === p.id ? "A" : "";
               const box = bridge ? 57 : vertical ? 33 : 34;
               return (
                 <g key={p.id} transform={`translate(${p.x} ${p.y})`}>
@@ -252,7 +487,7 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
                     aria-label={"Edit " + p.id + " " + devices[p.k][0]}
                     onPointerDown={(e) => start(e, p, true)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") select(p.id);
+                      if (e.key === "Enter") tool ? probe(p.id + (p.k === "bridge" ? (tool === "I" ? ".3" : ".2") : ".0")) : select(p.id);
                     }}
                   >
                     <rect
@@ -268,10 +503,17 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
                     />
                     <g transform={`rotate(${p.rot * 90})`}>
                       <SymbolBody
+                        closed={
+                          p.k === "pwm" && flow && length > 0
+                            ? ((result.startTime + sample * result.dt) * p.hz + 1e-9) % 1 < p.v / 100
+                            : undefined
+                        }
                         p={p}
                         lit={
                           !!trace &&
-                          ((p.k === "lamp" && watts(trace) > 0.12) || (p.k === "led" && watts(trace) > 0.001))
+                          (p.k === "lamp" || p.k === "led") &&
+                          (flow ? trace.volts[sample] * trace.amps[sample] : watts(trace)) >
+                            (p.k === "lamp" ? 0.12 : 0.001)
                         }
                       />
                     </g>
@@ -279,17 +521,21 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
                       <text x={tx} y={ty}>
                         {p.id}
                       </text>
-                      <text x={tx} y={vertical ? ty + 20 : bridge ? 78 : p.k === "triac" ? 64 : 51} className="value">
+                      <text
+                        x={tx}
+                        y={stacked ? 87 : vertical ? ty + 20 : bridge ? 78 : p.k === "triac" ? 64 : 51}
+                        className="value"
+                      >
                         {caption(p)}
                       </text>
                       {p.k === "ac" && (
-                        <text x={tx} y={vertical ? ty + 38 : 65} className="value">
+                        <text x={tx} y={stacked ? 105 : vertical ? ty + 38 : 65} className="value">
                           {p.hz} Hz
                         </text>
                       )}
                     </g>
                     {marked && (
-                      <g transform={`translate(${vertical ? (tx > 0 ? -48 : 48) : 0} ${vertical ? 0 : -69})`}>
+                      <g transform={`translate(${vertical ? (p.x > 600 ? 48 : -48) : -38} ${vertical ? 0 : bridge ? -73 : -57})`}>
                         <rect
                           x="-12"
                           y="-12"
@@ -314,7 +560,7 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
               );
             })}
             {terminals.map((q) => {
-              const on = link?.key === q.key || (link && end && nearest(end)?.key === q.key);
+              const on = positive === q.key || link?.key === q.key || (link && end && nearest(end)?.key === q.key);
               return (
                 <g
                   key={q.key}
@@ -332,7 +578,7 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
                   }}
                 >
                   <title>
-                    {q.key.split(".")[0]} · {q.name} · Connect terminal
+                    {q.key} · {q.name} · {tool ? "Probe" : "Connect terminal"}
                   </title>
                   <circle r="14" fill="transparent" />
                   <circle
@@ -344,18 +590,66 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
                 </g>
               );
             })}
+            {channels.map((id) => {
+              const p = d.probes?.[id];
+              if (!p) return null;
+              return [p.a, p.b].map((key, n) => {
+                const q = terminals.find((v) => v.key === key);
+                if (!q) return null;
+                const dx = q.x < 44 ? 26 : q.x > W - 44 ? -26 : id === "input" ? -26 : 26,
+                  dy = q.y < 40 ? 26 : q.y > H - 40 ? -26 : q.y > H / 2 ? 26 : -26;
+                const label =
+                  (id === "input" ? "A" : "B") +
+                  (p.kind === "ΔV" ? (n ? "−" : "+") : p.kind === "wire" ? (n ? "2" : "1") : "");
+                const color = id === "input" ? "#ff9964" : "#62eed1";
+                return (
+                  <g
+                    key={id + n}
+                    transform={`translate(${q.x} ${q.y})`}
+                    pointerEvents="none"
+                    stroke="#18283d"
+                    strokeWidth="1.8"
+                  >
+                    <circle r="7" fill={color} />
+                    <path d={`M0 0 L${dx} ${dy}`} strokeWidth="3" />
+                    <rect x={dx - 16} y={dy - 12} width="32" height="24" rx="7" fill={color} />
+                    <text
+                      x={dx}
+                      y={dy + 5}
+                      textAnchor="middle"
+                      fontWeight="bold"
+                      fontSize="14"
+                      stroke="none"
+                      fill="#18283d"
+                    >
+                      {label}
+                    </text>
+                  </g>
+                );
+              });
+            })}
           </svg>
           {!all.length && !drag && <div className="bare">Drag your first component here</div>}
         </div>
         <div className="draw-note" role="status">
           <Icon name="target" size={15} />
           {guide ||
+            instruction ||
+            (flow && length
+              ? (fixed === undefined ? "Current flow" : "Frozen") +
+                " · " +
+                (sample * result.dt * 1000).toFixed(2) +
+                " ms · " +
+                (fixed === undefined ? "Click the scope to freeze" : "Click the scope to resume")
+              : "") ||
             (link
               ? "Select another terminal to connect · Esc to cancel"
               : result.warnings[0] || "Join two dots to wire · Click a wire to remove it · Drag a part to move")}
         </div>
       </section>
-      {children}
+      <FreezeTime.Provider value={freeze}>
+        <FlowTime.Provider value={flow && length > 1 ? sample / (length - 1) : undefined}>{children}</FlowTime.Provider>
+      </FreezeTime.Provider>
     </div>
   );
 }

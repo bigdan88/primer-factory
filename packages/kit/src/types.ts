@@ -13,6 +13,8 @@ export interface Param {
   initial: number | string;
   /** how the value is printed inside the code */
   format?: (v: number | string) => string;
+  /** Optional display units for controls when the code needs a raw number. */
+  display?: (v: number|string) => string;
   /** show as a control in the Overview tab */
   control?: boolean;
 }

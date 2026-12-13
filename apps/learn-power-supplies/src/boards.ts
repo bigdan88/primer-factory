@@ -39,6 +39,7 @@ export interface DcState {
   vin: string;
   cap: string;
   ohms: string;
+  khz?: number;
   onLoad?: () => void;
 }
 
@@ -94,7 +95,7 @@ export function dcBoard(s: DcState): Prim[] {
   const prims: Prim[] = [
     ...board(0, 0, 112, 62, {
       traces, hot: f.hot, cold: f.cold,
-      text: [silk([8, 6], buck ? "BUCK · STEP DOWN" : "BOOST · STEP UP", 2.6), silk([90, 57], "100 kHz", 2)],
+      text: [silk([8, 6], buck ? "BUCK · STEP DOWN" : "BOOST · STEP UP", 2.6), silk([90, 57], (s.khz ?? 100)+" kHz", 2)],
     }),
     ...battery(4, 16, s.vin),
     ...mosfet(qAt[0], qAt[1], phase === "on" ? 1 : 0, "Q1"),
@@ -110,7 +111,7 @@ export function dcBoard(s: DcState): Prim[] {
   for (const q of prims) if (q.type === "box" && q.key === "R" && s.onLoad) q.onClick = s.onLoad;
 
   prims.push(
-    label([qAt[0], qAt[1] + 2, BT + 9], "Switch (Q1)", phase === "on" ? "ON: connects the input." : "Turns on and off 100 000×/s.", { dx: -10, dy: -26 }),
+    label([qAt[0], qAt[1] + 2, BT + 9], "Switch (Q1)", phase === "on" ? "ON: connects the input." : "Switches at "+(s.khz??100)+" kHz.", { dx: -10, dy: -26 }),
     label([lAt[0], lAt[1], BT + 5], "Inductor", buck ? "Smooths the chopped voltage\ninto a steady current." : "Charges while the switch is\non, kicks when it lets go.", { dx: 8, dy: -34 }),
     label([dA[0] + (dB[0] - dA[0]) / 2, dA[1] + (dB[1] - dA[1]) / 2, BT + 3], "Diode", phase === "off" ? "Conducting: the inductor's\ncurrent has to go somewhere." : "Blocking right now.", { dx: buck ? -20 : 4, dy: buck ? 18 : -24 }),
     label([XC, 31, BT + 13], "Output capacitor", "Absorbs the ripple: charges\nwhen I1 > Iout, discharges\nwhen it is below.", { dx: 6, dy: -26 }),

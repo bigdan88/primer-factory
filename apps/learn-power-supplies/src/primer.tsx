@@ -1,5 +1,6 @@
 import { definePrimer } from "@primer/kit";
 import "./extra.css";
+import {fuse,snubber,pi,safetyY,frequency,gan} from "./lessons/tradeoffs";
 import meet from "./lessons/01-meet";
 import rectify from "./lessons/02-rectify";
 import smooth from "./lessons/03-smooth";
@@ -54,12 +55,18 @@ export const primer = definePrimer({
   tagline: ["Rectify", "Switch", "Regulate"],
   track: "AC to DC",
   logo: Logo,
-  lessons: [meet, rectify, smooth, buck, boost, flyback, regulate],
+  lessons: [meet, rectify, smooth, buck, boost, flyback, regulate, fuse, snubber, pi, safetyY, frequency, gan],
   tabs: [
     { label: "Topologies", content: topologies },
     { label: "Rules", content: rules },
   ],
   glossary: [
+    { term: "Snubber", def: "A network that damps switching transients, often a resistor in series with a capacitor." },
+    { term: "π filter", def: "Two shunt capacitors separated by a series element, usually a choke or resistor." },
+    { term: "Common-mode noise", def: "Unwanted current flowing in the same direction on the cable conductors and returning through another path." },
+    { term: "Y capacitor", def: "A safety-rated capacitor used where a short could cause an electric shock, such as across a suitable isolation barrier." },
+    { term: "I²t", def: "The integral of current squared over time, expressed in ampere-squared seconds." },
+    { term: "GaN", def: "Gallium nitride, a semiconductor used to make fast power switches." },
     { term: "AC / DC", def: "Alternating current swings back and forth (mains: 50 or 60 times a second). Direct current flows one way at a steady voltage." },
     { term: "Rectifier", def: "Diodes that let current through one way only, turning AC into bumpy DC." },
     { term: "Ripple", def: "The leftover wobble on a DC output, measured peak to peak." },
@@ -72,7 +79,7 @@ export const primer = definePrimer({
     { term: "Transformer", def: "Two or more windings on one core. In a flyback it stores energy and moves it across the isolation gap." },
     { term: "Turns ratio (N)", def: "Primary turns divided by secondary turns. It scales voltage down and current up." },
     { term: "CCM / DCM", def: "Continuous or discontinuous conduction mode: whether the inductor current stays above zero for the whole cycle." },
-    { term: "Isolation", def: "No conductive path between mains and output, so a fault cannot put mains on the cable." },
+    { term: "Isolation", def: "An insulating barrier separates circuits. Its protective performance depends on the complete design." },
     { term: "Optocoupler", def: "An LED and a phototransistor in one package; it sends a signal across an isolation gap as light." },
     { term: "Feedback loop", def: "Measuring the output and adjusting the duty cycle to hold it at the target." },
   ],

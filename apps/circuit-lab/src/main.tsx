@@ -1,24 +1,36 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GalleryMark, ThemeButton, useGalleryTheme, HUB_URL, Icon } from "@primer/kit";
-import { examples, devices, type Design, type Part } from "./model";
+import { groups, library, examples, devices, type Design, type Part } from "./model";
 import { logStops, nearestStop } from "./scale";
 import { simulate } from "./solver";
 import { PartArt } from "./Symbols";
+import { Library } from "./Library";
 import { Bench } from "./Bench";
 import { Plot } from "./Plot";
 import "./circuit.css";
+import "./workbench.css";
+import { assign, clean } from "./probes";
 
 // Lesson links start a separate experiment and leave the main workbench intact.
 const lesson = location.hash.slice(1);
-const starter = ({ smooth: 0, rectify: 3, buck: 2 } as Record<string, number>)[lesson];
-const fromLesson = Number.isInteger(starter);
+const linked = (
+  {
+    smooth: "Full-wave power supply",
+    rectify: "Half-wave rectifier",
+    buck: "Buck converter",
+    pi: "π filter",
+    boost: "Boost converter",
+  } as Record<string, string>
+)[lesson];
+const starter = library.find((d) => d.name === linked);
+const fromLesson = !!starter;
 const storage = "circuit-lab:design-v1" + (fromLesson ? ":" + lesson : "");
 function initial(): Design {
   try {
-    return JSON.parse(localStorage.getItem(storage) || "null") ?? examples[fromLesson ? starter : 0];
+    return JSON.parse(localStorage.getItem(storage) || "null") ?? starter ?? examples[0];
   } catch {
-    return examples[0];
+    return starter ?? examples[0];
   }
 }
 
@@ -147,9 +159,12 @@ function Inspector({
             />
           )}
           <div className="part-actions">
-            <button onClick={() => change({ ...d, output: p.id })} aria-pressed={p.id === d.output}>
+            <button
+              onClick={() => change(assign(d, "output", p.id))}
+              aria-pressed={p.id === d.output && !d.probes?.output}
+            >
               <Icon name="wave" size={16} />
-              {d.output === p.id ? "On B" : "Plot B"}
+              {d.output === p.id && !d.probes?.output ? "On B" : "Plot B"}
             </button>
             <button title="Rotate clockwise (R)" onClick={rotate}>
               ↻ Rotate
@@ -207,7 +222,7 @@ function App() {
       prev.current = [...prev.current.slice(-79), d];
     lastEdit.current = { key, time };
     next.current = [];
-    set(newDesign);
+    set(clean(newDesign));
   }
   function load(newDesign: Design) {
     change(newDesign);
@@ -238,7 +253,7 @@ function App() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if ((e.target as HTMLElement).matches("input,select") || help.current?.open) return;
+      if ((e.target as HTMLElement).matches("input,select") || document.querySelector("dialog[open]")) return;
       if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() === "z") {
           e.preventDefault();
@@ -262,18 +277,22 @@ function App() {
         </div>
         <div className="presets">
           <label>
-            <Icon name="book" size={18} />
             <select
               aria-label="Example circuit"
               value={d.name}
-              onChange={(e) => load(examples.find((o) => o.name === e.target.value)!)}
+              onChange={(e) => load(library.find((o) => o.name === e.target.value)!)}
             >
-              {examples.map((o) => (
-                <option key={o.name}>{o.name}</option>
+              {Object.entries(groups).map(([label, list]) => (
+                <optgroup key={label} label={label}>
+                  {list.map((o) => (
+                    <option key={o.name}>{o.name}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </label>
-          <button onClick={() => load(examples.find((o) => o.name === d.name)!)} title="Reset example">
+          <Library load={load} />
+          <button onClick={() => load(library.find((o) => o.name === d.name)!)} title="Reset example">
             <Icon name="loop" />
             Reset
           </button>
@@ -319,6 +338,16 @@ function App() {
         <p>
           Drag between terminals or click two dots. Connect multiple wires to the same dot to make a branch. Crossings
           do not connect. Moving or rotating a component keeps wires attached. Click a wire to cut it.
+        </p>
+        <p>
+          Choose A or B above the drawing. V measures a wire or pin relative to the source return shown in the prompt.
+          ΔV subtracts the second point from the first. I measures current into a terminal or along a wire from its
+          first endpoint to its second. Select a part on the scope to return to ordinary component measurements. Click
+          the plot to pin a time, then click again to release it.
+        </p>
+        <p>
+          Blocks inserts prewired groups with fresh component numbers. Connect the exposed terminals to your design.
+          Save your own sheet as a reusable block in this browser.
         </p>
         <p>
           Channels measure across a part, from its first terminal (left before rotation) to its second. A bridge reports

@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { assign, channels, measure, probeUnit, probeName } from "./probes";
+import { FlowCursor, FreezeTime } from "./Timeline";
+import { useContext, useMemo, useEffect, useRef, useState } from "react";
 import { Icon } from "@primer/kit";
 import { mean, rms, span, watts, type Result } from "./solver";
 import type { Design } from "./model";
@@ -16,6 +18,18 @@ export function download(data: string, name: string, type: string) {
   link.click();
   setTimeout(() => URL.revokeObjectURL(href), 5000);
 }
+function axis(data: (number[] | undefined)[]) {
+  const values = data.flatMap((a) => a ?? []);
+  const high = Math.max(0, ...values),
+    low = Math.min(0, ...values);
+  const span = Math.max(0.00001, high - low);
+  const base = 10 ** Math.floor(Math.log10(span / 4));
+  const step = ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((k) => k * base * 4 >= span) ?? 10) * base;
+  const min = Math.floor(low / step) * step;
+  const max = Math.max(min + step, Math.ceil(high / step) * step);
+  const y = (v: number) => 6 + (148 * (max - v)) / (max - min);
+  return { y, rows: Array.from({ length: Math.round((max - min) / step) + 1 }, (_, i) => max - step * i) };
+}
 type Props = {
   d: Design;
   change: (d: Design) => void;
@@ -26,38 +40,61 @@ type Props = {
   setStartup: (v: boolean) => void;
 };
 export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: Props) {
-  const [what, setWhat] = useState<"volts" | "amps">("volts");
+  const [what, setWhat] = useState<"volts" | "amps" | "power">("volts");
   const [cursor, setCursor] = useState<number>();
-  const [ref, setRef] = useState<{ y: number[]; dt: number; what: string }>();
+  const [fixed, pin] = useState<number>();
+  const freeze = useContext(FreezeTime);
+  useEffect(() => freeze(fixed), [fixed, freeze]);
+  const [ref, setRef] = useState<{ y: number[]; dt: number; unit: string }>();
   const chart = useRef<SVGSVGElement>(null);
-  const a = r.traces[d.input]?.[what],
-    b = r.traces[d.output]?.[what];
-  const unit = what === "volts" ? "V" : "A";
+  const signals = useMemo(
+    () =>
+      channels.map((id) => {
+        const p = d.probes?.[id],
+          t = r.traces[d[id]];
+        const unit = p ? probeUnit(p) : what === "volts" ? "V" : what === "amps" ? "A" : "W";
+        const line = p
+          ? measure(d, r, p)
+          : !t
+            ? undefined
+            : what === "power"
+              ? t.volts.map((v, i) => v * t.amps[i])
+              : t[what];
+        return { line, unit, label: p ? probeName(p) : d[id] };
+      }),
+    [d, r, what],
+  );
+  const [{ line: a, unit: ua }, { line: b, unit: ub }] = signals;
+  const mixed = !!(a && b && ua !== ub);
   const time = (i: number) => +(i * r.dt * 1000).toFixed(3);
   const length = (b || a || []).length;
   useEffect(() => {
     setRef(undefined);
-  }, [what, r.dt, cycles]);
-  const ghost = ref && ref.what === what && ref.dt === r.dt ? ref.y.slice(0, length) : undefined;
-  const values = [...(a || []), ...(b || []), ...(ghost || [])];
-  const high = Math.max(0, ...values),
-    low = Math.min(0, ...values);
-  const spanY = Math.max(high - low, 0.001),
-    pow = 10 ** Math.floor(Math.log10(spanY / 4));
-  const step = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].map((k) => pow * k).find((i) => i * 4 >= spanY) ?? pow * 10;
-  const max = high - low < 0.001 ? 0.001 : Math.ceil(high / step) * step;
-  const min = high - low < 0.001 ? -0.001 : Math.floor(low / step) * step;
-  const y = (v: number) => 6 + (148 * (max - v)) / (max - min);
-  const points = (arr: number[]) =>
-    arr.map((v, i) => ((i * 900) / (length - 1)).toFixed(2) + "," + y(v).toFixed(2)).join(" ");
-  const rows = Array.from({ length: Math.round((max - min) / step) + 1 }, (_, i) => max - step * i);
-  const j = cursor === undefined ? undefined : Math.round(cursor * (length - 1));
+    pin(undefined);
+  }, [ub, r.dt, cycles, startup]);
+  const ghost = b && ref && ref.unit === ub && ref.dt === r.dt ? ref.y.slice(0, length) : undefined;
+  const left = axis(mixed ? [a] : [a, b, ghost]);
+  const right = mixed ? axis([b, ghost]) : left;
+  const points = (arr: number[], scale: ReturnType<typeof axis>) =>
+    arr.map((v, i) => ((i * 900) / (length - 1)).toFixed(2) + "," + scale.y(v).toFixed(2)).join(" ");
+  const { y, rows } = left;
+  const pct = fixed ?? cursor;
+  const j = pct === undefined ? undefined : Math.round(pct * (length - 1));
   function channel(id: "input" | "output", label: string) {
-    const line = id === "input" ? a : b;
+    const { unit, label: name } = signals[id === "input" ? 0 : 1];
+    const probe = d.probes?.[id];
     return (
       <label className={"channel " + id}>
         <b>{label}</b>
-        <select aria-label={"Channel " + label} value={d[id]} onChange={(e) => change({ ...d, [id]: e.target.value })}>
+        <select
+          aria-label={"Channel " + label}
+          title={unit + " · " + name}
+          value={probe ? "probe" : d[id]}
+          onChange={(e) => {
+            if (e.target.value !== "probe") change(assign(d, id, e.target.value));
+          }}
+        >
+          {probe && <option value="probe">{name}</option>}
           <option value="">Off</option>
           {d.parts.map((p) => (
             <option key={p.id} value={p.id}>
@@ -65,21 +102,26 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
             </option>
           ))}
         </select>
-        {j !== undefined && line && <span>{fmt(line[j], unit)}</span>}
+        <em>{unit}</em>
       </label>
     );
   }
   function csv() {
-    const lines = [["time_s", d.input + "_" + unit, d.output + "_" + unit].join(",")];
+    const lines = [["time_s", signals[0].label + "_" + ua, signals[1].label + "_" + ub].join(",")];
     for (let i = 0; i < length; i++) lines.push([i * r.dt, a?.[i], b?.[i]].join(","));
     download(lines.join("\n"), "circuit-traces.csv", "text/csv");
   }
-  const stats = b
+  const signal = b ?? a;
+  const channelId = b ? "output" : "input";
+  const unit = b ? ub : ua;
+  const stats = signal
     ? [
-        ["RMS", fmt(rms(b), unit)],
-        ["Mean", fmt(mean(b), unit)],
-        ["Pk–pk", fmt(span(b), unit)],
-        ["Power", fmt(watts(r.traces[d.output]), "W")],
+        ["RMS", fmt(rms(signal), unit)],
+        ["Mean", fmt(mean(signal), unit)],
+        ["Pk–pk", fmt(span(signal), unit)],
+        d.probes?.[channelId] || what === "power"
+          ? ["Peak", fmt(Math.max(...signal.map(Math.abs)), unit)]
+          : ["Power", fmt(watts(r.traces[d[channelId]]), "W")],
       ]
     : [];
   return (
@@ -92,9 +134,16 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
         {channel("input", "A")}
         {channel("output", "B")}
         <div className="scope-modes">
-          <select aria-label="Quantity" value={what} onChange={(e) => setWhat(e.target.value as typeof what)}>
+          <select
+            aria-label="Quantity"
+            title="Measurement for component channels. Placed probes keep their own units."
+            hidden={!!d.probes?.input && !!d.probes?.output}
+            value={what}
+            onChange={(e) => setWhat(e.target.value as typeof what)}
+          >
             <option value="volts">Voltage</option>
             <option value="amps">Current</option>
+            <option value="power">Power</option>
           </select>
           <select aria-label="Time span" value={cycles} onChange={(e) => setCycles(+e.target.value)}>
             {[1, 2, 3, 5, 10].map((n) => (
@@ -114,7 +163,7 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
             disabled={!b && !ref}
             title="Keep a dashed copy of B for comparison at the same time scale"
             aria-pressed={!!ref}
-            onClick={() => setRef(ref ? undefined : { y: b!, dt: r.dt, what })}
+            onClick={() => setRef(ref ? undefined : { y: b!, dt: r.dt, unit: ub })}
           >
             {ref ? "Clear hold" : "Hold B"}
           </button>
@@ -125,13 +174,17 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
       </div>
       {length ? (
         <div className="plot-wrap">
-          <div className="plot">
+          <div className={"plot" + (mixed ? " mixed" : "")}>
             <svg
               ref={chart}
               viewBox="0 0 900 160"
               preserveAspectRatio="none"
               role="img"
-              aria-label={"Simulated " + what + " versus time"}
+              aria-label={"Simulated " + (a ? ua : "") + " " + (b ? ub : "") + " versus time"}
+              onClick={(e) => {
+                const box = e.currentTarget.getBoundingClientRect();
+                pin(fixed === undefined ? Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) : undefined);
+              }}
               onPointerMove={(e) => {
                 const box = chart.current!.getBoundingClientRect();
                 setCursor(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)));
@@ -155,19 +208,26 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
                       strokeDasharray={i === 0 ? "5 5" : undefined}
                       strokeLinejoin="round"
                       vectorEffect="non-scaling-stroke"
-                      points={points(arr)}
+                      points={points(arr, i === 1 ? left : right)}
                     />
                   ),
               )}
+              {j === undefined && <FlowCursor />}
               {j !== undefined && (
                 <path d={"M" + (900 * j) / (length - 1) + " 0v160"} stroke="white" strokeDasharray="4 3" />
               )}
             </svg>
             {rows.map((v) => (
               <span className="y-label" key={v} style={{ top: y(v) / 1.6 + "%" }}>
-                {fmt(v, unit)}
+                {fmt(v, a ? ua : ub)}
               </span>
             ))}
+            {mixed &&
+              right.rows.map((v) => (
+                <span className="right-axis" key={v} style={{ top: right.y(v) / 1.6 + "%" }}>
+                  {fmt(v, ub)}
+                </span>
+              ))}
             {Array.from({ length: 6 }, (_, i) => (
               <span
                 key={i}
@@ -178,20 +238,23 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
               </span>
             ))}
             {j !== undefined && (
-              <strong style={{ left: Math.max(7, Math.min(93, cursor! * 100)) + "%" }}>{time(j)} ms</strong>
+              <strong style={{ left: Math.max(22, Math.min(78, pct! * 100)) + "%" }}>
+                {fixed !== undefined ? "◆ " : ""}
+                {time(j)} ms {a && <i>A {fmt(a[j], ua)}</i>} {b && <i>B {fmt(b[j], ub)}</i>}
+              </strong>
             )}
           </div>
           <div className="stats">
             {stats.map(([label, value]) => (
               <div key={label}>
-                <small>B · {label}</small>
+                <small>{b ? "B" : "A"} · {label}</small>
                 <b>{value}</b>
               </div>
             ))}
           </div>
         </div>
       ) : (
-        <div className="no-plot">Choose a component on A or B to see its trace.</div>
+        <div className="no-plot">Choose a component or place a probe on the schematic.</div>
       )}
     </section>
   );

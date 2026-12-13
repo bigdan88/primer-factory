@@ -65,7 +65,8 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   const [justDone, setJustDone] = useState<string | null>(null);
 
   const [paramsBy, setParamsBy] = useState<Record<string, Params>>({});
-  const params = paramsBy[lesson.id] ?? initialParams(lesson);
+  const defaults = useMemo(() => initialParams(lesson), [lesson]);
+  const params = paramsBy[lesson.id] ?? defaults;
   const [input, setInputState] = useState<Input>({});
   const [running, setRunning] = useState(false);
   const [t, setT] = useState(0);
@@ -356,7 +357,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
           </div>
           <div className="tab-body corner" key={`${lesson.id}:${tab}`}>
             {typeof current.content === "function" ? current.content(args) : current.content}
-            {inSuite && primer.id === "learn-power-supplies" && tab === 0 && ["rectify","smooth","buck"].includes(lesson.id) && (
+            {inSuite && primer.id === "learn-power-supplies" && tab === 0 && ["rectify","smooth","buck","boost","pi"].includes(lesson.id) && (
               <a className="hub-link experiment" href={`../circuit-lab/index.html#${lesson.id}`}>
                 <Icon name="wave" /> Try a related circuit →
               </a>
@@ -414,12 +415,12 @@ function Overview({ lesson, args }: { lesson: Lesson; args: SceneArgs }) {
                 <>
                   <input type="range" min={c.range.min} max={c.range.max} step={c.range.step ?? 1} value={Number(args.params[c.key])}
                     onChange={(e) => args.setParam(c.key, Number(e.target.value))} />
-                  <b>{c.format ? c.format(args.params[c.key]) : args.params[c.key]}</b>
+                  <b>{(c.display ?? c.format)?.(args.params[c.key]) ?? args.params[c.key]}</b>
                 </>
               ) : (
                 <div className="seg">
                   {c.options!.map((o) => (
-                    <button key={String(o)} className={o === args.params[c.key] ? "on" : ""} onClick={() => args.setParam(c.key, o)}>{c.format ? c.format(o) : o}</button>
+                    <button key={String(o)} className={o === args.params[c.key] ? "on" : ""} onClick={() => args.setParam(c.key, o)}>{(c.display ?? c.format)?.(o) ?? o}</button>
                   ))}
                 </div>
               )}

@@ -70,7 +70,10 @@ export const devices = {
 export type Kind = keyof typeof devices;
 export type Part = { id: string; k: Kind; x: number; y: number; rot: number; v: number; hz: number };
 export type Wire = [string, string];
+export type Channel = "input" | "output";
+export type Probe = { kind: "V" | "ΔV" | "I" | "wire"; a: string; b?: string };
 export type Design = {
+  probes?: Partial<Record<Channel, Probe>>;
   name: string;
   parts: Part[];
   wires: Wire[];
@@ -218,3 +221,295 @@ export const examples: Design[] = [
     hint: "Start with a source and a resistor. Connect both ends to form a loop. Choose a component for channel B to measure across it.",
   },
 ];
+
+// Two-terminal ladders use the same connection pattern across filter experiments.
+const pulse = part("pulse", "V1", 100, 180, 1, 5, 100);
+const sine = part("ac", "V1", 100, 180, 1, 5, 200);
+const two = (name: string, source: Part, a: Part, b: Part, hint: string): Design => ({
+  name,
+  parts: [source, { ...a, x: 360, y: 120 }, { ...b, x: 660, y: 180, rot: 1 }],
+  wires: series(a.id, b.id),
+  input: source.id,
+  output: b.id,
+  focus: a.id,
+  hint,
+});
+const R = part("r", "R1", 0, 0, 0, 1000),
+  R2 = { ...R, id: "R2" },
+  C = part("c", "C1", 0, 0, 0, 1),
+  L = part("l", "L1", 0, 0, 0, 50);
+function ladder(name: string, source: Part, pieces: Part[], hint: string): Design {
+  const parts = [
+    source,
+    ...pieces.map((p, i) => ({
+      ...p,
+      x: 240 + Math.round((460 * i) / (pieces.length - 1) / 20) * 20,
+      y: p.rot ? 180 : 120,
+    })),
+  ];
+  let top = "V1.0",
+    bottom = "V1.1";
+  const wires: Wire[] = [];
+  for (const p of parts.slice(1)) {
+    wires.push([top, p.id + ".0"]);
+    if (p.rot) {
+      wires.push([bottom, p.id + ".1"]);
+      top = p.id + ".0";
+      bottom = p.id + ".1";
+    } else top = p.id + ".1";
+  }
+  return { name, parts, wires, input: "V1", output: pieces.at(-1)!.id, focus: pieces[0].id, hint };
+}
+const shunt = (p: Part, v = p.v) => ({ ...p, rot: 1, v });
+const diode = part("diode", "D1", 0, 0);
+const pwm = part("pwm", "S1", 0, 0, 0, 40, 1000);
+const double: Design = {
+  name: "Voltage doubler",
+  input: "V1",
+  output: "R1",
+  focus: "C2",
+  parts: [
+    ac,
+    part("c", "C1", 240, 100, 0, 470),
+    part("diode", "D1", 360, 180, 3),
+    part("diode", "D2", 480, 100),
+    part("c", "C2", 580, 180, 1, 220),
+    { ...load, v: 1000 },
+  ],
+  wires: [
+    ["V1.0", "C1.0"],
+    ["C1.1", "D1.1"],
+    ["D1.1", "D2.0"],
+    ["V1.1", "D1.0"],
+    ["D1.0", "C2.1"],
+    ["D2.1", "C2.0"],
+    ["C2.0", "R1.0"],
+    ["C2.1", "R1.1"],
+  ],
+  hint: "Enable Startup and show ten cycles. C1 lifts the next positive peak. C2 holds it between cycles.",
+};
+const boost: Design = {
+  ...double,
+  name: "Boost converter",
+  parts: [
+    dc,
+    part("l", "L1", 240, 100, 0, 10),
+    { ...pwm, x: 360, y: 180, rot: 1 },
+    part("diode", "D2", 480, 100),
+    part("c", "C2", 580, 180, 1, 47),
+    { ...load, v: 60 },
+  ],
+  wires: double.wires.map(
+    (w) => w.map((key) => key.replace("C1", "L1").replace("D1.0", "S1.1").replace("D1.1", "S1.0")) as Wire,
+  ),
+  focus: "S1",
+  hint: "Probe the top of S1, then L1 current. When the switch opens the inductor lifts the switch node above the input.",
+};
+const gate: Design = {
+  ...examples[1],
+  name: "Externally gated TRIAC",
+  parts: [ac, part("triac", "Q1", 380, 100), lamp, part("pulse", "V2", 380, 260, 2, 5, 100)],
+  wires: [...examples[1].wires, ["V2.0", "Q1.2"], ["V2.1", "Q1.1"]],
+  focus: "V2",
+  hint: "V2 drives the gate. Compare its pulses with the lamp waveform, then change V2 from 100 to 50 Hz.",
+};
+export const groups: Record<string, Design[]> = {
+  "Power conversion": [
+    examples[0],
+    examples[3],
+    examples[2],
+    boost,
+    double,
+    ladder(
+      "Peak detector",
+      sine,
+      [diode, shunt(C, 10), shunt(R, 1000)],
+      "Change the load and watch how quickly the held peak decays between cycles.",
+    ),
+    ladder(
+      "CRC supply",
+      ac,
+      [diode, shunt(C, 220), { ...R, v: 22 }, shunt({ ...C, id: "C2" }, 220), shunt(R2, 220)],
+      "Compare C1 and C2. More series resistance cuts ripple but sacrifices output voltage.",
+    ),
+  ],
+  "DC essentials": [
+    two(
+      "Voltage divider",
+      dc,
+      R,
+      R2,
+      "Start with equal resistors. Double the upper resistance, then measure the output again.",
+    ),
+    ladder(
+      "Loaded divider",
+      dc,
+      [R, shunt(R2), shunt({ ...R, id: "R3" }, 2000)],
+      "R3 loads the divider. Raise its resistance to recover the unloaded output.",
+    ),
+    ladder(
+      "Parallel branches",
+      dc,
+      [shunt(R, 120), shunt(R2, 240), shunt({ ...R, id: "R3" }, 480)],
+      "Probe current on the wires between branches. Each resistor takes a share of the supply current.",
+    ),
+    two(
+      "Lamp switch",
+      dc,
+      part("sw", "S1", 0, 0),
+      lamp,
+      "Open and close S1. Compare the switch voltage with lamp current.",
+    ),
+    examples[5],
+    ladder(
+      "Series LEDs",
+      dc,
+      [{ ...R, v: 470 }, part("led", "LED1", 0, 0), shunt(part("led", "LED2", 0, 0))],
+      "Use a differential probe across both LEDs. Reduce the input until the current collapses.",
+    ),
+  ],
+  "Filters & timing": [
+    examples[4],
+    two("RC high-pass filter", sine, C, R, "Compare high and low input frequencies. Look for a phase lead across R1."),
+    two(
+      "RC pulse integrator",
+      pulse,
+      { ...R, v: 4700 },
+      C,
+      "Increase R1 until the output can no longer follow the square input.",
+    ),
+    two(
+      "Edge detector",
+      pulse,
+      { ...C, v: 0.1 },
+      R,
+      "Watch the output change sign at each pulse edge. Increase C1 to widen the spikes.",
+    ),
+    two(
+      "RL current ramp",
+      pulse,
+      L,
+      { ...R, v: 22 },
+      "Plot current through L1. Compare the rise and fall times at different inductances.",
+    ),
+    two(
+      "RL high-pass filter",
+      sine,
+      { ...R, v: 100 },
+      L,
+      "Raise the frequency. The inductor takes more of the source voltage.",
+    ),
+    ladder(
+      "Two-stage RC",
+      pulse,
+      [R, shunt(C), R2, shunt({ ...C, id: "C2" })],
+      "Compare C1 and C2 with the scope. The second stage smooths the first stage’s output and adds delay.",
+    ),
+    ladder(
+      "Series resonance",
+      { ...sine, hz: 225 },
+      [L, { ...C, v: 10 }, shunt(R, 10)],
+      "Sweep V1 near 225 Hz and look for the largest current. Increase R1 to damp the peak.",
+    ),
+    ladder(
+      "π filter",
+      { ...pulse, hz: 1000 },
+      [{ ...R, v: 5 }, shunt(C, 22), { ...L, v: 10 }, shunt({ ...C, id: "C2" }, 22), shunt(R2, 100)],
+      "Probe C1 and C2 together. Compare the ripple before and after the series inductor.",
+    ),
+  ],
+  "Switching & shaping": [
+    examples[1],
+    gate,
+    two("PWM lamp", dc, pwm, lamp, "Set 25%, 50% and 75% duty. Compare average power with RMS voltage."),
+    ladder(
+      "PWM to analog",
+      dc,
+      [pwm, shunt(R, 100), { ...R2, v: 1000 }, shunt(C, 1)],
+      "The resistor pulls the switching node low. Increase C1 to smooth the pulse train into a DC level.",
+    ),
+    two(
+      "Diode clipper",
+      sine,
+      R,
+      diode,
+      "The diode clamps positive peaks. The negative half passes through the resistor.",
+    ),
+    ladder(
+      "LED limiter",
+      sine,
+      [{ ...R, v: 330 }, shunt(part("led", "LED1", 0, 0))],
+      "Compare this higher forward voltage with the diode clipper. Plot LED current to find its conduction interval.",
+    ),
+  ],
+  Workspace: [examples.at(-1)!],
+};
+export const library = Object.values(groups).flat();
+export type Block = Pick<Design, "name" | "parts" | "wires" | "hint">;
+function section(name: string, base: string, ids: string[], hint: string): Block {
+  const d = library.find((o) => o.name === base)!;
+  return {
+    name,
+    hint,
+    parts: d.parts.filter((p) => ids.includes(p.id)),
+    wires: d.wires.filter((w) => w.every((k) => ids.includes(k.split(".")[0]))),
+  };
+}
+export const blocks: Block[] = [
+  section("Bridge + reservoir", "Full-wave power supply", ["B1", "C1"], "AC to left pins · DC across C"),
+  section("Voltage divider", "Voltage divider", ["R1", "R2"], "Input at R1 · output across R2"),
+  section("RC low-pass", "RC low-pass filter", ["R1", "C1"], "Input at R · output across C"),
+  section("RC high-pass", "RC high-pass filter", ["C1", "R1"], "Input at C · output across R"),
+  section("π filter", "π filter", ["C1", "L1", "C2"], "C–L–C · shared return"),
+  section("LED indicator", "LED and resistor", ["R1", "LED1"], "Series resistor + LED"),
+  section("Lamp switch", "Lamp switch", ["S1", "H1"], "Switch + resistive lamp"),
+  section("Buck stage", "Buck converter", ["S1", "D1", "L1", "C1"], "Feed S · return at diode anode"),
+  section("Boost stage", "Boost converter", ["L1", "S1", "D2", "C2"], "Feed L · output across C"),
+  section("Peak hold", "Peak detector", ["D1", "C1", "R1"], "Feed diode · C and load in parallel"),
+  section("TRIAC + lamp", "TRIAC dimmer", ["Q1", "H1"], "Add an AC source across the pair"),
+  section("PWM source", "PWM lamp", ["V1", "S1"], "12 V supply + clocked switch"),
+];
+export function insertBlock(d: Design, b: Block, at?: Point): Design | undefined {
+  if (!b.parts.length || d.parts.length + b.parts.length > 24) return;
+  const left = Math.min(...b.parts.map((p) => p.x)),
+    top = Math.min(...b.parts.map((p) => p.y));
+  const width = Math.max(...b.parts.map((p) => p.x)) - left,
+    height = Math.max(...b.parts.map((p) => p.y)) - top;
+  const used = new Set(d.parts.map((p) => p.id)),
+    ids = new Map<string, string>();
+  const parts = b.parts.map((p) => {
+    const prefix = devices[p.k][1];
+    let i = 1;
+    while (used.has(prefix + i)) i++;
+    const id = prefix + i;
+    used.add(id);
+    ids.set(p.id, id);
+    return { ...p, id, x: p.x - left, y: p.y - top };
+  });
+  const locs: Point[] = [];
+  const oldBottom = Math.max(280, ...d.parts.map((p) => p.y));
+  for (let y = 80; y <= oldBottom + 200; y += 20)
+    for (let x = 80; x <= Math.max(720 - width, 80); x += 20) locs.push({ x, y });
+  const target = at ?? { x: 400, y: 180 };
+  const dist = ({ x, y }: Point) => Math.hypot(x + width / 2 - target.x, y + height / 2 - target.y);
+  const origin = locs
+    .sort((a, b) => dist(a) - dist(b))
+    .find((o) =>
+      parts.every((p) => d.parts.every((q) => Math.abs(o.x + p.x - q.x) >= 160 || Math.abs(o.y + p.y - q.y) >= 180)),
+    )!;
+  const wires = b.wires.map(
+    (w) =>
+      w.map((k) => {
+        const [id, i] = k.split(".");
+        return ids.get(id) + "." + i;
+      }) as Wire,
+  );
+  return {
+    ...d,
+    parts: [...d.parts, ...parts.map((p) => ({ ...p, x: p.x + origin.x, y: p.y + origin.y }))],
+    wires: [...d.wires, ...wires],
+    input: d.probes?.input ? "" : d.input || parts[0].id,
+    output: d.probes?.output ? "" : d.output || parts.at(-1)!.id,
+    focus: parts[0].id,
+  };
+}

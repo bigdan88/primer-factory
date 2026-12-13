@@ -1,1 +1,33 @@
 /* Widgets specific to this primer. The shared look comes from @primer/kit. */
+.supply-results {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 12px 0;
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--wash);
+}
+.supply-results > div {
+  padding: 0 6px;
+  text-align: center;
+}
+.supply-results > div + div {
+  border-left: 1px dashed var(--line-2);
+}
+.supply-results small {
+  display: block;
+  font: 600 10px var(--technical);
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.supply-results strong {
+  font: 700 16px var(--display);
+  letter-spacing: -0.04em;
+}
+.study-ref {
+  display: inline-block;
+  color: var(--ink);
+  margin-top: 14px;
+  text-decoration: underline;
+}

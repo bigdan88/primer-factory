@@ -117,15 +117,38 @@ export function PartArt({ kind: k }: { kind: Kind }) {
   );
 }
 
-export function SymbolBody({ p, lit }: { p: Part; lit: boolean }) {
+export function SymbolBody({ p, lit, closed }: { p: Part; lit: boolean; closed?: boolean }) {
   const k = p.k;
+  const tone = {
+    c: "#b5e1fc",
+    r: "#ffdf9d",
+    l: "#ffd2ac",
+    sw: "#c9d5f5",
+    pwm: "#c9d5f5",
+    diode: "#a8e5d9",
+    led: "#ffe6a3",
+    triac: "#ffcca9",
+    lamp: "#ffedb2",
+    ac: "#b1e7df",
+    dc: "#b1e7df",
+    pulse: "#c2d5fc",
+    bridge: "#fbdfb8",
+  }[k];
   return (
-    <g stroke="var(--ink)" strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
-      {k !== "bridge" && <path d="M-60 0H-23M23 0H60" />}
+    <g stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
+      {k !== "bridge" && <path d="M-60 0H-23M23 0H60" stroke="var(--ink)" />}
+      {!["ac", "dc", "lamp", "pulse", "bridge"].includes(k) && (
+        <g>
+          <rect x="-30" y="-23" width="60" height="52" rx="12" stroke="none" fill={ink} opacity=".16" />
+          <rect x="-30" y="-26" width="60" height="52" rx="12" fill={lit ? "#ffe584" : tone} strokeWidth="1.9" />
+          <path d="M-25-15q0-6 6-6h35" stroke="white" opacity=".7" strokeWidth="2" />
+          <path d="M-30 0H-23M23 0H30" />
+        </g>
+      )}
       {k === "bridge" && (
         <>
-          <path d="M-60-40h20M-60 40h20M40-40h20M40 40h20" />
-          <rect x="-42" y="-54" width="84" height="108" rx="9" fill="var(--card)" />
+          <path d="M-60-40h20M-60 40h20M40-40h20M40 40h20" stroke="var(--ink)" />
+          <rect x="-42" y="-54" width="84" height="108" rx="12" fill={tone} strokeWidth="2" />
           <path d="M-28 0L0-30 28 0 0 30Z" strokeWidth="2" />
           {[
             [-14, -15, -47],
@@ -138,10 +161,10 @@ export function SymbolBody({ p, lit }: { p: Part; lit: boolean }) {
               transform={`translate(${x} ${y}) rotate(${r})`}
               d="M-6-7V7L6 0Z M6-8v16"
               strokeWidth="2"
-              fill="var(--accent)"
+              fill={coral}
             />
           ))}
-          <g fill="var(--ink)" stroke="none" fontSize="18" textAnchor="middle">
+          <g fill={ink} stroke="none" fontSize="18" textAnchor="middle">
             <text x="-30" y="-35">
               ~
             </text>
@@ -159,7 +182,10 @@ export function SymbolBody({ p, lit }: { p: Part; lit: boolean }) {
       )}
       {["ac", "dc", "lamp", "pulse"].includes(k) && (
         <>
-          <circle r="24" fill={lit ? "#ffcf62" : "var(--card)"} />
+          {lit && <circle r={34} fill="#ffb733" stroke="none" opacity=".33" />}
+          <circle cy="3" r="26" fill={ink} stroke="none" opacity=".16" />
+          <circle r="26" fill={lit ? "#ffcb52" : tone} strokeWidth={2} />
+          <circle r="21" fill={lit ? "#fff8cd" : cream} strokeWidth="1.3" />
           <path
             transform={`rotate(${k === "dc" ? -90 : -p.rot * 90})`}
             d={
@@ -174,9 +200,19 @@ export function SymbolBody({ p, lit }: { p: Part; lit: boolean }) {
           />
         </>
       )}
-      {k === "r" && <path d="M-23 0l4-10 8 20 8-20 8 20 8-20 8 20 3-10" />}
+      {k === "r" && <path d="M-23 0h2l3-11 7 22 7-22 8 22 7-22 7 22 3-11h2" />}
       {k === "c" && <path d="M-23 0H-6M-6-21V21M6-21V21M6 0H23" strokeWidth="4" />}
-      {k === "l" && <path d="M-24 0a6 10 0 0 1 12 0a6 10 0 0 1 12 0a6 10 0 0 1 12 0a6 10 0 0 1 12 0" />}
+      {k === "l" && (
+        <>
+          <path d="M-24 0a6 13 0 0 1 12 0a6 13 0 0 1 12 0a6 13 0 0 1 12 0a6 13 0 0 1 12 0" strokeWidth={5} />
+          <path
+            d="M-24 0a6 13 0 0 1 12 0a6 13 0 0 1 12 0a6 13 0 0 1 12 0a6 13 0 0 1 12 0"
+            stroke={coral}
+            strokeWidth={2}
+          />
+          <path d="M-18 6H18M-18 11H18" strokeWidth={2} />
+        </>
+      )}
       {(k === "diode" || k === "led") && (
         <path d="M-23 0h10m26 0h10M-13-15v30L13 0Z M13-16v32" fill={lit ? coral : mint} />
       )}
@@ -192,7 +228,7 @@ export function SymbolBody({ p, lit }: { p: Part; lit: boolean }) {
       )}
       {(k === "sw" || k === "pwm") && (
         <>
-          <path d={p.v && k === "sw" ? "M-24 0h48" : "M-24 0h6l32-18M18 0h6"} />
+          <path d={(closed ?? (p.v && k === "sw")) ? "M-24 0h48" : "M-24 0h6l32-18M18 0h6"} />
           <circle cx="-18" r="4" fill={coral} />
           <circle cx="18" r="4" fill={mint} />
           {k === "pwm" && <path d="M-14 18h7V8H6v10h8" strokeWidth="2" />}

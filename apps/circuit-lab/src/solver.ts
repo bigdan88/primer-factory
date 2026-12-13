@@ -1,7 +1,15 @@
 import type { Design, Part, Kind } from "./model";
 
 export type Trace = { volts: number[]; amps: number[] };
-export type Result = { traces: Record<string, Trace>; dt: number; warnings: string[]; steps: number };
+export type Result = {
+  traces: Record<string, Trace>;
+  terminals: Record<string, Trace>;
+  reference: string;
+  startTime: number;
+  dt: number;
+  warnings: string[];
+  steps: number;
+};
 type Branch = {
   a: number;
   b: number;
@@ -99,7 +107,10 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   const steps = Math.min(1600, Math.max(360, Math.ceil((48 * fastest) / freq)));
   const dt = 1 / (steps * freq);
   const traces: Record<string, Trace> = {};
-  const result = () => ({ dt, traces, steps, warnings: [...warnings] });
+  const terminals: Record<string, Trace> = {};
+  const reference = (d.parts.find((p) => ["ac", "dc", "pulse"].includes(p.k)) ?? d.parts[0])?.id + ".1";
+  const warm = startup ? 0 : (d.parts.some((p) => p.k === "pwm") ? 20 : 4) * steps;
+  const result = () => ({ dt, traces, terminals, reference, startTime: warm * dt, steps, warnings: [...warnings] });
   if (!d.parts.length) return result();
   const sources = d.parts.filter((p) => ["ac", "dc", "pulse"].includes(p.k));
   if (!sources.length) warnings.add("Add an AC, DC, or pulse source.");
@@ -111,7 +122,7 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   const links = new Map<string, string>();
   const root = (key: string): string => (links.has(key) ? root(links.get(key)!) : key);
   for (const [a, b] of d.wires) if (root(a) !== root(b)) links.set(root(a), root(b));
-  const ground = root((sources[0] ?? d.parts[0]).id + ".1");
+  const ground = root(reference);
   const nodes = new Map<string, number>([[ground, -1]]);
   const connected = new Set(d.wires.flat());
   const parts = d.parts.map((p) => {
@@ -142,7 +153,8 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
       p.k === "bridge"
         ? [branch(0, 2, "diode"), branch(1, 2, "diode"), branch(3, 0, "diode"), branch(3, 1, "diode")]
         : [branch(0, 1)];
-    return { p, pins, branches, trace };
+    const ports = pins.map((_, i) => (terminals[p.id + "." + i] = { volts: [], amps: [] } as Trace));
+    return { p, pins, branches, trace, ports };
   });
   const branches = parts.flatMap((p) => p.branches);
   const n = nodes.size - 1,
@@ -150,7 +162,6 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   const m = new Float64Array(n * stride),
     x = new Float64Array(n);
   const voltage = (i: number) => (i === -1 ? 0 : x[i]);
-  const warm = startup ? 0 : (d.parts.some((p) => p.k === "pwm") ? 20 : 4) * steps;
   let unsettled = 0;
   for (let s = 0; s <= warm + steps * cycles; s++) {
     for (const b of branches) prepare(b, s * dt, dt, sync, b.gate < 0 ? 0 : voltage(b.gate - 1) - voltage(b.b));
@@ -198,16 +209,32 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
     }
     for (const b of branches) if (b.kind === "triac" && b.on && Math.abs(b.i) > 1e-8) b.sign = Math.sign(b.i);
     if (s < warm) continue;
-    for (const { p, branches: bs, pins, trace } of parts) {
+    for (const { p, branches: bs, pins, trace, ports } of parts) {
       const v = p.k === "bridge" ? voltage(pins[2]) - voltage(pins[3]) : bs[0].v;
       const i = p.k === "bridge" ? bs[0].i + bs[1].i : bs[0].i;
       if (!Number.isFinite(v + i) || Math.abs(v) > 1e6 || Math.abs(i) > 1e5) {
         return {
           traces: {},
+          terminals: {},
+          reference,
+          startTime: 0,
           steps,
           dt,
           warnings: ["Outside model range. Check open inductors and add a return path."],
         };
+      }
+      // Terminal currents are positive entering the device. A TRIAC gate senses voltage only.
+      for (let k = 0; k < ports.length; k++) {
+        ports[k].volts.push(voltage(pins[k]));
+        const terminalI =
+          p.k === "bridge"
+            ? [bs[0].i - bs[2].i, bs[1].i - bs[3].i, -i, bs[2].i + bs[3].i][k]
+            : k === 0
+              ? i
+              : k === 1
+                ? -i
+                : 0;
+        ports[k].amps.push(terminalI);
       }
       trace.volts.push(v);
       trace.amps.push(i);

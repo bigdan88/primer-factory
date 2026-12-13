@@ -1,0 +1,414 @@
+.palette-tabs,
+.probe-tools,
+.probe-tools > div {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.palette-tabs,
+.probe-tools > div {
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  padding: 3px;
+}
+.palette-tabs button,
+.probe-tools button {
+  padding: 6px 9px;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+.palette-tabs button {
+  flex: 1;
+  font-size: 14px;
+}
+.palette-tabs button[aria-pressed="true"],
+.probe-tools button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--card);
+}
+.probe-tools button[data-channel="input"][aria-pressed="true"] {
+  background: #ff9964;
+  color: #18283d;
+}
+.probe-tools button[data-channel="output"][aria-pressed="true"] {
+  background: #62eed1;
+  color: #18283d;
+}
+.probe-tools > button,
+.blocks form button {
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+  height: 31px;
+}
+.probe-tools > div button {
+  padding: 4px 8px;
+}
+.probe-tools button:hover,
+.blocks button:hover {
+  border-color: var(--signal);
+  box-shadow: 0 0 0 1px var(--wire);
+}
+.probing :is(.element, .lead) {
+  cursor: crosshair;
+}
+.lead[data-channel="input"] path + path {
+  stroke: #eb7440;
+}
+.lead[data-channel="output"] path + path {
+  stroke: #11af9a;
+}
+.sheet .lead .flow-path {
+  stroke: #f47b38;
+}
+.labels text {
+  paint-order: stroke;
+  stroke: color-mix(in srgb, var(--wash) 46%, var(--card));
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.blocks {
+  display: grid;
+  gap: 9px;
+}
+.blocks form,
+.block-card {
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  position: relative;
+  min-width: 0;
+}
+.blocks form {
+  padding: 7px;
+  display: grid;
+  gap: 6px;
+}
+.blocks form input,
+.blocks form button {
+  border-radius: 6px;
+  padding: 6px;
+  width: 100%;
+  font-size: 12px;
+}
+.blocks form input {
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+}
+.block-card > button:first-child {
+  width: 100%;
+  padding: 9px;
+  flex-direction: column;
+  gap: 3px;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 10px;
+  user-select: none;
+}
+.block-card > button + button {
+  position: absolute;
+  right: 3px;
+  top: 3px;
+  width: 22px;
+  border-radius: 50%;
+  background: var(--card);
+}
+.block-card span {
+  display: flex;
+  max-width: 100%;
+  overflow: hidden;
+}
+.block-card b {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.block-card small {
+  font-size: 11px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.block-card svg {
+  height: 31px;
+  max-width: 48px;
+  min-width: 0;
+}
+.channel em {
+  font: 700 12px var(--technical);
+}
+.channel select {
+  max-width: 130px;
+}
+.scope-row {
+  gap: 10px;
+}
+.plot.mixed {
+  margin-right: 60px;
+}
+.plot.mixed .y-label,
+.plot strong i:first-child {
+  color: #ff9964;
+}
+.plot .right-axis {
+  left: calc(100% + 6px);
+  color: #62eed1;
+  transform: translateY(-50%);
+}
+.plot svg {
+  cursor: crosshair;
+}
+.plot strong {
+  background: #122339eb;
+  color: white;
+  border: 1px solid #73808f;
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+.plot strong i {
+  font-style: normal;
+  color: #62eed1;
+}
+@media (min-width: 1051px) and (max-width: 1280px) {
+  .drawing .draw-head h2,
+  .scope-row h2 {
+    display: none;
+  }
+}
+@media (max-width: 1050px) {
+  .palette-tabs {
+    flex-direction: column;
+  }
+  .blocks {
+    display: flex;
+    gap: 6px;
+  }
+  .blocks form,
+  .block-card {
+    width: 152px;
+  }
+}
+@media (max-width: 850px) {
+  .drawing .draw-head h2 {
+    display: none;
+  }
+}
+@media (max-width: 650px) {
+  .parts {
+    display: block;
+  }
+  .palette-tabs {
+    flex-direction: row;
+  }
+  .blocks {
+    overflow: auto;
+    padding-top: 5px;
+  }
+  .blocks form,
+  .block-card {
+    flex: 0 0 149px;
+  }
+  .draw-head {
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 6px;
+  }
+  .probe-tools {
+    gap: 3px;
+  }
+  .probe-tools button,
+  .probe-tools > div button {
+    font-size: 11px;
+    padding-inline: 6px;
+  }
+  .drawing {
+    height: 384px;
+  }
+  .scope-row {
+    padding: 10px 8px;
+    gap: 5px;
+  }
+  .channel select {
+    max-width: 93px;
+    font-size: 11px;
+  }
+  .plot.mixed {
+    margin-right: 42px;
+  }
+  .plot strong {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .scope-box {
+    min-height: 394px;
+  }
+}
+.circuit .library {
+  max-width: min(1160px, 95vw);
+  width: 100%;
+  max-height: 90dvh;
+  padding: 0;
+  background: var(--sheet);
+}
+.circuit .library[open] {
+  display: flex;
+  flex-direction: column;
+}
+.library header,
+.catalog {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.library header {
+  background: var(--card);
+}
+.library header > div {
+  margin-right: auto;
+}
+.library h2 {
+  font-size: 25px;
+}
+.circuit .library p {
+  font-size: 13px;
+  line-height: 1.4;
+  margin: 3px 0 0;
+  color: var(--ink-2);
+}
+.circuit .library button {
+  float: none;
+  height: auto;
+  padding: 8px 12px;
+  font-size: 13px;
+  white-space: normal;
+}
+.catalog input {
+  background: var(--card);
+  padding: 8px 10px;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  flex: 1 1 170px;
+}
+.circuit .library button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--card);
+}
+.circuit-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(234px, 100%), 1fr));
+  overflow: auto;
+  gap: 14px;
+  padding: 16px 20px 24px;
+}
+.circuit .library .circuit-cards button {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: start;
+  gap: 8px;
+  padding: 0 0 15px;
+  text-align: left;
+  height: auto;
+  overflow: hidden;
+  max-width: 365px;
+  border-radius: 13px;
+}
+.circuit-cards svg {
+  width: 100%;
+  background-color: var(--wash);
+  border-bottom: 1px solid var(--line);
+  background-image: radial-gradient(var(--line-2) 0.7px, transparent 0.7px);
+  background-size: 12px 12px;
+}
+.circuit-cards b {
+  font: 700 17px var(--display);
+  letter-spacing: -0.025em;
+  margin: 5px 13px 0;
+}
+.circuit-cards span {
+  font-weight: 450;
+  line-height: 1.4;
+  margin: 0 13px;
+  color: var(--ink-2);
+}
+.circuit .library .circuit-cards button:hover {
+  background: var(--card);
+  border-color: var(--ink);
+  box-shadow: 0 3px var(--ink);
+}
+@media (max-width: 620px) {
+  .catalog,
+  .library header {
+    padding: 9px;
+    gap: 5px;
+  }
+  .circuit .library button {
+    font-size: 11px;
+    padding: 6px;
+  }
+  .circuit .library p {
+    display: none;
+  }
+  .catalog input {
+    flex-basis: 100%;
+  }
+  .presets > .browse svg,
+  .presets > button:last-child svg {
+    display: none;
+  }
+  .presets > .browse {
+    padding-inline: 7px;
+  }
+}
+.circuit-cards {
+  grid-auto-rows: max-content;
+  align-content: start;
+}
+.circuit-cards svg {
+  flex: none;
+  aspect-ratio: 8/3;
+}
+.circuit .library header p {
+  font: 450 13px var(--font-body);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.circuit .library header p::before {
+  content: none;
+}
+.circuit .library header,
+.catalog {
+  flex: none;
+}
+.circuit .presets {
+  min-width: 0;
+}
+.circuit .presets > label {
+  min-width: 0;
+}
+.circuit .presets select {
+  max-width: 100%;
+  min-width: 0;
+}
+.circuit .presets > button {
+  flex: none;
+}
+@media (max-width: 370px) {
+  .circuit .presets {
+    gap: 4px;
+  }
+  .circuit .presets button {
+    padding: 0 4px;
+  }
+  .circuit .presets select {
+    font-size: 11px;
+  }
+}

@@ -57,9 +57,9 @@ export const DEMOS: Demo[] = [
     slug: "circuit-lab",
     title: "Circuit Lab",
     kind: "Lab",
-    summary: "Wire a power supply or TRIAC dimmer and measure its output on a live scope.",
+    summary: "Build with prewired blocks and probe any branch on a live two-channel scope.",
     blurb: "Drag in components, connect their terminals, and measure voltage and current on a two-channel scope. Start with a working design or a blank sheet.",
-    items: ["AC and DC sources", "Bridge rectifier", "TRIAC dimmer", "Buck converter", "Oscilloscope and CSV"],
+    items: ["28 example circuits", "Reusable blocks", "Voltage and current probes", "Current flow", "Power and CSV"],
     url: "./circuit-lab/index.html",
     logo: mark(<path d="M3 20H14l6-14 9 28 9-28 8 14h15"/>),
   },
@@ -69,7 +69,7 @@ export const DEMOS: Demo[] = [
     title: "Learn Power Supplies",
     kind: "Primer",
     blurb: "From the wall socket to a steady rail: rectifiers, smoothing, buck, boost and flyback converters, with a live scope on every test point.",
-    items: ["Meet", "Rectify", "Smooth", "Buck", "Boost", "Flyback", "Feedback"],
+    items: ["Meet", "Rectify", "Smooth", "Buck", "Boost", "Flyback", "Feedback", "Fuse", "Snubber", "π filter", "Y capacitor", "Switching frequency", "GaN"],
     url: "https://learn-power-supplies.vercel.app",
     logo: mark(<>
       <path d="M6 20 C 11 4, 16 4, 21 20 S 31 36, 36 20" />
