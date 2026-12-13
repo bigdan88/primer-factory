@@ -1,14 +1,14 @@
 import { defineLesson, type Params, type SimResult } from "@primer/kit";
 import { chargerBoard, chargerLabels, chargerReadings } from "../boards";
 import { at, flyback, frontEnd, MAINS, SLOW } from "../circuits";
-import { acInlet } from "../parts";
+import { transformer } from "../parts";
 
 import { drive, d5, filter, commonMode, lineV } from "../charger";
 const fly = flyback(325, 0.1, 1e-3, 16, 5);
 function analyze(p: Params) {
   const line = lineV(p) === 230 ? MAINS["230 V 50 Hz"] : MAINS["120 V 60 Hz"];
   const sw = drive(p);
-  const fe = frontEnd(line, true, 22e-6, 5 + sw.loss);
+  const fe = frontEnd(line, true, +p.bulk * 1e-6, 5 + sw.loss);
   return { fe, sw, hz: line.hz, mv: 100 * filter(p).gain, reverse: d5(p).peak, noise: commonMode(p).cable * 100 };
 }
 let previous: Params | undefined;
@@ -17,14 +17,14 @@ const STAGE = 1600; // ms per narrated stage
 
 export default defineLesson<SimResult & { result: ReturnType<typeof analyze> }>({
   id: "meet",
-  title: "Meet the supply",
+  title: "Review the finished supply",
   paramGroup: "charger",
   summary:
     "Follow power from the AC inlet on the left to the USB port on the right. The bridge and C1 make a DC bus. Q1 pulses the transformer, and D5 rectifies its output. Feedback holds USB at 5 V.",
   bullets: [
     {
       icon: "hand",
-      text: "Pick a block, then choose Schematic to trace its connections. Changes stay on the charger. Return to Supply to compare readings.",
+      text: "Select a part to revisit its step. Return to Full supply to compare the readings after your changes.",
     },
     {
       icon: "bolt",
@@ -99,7 +99,7 @@ regulate(usb, 5);`,
         : "Press ▶ to power it up",
     };
   },
-  scene: ({ t, running, sim }) => {
+  scene: ({ t, running, sim, params }) => {
     const { fe } = sim.result;
     const r = chargerReadings(fe, fly, t, running);
     return {
@@ -116,7 +116,7 @@ regulate(usb, 5);`,
           running,
           tps: { TP1: r.TP1, I1: r.I1, TP2: r.TP2, TP4: r.TP4 },
           optoLight: running ? 0.6 : 0,
-          capText: "22µ",
+          capText: params.bulk + "µ",
           loadText: "",
         }),
         chargerLabels.inlet,
@@ -130,7 +130,7 @@ regulate(usb, 5);`,
       ],
     };
   },
-  thumb: { prims: acInlet(0, 0) },
+  thumb: { prims: transformer(0, 0) },
   scope: ({ sim }) => ({
     title: "AC inlet to USB · nominal load",
     cursor: sim.x as number | undefined,

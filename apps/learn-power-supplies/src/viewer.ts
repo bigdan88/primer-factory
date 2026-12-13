@@ -1,5 +1,5 @@
 import * as T from "three";
-import { board3d, type Setup } from "./board3d";
+import { board3d } from "./board3d";
 import type { PrimerStageProps } from "@primer/kit";
 
 const presets = { Orbit: [-0.24, 0.625], Front: [0, 0.165], Top: [0, Math.PI / 2 - 0.001] };
@@ -269,7 +269,7 @@ export function createViewer(host: HTMLDivElement, latest: () => State, onView: 
     refresh() {
       dirty = true;
     },
-    build(s: Setup) {
+    build(s: Parameters<typeof board3d>[0]) {
       clear();
       model = board3d(s);
       scene.add(model.board);

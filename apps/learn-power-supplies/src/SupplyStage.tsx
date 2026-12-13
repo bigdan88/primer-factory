@@ -1,23 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { label, Scope, type Lesson, type PrimerStageProps } from "@primer/kit";
+import { useMemo, useEffect, useRef, useState } from "react";
+import { label, Scope, type Params, type Lesson, type PrimerStageProps } from "@primer/kit";
 import { ChargerDiagram } from "./ChargerDiagram";
 import { createViewer, type Angle } from "./viewer";
 import { sweep } from "./charger";
 import { crowbar, fusePulse } from "./tradeoffs";
-import type { Setup } from "./board3d";
+import { assembly, buildSteps, isDC, stepIndex } from "./assembly";
+import { layout } from "./layout";
 
-const blocks: Record<string, string> = {
-  meet: "Supply",
-  fuse: "Fuse",
-  snubber: "Snubber",
-  pi: "π filter",
-  "y-cap": "Y cap",
-  scr: "Thyristor",
-  frequency: "PWM",
-  gan: "GaN",
-};
 const tags: Record<string, string> = {
   inlet: "AC in",
+  meter: "Test load",
+  reservoir: "C4 · Output",
   fuse: "F1 · Fuse",
   rectify: "Bridge",
   smooth: "C1 · Bulk",
@@ -42,9 +35,20 @@ const dcTags: Record<string, string> = {
   out: "DC out",
   load: "Load",
 };
-const isDC = (id: string) => id === "buck" || id === "boost";
-export function stageLabels(lesson: Lesson) {
-  return Object.values(isDC(lesson.id) ? dcTags : tags).map((name) => label([0, 0, 0], name));
+function partNames(id: string, p: Params, params: Params) {
+  const setup = assembly(id, p, params);
+  const legend: Record<string, string> = setup.dc
+    ? dcTags
+    : {
+        ...tags,
+        rectify: setup.half ? "D1 · Half-wave" : "BR1 · Bridge",
+        meter: setup.bridge ? "Test load" : "AC probes",
+        gan: setup.gan ? "Q1 · GaN" : "Q1 · Si",
+      };
+  return Object.fromEntries(layout(setup).parts.map((part) => [part.group, legend[part.group]]));
+}
+export function stageLabels(lesson: Lesson, params: Params, groups: Record<string, Params>) {
+  return Object.values(partNames(lesson.id, groups.charger, params)).map((name) => label([0, 0, 0], name));
 }
 
 export function SupplyStage(props: PrimerStageProps) {
@@ -59,41 +63,32 @@ export function SupplyStage(props: PrimerStageProps) {
     } = props,
     id = lesson.id;
   const dc = isDC(id),
-    names = dc ? dcTags : tags;
-  const setup: Setup = {
-    bulk: id === "smooth" ? +params.c : 22,
-    turns: id === "flyback" ? +params.n : 16,
-    dc: dc ? id : "",
-    fuse: p.protection === "Fitted",
-    snubber: +p.cap > 0,
-    pi: p.filter === "C–L–C",
-    cy: +p.cy > 0,
-    scr: p.scr === "Fitted",
-    gan: p.device === "GaN",
-    half: params.mode === "half-wave",
-    loop: params.loop !== "open" && id !== "flyback",
-  };
-  const fitted: Record<string, boolean> = {
-    fuse: setup.fuse,
-    snubber: setup.snubber,
-    pi: setup.pi,
-    "y-cap": setup.cy,
-    scr: setup.scr,
-    gan: setup.gan,
-  };
-  const setupKey = JSON.stringify(setup);
+    index = stepIndex(id),
+    next = buildSteps[index + 1];
+  const names = useMemo(() => partNames(id, p, params), [id, p, params]);
+  const [copper, setCopper] = useState(false);
+  const setup = assembly(id, p, params);
+  const setupKey = JSON.stringify({ ...setup, copper });
   const [inspect, setInspect] = useState<string>();
   useEffect(() => {
     setInspect(Object.keys(names).find((k) => names[k] === focus?.text));
   }, [focus, names]);
-  const highlight = inspect ?? (dc ? "inductor" : id === "meet" ? "" : id);
-  const defaults =
-    highlight === "y-cap" || highlight === "snubber"
-      ? ["fuse", "smooth", "pi", "out"]
-      : dc
-        ? ["inlet", "switch", "inductor", "load"]
+  const primary: Record<string, string> = { input: "inlet", switch: "gan", meet: "" };
+  const highlight = inspect ?? (dc ? "inductor" : (primary[id] ?? id));
+  const defaults = dc
+    ? ["inlet", "switch", "inductor", "load"]
+    : !setup.transformer
+      ? ["inlet", "fuse", "rectify", "smooth", "frequency", "meter"]
+      : !setup.usb
+        ? ["smooth", "diode", "reservoir", "meter"]
         : ["fuse", "smooth", "flyback", "pi", "out"];
-  const ids = [...new Set([highlight, ...defaults].filter(Boolean))];
+  const ids = [
+    ...new Set(
+      [highlight, ...defaults].filter(
+        (key) => key in names && !(key === "flyback" && (highlight === "y-cap" || highlight === "snubber")),
+      ),
+    ),
+  ];
   const [failed, setFailed] = useState(false),
     [view, setView] = useState<Angle | null>("Orbit"),
     [cursor, setCursor] = useState<number>();
@@ -102,13 +97,50 @@ export function SupplyStage(props: PrimerStageProps) {
   const host = useRef<HTMLDivElement>(null),
     engine = useRef<ReturnType<typeof createViewer>>();
   function select(part: string) {
-    const actions: Record<string, string> = dc
-      ? { inlet: "vin", smooth: "vin", switch: "d", inductor: "l", diode: "d", capacitor: "r", out: "r", load: "r" }
-      : { rectify: "mode", smooth: "c", flyback: "n", regulate: "loop", gan: "device" };
-    if (dc || part === id) {
-      if (actions[part]) props.cycle(actions[part]);
+    if (dc) {
+      const action: Record<string, string> = {
+        inlet: "vin",
+        smooth: "vin",
+        inductor: "l",
+        capacitor: "r",
+        out: "r",
+        load: "r",
+      };
+      if (action[part]) props.cycle(action[part]);
+      else props.setParam("d", +params.d >= 0.8 ? 0.1 : +(+params.d + 0.05).toFixed(2));
       setInspect(part);
-    } else go(({ inlet: "rectify", diode: "snubber", out: "scr" } as Record<string, string>)[part] ?? part);
+      return;
+    }
+    const target: Record<string, string> = {
+      inlet: "input",
+      meter: id,
+      diode: "flyback",
+      reservoir: "flyback",
+      out: "regulate",
+      gan: setup.usb ? "gan" : "switch",
+      frequency: setup.usb ? "frequency" : "switch",
+    };
+    const destination = target[part] ?? part;
+    if (destination !== id) {
+      go(destination);
+      return;
+    }
+    const actions: Record<string, string> = {
+      inlet: "line",
+      rectify: "mode",
+      smooth: "bulk",
+      flyback: "n",
+      regulate: "loop",
+      gan: "device",
+      meter: id === "smooth" ? "w" : "flyLoad",
+      pi: "filter",
+      snubber: "cap",
+      "y-cap": "cy",
+      scr: "scr",
+      fuse: "protection",
+    };
+    if (actions[part]) props.cycle(actions[part]);
+    setInspect(part);
   }
   const pos = cursor ?? (running ? (props.t / sweep) % 1 : id === "fuse" ? 0.95 : id === "scr" ? 0.6 : 0.27);
   const fuse = fusePulse(+p.amps, +p.width, +p.limit, setup.fuse);
@@ -134,23 +166,29 @@ export function SupplyStage(props: PrimerStageProps) {
   }, [setupKey]);
   useEffect(() => {
     engine.current?.refresh();
-  }, [id, highlight, settings.labels, schematic, focus, cut, clamp, running]);
+  }, [id, highlight, settings.labels, schematic, copper, focus, cut, clamp, running]);
   useEffect(() => {
     setInspect(undefined);
     setCursor(undefined);
   }, [id]);
   useEffect(() => {
-    engine.current?.reveal(inspect ?? id);
-  }, [inspect, id]);
+    if (!copper) engine.current?.reveal(inspect ?? id);
+  }, [inspect, id, copper]);
   const spec = lesson.scope?.(props);
   const active = settings.scope !== false;
   const details: Record<string, string> = {
-    rectify: String(params.mains),
-    smooth: params.c + " µF · " + params.w + " W",
-    flyback: params.n + ":1 · " + params.vin + " V bus",
+    input: String(p.line),
+    fuse: String(p.line),
+    switch: "100 kHz",
+    rectify: String(p.line),
+    smooth: params.bulk + " µF · " + params.w + " W",
+    flyback: params.n + ":1 · " + (p.line === "120 V" ? 170 : 325) + " V bus",
     regulate: params.vset + " V target",
   };
   const title: Record<string, string> = {
+    input: "AC inlet",
+    fuse: "Input protection",
+    switch: "PWM switch",
     buck: "Buck converter",
     boost: "Boost converter",
     flyback: "Open-loop flyback",
@@ -164,7 +202,7 @@ export function SupplyStage(props: PrimerStageProps) {
       ? "Fuse open"
       : clamp
         ? "SCR latched"
-        : (details[id] ?? p.device + " · " + p.khz + " kHz");
+        : (details[id] ?? (setup.gan ? "GaN" : "Silicon") + " · " + p.khz + " kHz");
   return (
     <div className="ps-stage">
       <div className="ps-bar">
@@ -186,7 +224,11 @@ export function SupplyStage(props: PrimerStageProps) {
           {running ? "■ Stop" : "▶ Run"}
         </button>
       </div>
-      <div className={"ps-board" + (settings.grid ? " ps-grid" : "")} ref={host}>
+      <div
+        className={"ps-board" + (settings.grid ? " ps-grid" : "")}
+        data-parts={Object.keys(names).join(" ")}
+        ref={host}
+      >
         {failed ? (
           dc ? (
             props.fallback()
@@ -199,6 +241,7 @@ export function SupplyStage(props: PrimerStageProps) {
               aria-label="3D converter board. Drag to orbit, shift-drag to pan, scroll to zoom. Press 0 to reset."
             />
             {!schematic &&
+              !copper &&
               settings.labels &&
               ids.map((k) => (
                 <button
@@ -208,7 +251,6 @@ export function SupplyStage(props: PrimerStageProps) {
                   onClick={() => select(k)}
                 >
                   {names[k]}
-                  {fitted[k] === false && k !== "gan" ? " · off" : ""}
                 </button>
               ))}
           </>
@@ -216,11 +258,7 @@ export function SupplyStage(props: PrimerStageProps) {
         {schematic && (
           <ChargerDiagram
             setup={setup}
-            params={{
-              ...p,
-              ...params,
-              line: id === "rectify" ? String(params.mains).slice(0, 5) : id === "smooth" ? "230 V" : p.line,
-            }}
+            params={{ ...p, ...params }}
             highlight={highlight}
             select={select}
             labels={settings.labels}
@@ -241,34 +279,97 @@ export function SupplyStage(props: PrimerStageProps) {
                 +
               </button>
             </div>
-            <span>{running ? "Dots show energy flow" : "Drag to orbit · Shift + drag to pan"}</span>
+            <span>
+              {running
+                ? "Dots show energy flow"
+                : copper
+                  ? "Top in gold · underside in blue"
+                  : "Drag to orbit · Scroll to zoom"}
+            </span>
           </>
         )}
         {schematic && <span>Functional schematic · select a component</span>}
+        {!failed && !schematic && (
+          <button
+            className="ps-copper"
+            title="Inspect connections · gold top traces, blue underside"
+            aria-pressed={copper}
+            onClick={() => {
+              setCopper(!copper);
+              if (!copper) engine.current?.preset("Top");
+            }}
+          >
+            {copper ? "Parts" : "Copper"}
+          </button>
+        )}
         {!dc && !failed && (
           <button className="ps-map-switch" aria-pressed={map} onClick={() => setMap((v) => !v)}>
             {map ? "3D board" : "Schematic"}
           </button>
         )}
-        <button aria-pressed={settings.labels} onClick={props.toggleLabels}>
-          Labels
-        </button>
+        {(!copper || schematic) && (
+          <button aria-pressed={settings.labels} onClick={props.toggleLabels}>
+            Labels
+          </button>
+        )}
         <button aria-pressed={active} onClick={props.toggleScope}>
           Scope
         </button>
       </div>
-      <nav className="ps-blocks" aria-label="Explore this charger">
-        {Object.entries(blocks).map(([k, t]) => (
-          <button
-            key={k}
-            onClick={() => go(k)}
-            aria-pressed={id === k}
-            title={fitted[k] === undefined ? t : t + (fitted[k] ? " fitted" : " off")}
-          >
-            {fitted[k] !== undefined && <i className={fitted[k] ? "fitted" : ""} />}
-            {t}
-          </button>
-        ))}
+      <nav className="ps-build" aria-label="Build the charger">
+        {dc ? (
+          <>
+            <span>DC comparison</span>
+            <button aria-pressed={id === "buck"} onClick={() => go("buck")}>
+              Buck
+            </button>
+            <button aria-pressed={id === "boost"} onClick={() => go("boost")}>
+              Boost
+            </button>
+            <button className="ps-next" onClick={() => go("meet")}>
+              Full supply →
+            </button>
+          </>
+        ) : (
+          <>
+            <button
+              className="ps-back"
+              aria-label="Previous build step"
+              disabled={index === 0}
+              onClick={() => go(buildSteps[index - 1][0])}
+            >
+              ← <span>Back</span>
+            </button>
+            <label className="ps-progress">
+              <b>
+                <em>
+                  {index + 1} / {buildSteps.length}
+                </em>
+                {buildSteps[index][1]} <span>⌄</span>
+              </b>
+              <span className="ps-track">
+                {buildSteps.map(([key], i) => (
+                  <i key={key} className={i <= index ? "filled" : ""} />
+                ))}
+              </span>
+              <select aria-label="Build step" value={id} onChange={(e) => go(e.target.value)}>
+                {buildSteps.map(([key, t], i) => (
+                  <option key={key} value={key}>
+                    {i + 1}. {t}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {index < buildSteps.length - 2 && (
+              <button className="ps-review" onClick={() => go("meet")}>
+                Full supply
+              </button>
+            )}
+            <button className="ps-next" onClick={() => go(next?.[0] ?? "input")}>
+              {next?.[2] ?? "Start over"} →
+            </button>
+          </>
+        )}
       </nav>
       {active && spec && (
         <div

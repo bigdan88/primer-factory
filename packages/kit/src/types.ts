@@ -96,7 +96,7 @@ export interface PrimerStageProps extends SceneArgs {
 
 export interface Primer {
   stage?: ComponentType<PrimerStageProps>;
-  stageLabels?: (lesson:Lesson<any>)=>import("./iso").Label[];
+  stageLabels?: (lesson:Lesson<any>,params:Params,groups:Record<string,Params>)=>import("./iso").Label[];
   groups?: Record<string,Params>;
   id: string;
   title: string;

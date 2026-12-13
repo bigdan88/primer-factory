@@ -1,20 +1,8 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
-export type Setup = {
-  bulk: number;
-  turns: number;
-  dc: string;
-  fuse: boolean;
-  snubber: boolean;
-  pi: boolean;
-  cy: boolean;
-  scr: boolean;
-  gan: boolean;
-  half: boolean;
-  loop: boolean;
-};
-type XY = [number, number];
+import type { Setup } from "./assembly";
+import { layout, type Footprint, type Point } from "./layout";
 const BLACK = 0x253347,
   METAL = 0xb9cbd8,
   CREAM = 0xfbf1dd,
@@ -22,7 +10,7 @@ const BLACK = 0x253347,
   CU = 0xda7837,
   BLUE = 0x407ed3;
 const tau = 2 * Math.PI;
-export function board3d(s: Setup) {
+export function board3d(s: Setup & { copper: boolean }) {
   const board = new T.Group(),
     hits = new Map<string, T.Vector3>(),
     picks: T.Mesh[] = [];
@@ -144,27 +132,10 @@ export function board3d(s: Setup) {
     cyl(x, 0.17, z, r, 0.29, GOLD);
     cyl(x, 0.36, z, r * 0.55, 0.26, METAL);
   }
-  function resistor(x: number, z: number, color = 0xb87844, along = false) {
-    const w = along ? 2 : 5,
-      d = along ? 5 : 2;
-    block(x, 0.75, z, w, 1.35, d, METAL, 0.2);
-    block(x, 0.92, z, along ? w : w - 1.5, 1.55, along ? d - 1.5 : d, color, 0.26);
-  }
-  function chip(x: number, z: number, n: number, t: string) {
-    shadow(x, z, 11, 12);
-    for (const sign of [-1, 1])
-      for (let i = 0; i < n; i++) {
-        const zz = z + (i - (n - 1) / 2) * 2.4;
-        block(x + sign * 4.7, 1, zz, 3.5, 1.4, 1.2, METAL, 0.18);
-      }
-    block(x, 2.1, z, 8, 3.3, n * 2.4 + 1, BLACK, 0.55);
-    cyl(x - 2.4, 3.8, z - n * 1.2 + 1.4, 0.5, 0.14, 0xa9ada6);
-    print(t, x, 3.83, z, 7, 2.4);
-  }
   function cap(x: number, z: number, r: number, h: number, color: number, value: string) {
     shadow(x, z, 2.6 * r, 2.5 * r);
-    cyl(x, 0.8, z, r * 0.85, 1.6, BLACK);
-    cyl(x, h / 2 + 0.8, z, r, h - 1.6, color);
+    cyl(x, 3.4, z, r * 0.85, 1.25, BLACK);
+    cyl(x, h / 2 + 1.9, z, r, h - 3.8, color);
     cyl(x, h - 1, z, r * 1.012, 0.72, color);
     cyl(x, h + 0.13, z, r * 0.92, 0.32, 0x192535);
     cyl(x, h + 0.33, z, r * 0.82, 0.33, METAL);
@@ -182,45 +153,51 @@ export function board3d(s: Setup) {
       ).rotation.y = -a;
     }
     const stripe = new T.Mesh(
-      new T.CylinderGeometry(r + 0.03, r + 0.03, h - 3, 12, 1, true, -0.93, 0.44),
+      new T.CylinderGeometry(r + 0.03, r + 0.03, h - 5, 12, 1, true, -0.93, 0.44),
       mat(0xafc2cd),
     );
-    stripe.position.set(x, h / 2 + 0.7, z);
+    stripe.position.set(x, h / 2 + 1.9, z);
     board.add(stripe);
-    print(value, x, h * 0.55, z + r + 0.05, r * 1.5, r * 0.58, "#e6ecff", true);
+    print(value, x, h * 0.61, z + r + 0.05, r * 1.5, r * 0.58, "#e6ecff", true);
   }
   function fet(x: number, z: number, t: string) {
     shadow(x, z, 13, 6);
-    for (const i of [-3.5, 0, 3.5]) {
-      pad(x + i, z);
-      block(x + i, 3, z, 1, 6, 0.9, METAL, 0.14);
-    }
+
     block(x, 12, z - 1, 11, 15, 1.2, METAL, 0.36);
     disc(x, 17, z - 1, 1.5, 1.4, 0x46586b);
     block(x, 9.3, z + 0.4, 11.4, 10.7, 3.3, BLACK, 0.6);
     print(t, x, 10, z + 2.09, 8, 3, "#eff6ff", true);
   }
-  function toroid(x: number, z: number) {
+  function toroid(x: number, z: number, pins: Point[]) {
     shadow(x, z, 19, 19);
     const core = shape("torus", () => new T.TorusGeometry(6.7, 2.9, 22, 64), x, 3.85, z, 0x1b6070);
     core.rotation.x = Math.PI / 2;
     const path = Array.from({ length: 22 * 13 + 1 }, (_, i) => {
       const theta = (tau * i) / 13,
         r = 6.7 + 3.25 * Math.cos(theta),
-        a = 0.2 + (theta / 22) * 0.94;
+        a = 2.24 + (theta / 22) * (1 - (2.24 - 0.9) / tau);
       return new T.Vector3(x + r * Math.cos(a), 3.9 + 3.25 * Math.sin(theta), z + r * Math.sin(a));
     });
-    pipe(path, 0.47, CU);
+    const foot = ([px, pz]: Point) => [new T.Vector3(px, 0.2, pz), new T.Vector3(px, 2.5, pz)];
+    pipe([...foot(pins[0]), ...path, ...foot(pins[1]).reverse()], 0.47, CU);
   }
-  function diode(x: number, z: number) {
-    for (const i of [-1, 1]) {
-      pad(x + 7 * i, z);
-      cyl(x + 7 * i, 1.45, z, 0.46, 2.9, METAL);
+  function axial(pins: Point[], height: number, halfBody: number) {
+    for (const [x, z] of pins) {
+      const mx = (pins[0][0] + pins[1][0]) / 2,
+        mz = (pins[0][1] + pins[1][1]) / 2;
+      const dx = Math.sign(mx - x),
+        dz = Math.sign(mz - z);
+      pipe(
+        [
+          new T.Vector3(x, 0.18, z),
+          new T.Vector3(x, height - 1.2, z),
+          new T.Vector3(x + dx * 0.4, height - 0.32, z + dz * 0.4),
+          new T.Vector3(mx - dx * (halfBody - 0.32), height, mz - dz * (halfBody - 0.32)),
+        ],
+        0.46,
+        METAL,
+      );
     }
-    rod(x, 2.9, z, 0.45, 14.7, METAL);
-    rod(x, 2.9, z, 2.05, 9, BLACK);
-    rod(x + 3, 2.9, z, 2.1, 1.1, 0xd8dddd);
-    shadow(x, z, 12, 6);
   }
   function terminal(x: number, z: number) {
     shadow(x, z, 13, 21);
@@ -229,70 +206,32 @@ export function board3d(s: Setup) {
       cyl(x, 13.4, z + dz, 3.28, 0.7, 0x123e52);
       cyl(x, 13.83, z + dz, 2.5, 0.6, METAL);
       block(x, 14.15, z + dz, 4.6, 0.16, 0.56, 0x657886, 0.04).rotation.y = 0.7;
-      block(x - 6.47, 6, z + dz, 0.38, 6, 5, 0x173547, 0.1);
+      block(x + Math.sign(x) * 6.47, 6, z + dz, 0.38, 6, 5, 0x173547, 0.1);
     }
   }
   const dc = !!s.dc,
     W = dc ? 120 : 160,
     D = dc ? 54 : 62;
+  const { parts, tracks } = layout(s);
   block(0, -1, 0, W, 2, D, 0x185e58, 0.95);
-  // The solder mask, copper runs and silkscreen share physical board coordinates.
-  const routes: XY[][] = [];
-  function trace(...p: XY[]) {
-    routes.push(p);
-  }
-  if (!dc) {
-    trace([-75, -5], [-69, -5], [-69, -18], [-45, -18], [-40, -12], [-40, -4]);
-    trace([-75, 5], [-64, 5], [-59, 12], [-46, 12], [-40, 4]);
-    trace([-36, -4], [-31, -4], [-25, -10], [-9, -10]);
-    trace([-36, 4], [-31, 4], [-26, 9], [-19, 9], [-15, 15]);
-    trace([-17, 15], [-10, 15], [-10, 5]);
-    trace([-28, 9], [-28, 23], [-8, 23]);
-    trace([10, -10], [16, -10], [19, -13], [33, -13], [36, -10], [47, -10], [51, -12], [61, -12], [67, -6], [75, -6]);
-    trace([10, 5], [15, 5], [20, 10], [59, 10], [68, 3], [75, 3]);
-    trace([19, -13], [19, -23], [32, -23], [33, -13]);
-    trace([34, -10], [34, 10]);
-    trace([54, -12], [54, 10]);
-    trace([63, -10], [64, -4], [64, 14], [60, 14]);
-    trace([53, 10], [46, 19], [9, 19]);
-    trace([-35, 4], [-35, 19], [-24, 19]);
-    trace([12, 5], [12, 15], [9, 19]);
-    trace([48, 16], [52, 16], [54, 14]);
-    trace([57, 14], [57, 10]);
-    trace([-6, -23], [-15, -23], [-17, -21], [-17, -12]);
-    trace([6, -23], [11, -23], [15, -19], [15, -15]);
-  } else {
-    trace([-55, -4], [-42, -4], [-34, -11], [-26, -11], [-17, -5], [0, -5], [18, -5], [37, -5], [54, -5]);
-    trace([-55, 5], [-37, 5], [-28, 15], [39, 15], [48, 5], [54, 5]);
-    trace([-35, -5], [-35, 6]);
-    trace([34, -5], [34, 15]);
-    trace([0, -5], [0, 15]);
-  }
+  // The copper overlay exposes the exact same holes and traces as the populated board.
   const mask = texture(W * 12, D * 12, (g) => {
     g.scale(12, 12);
     g.translate(W / 2, D / 2);
     g.lineJoin = "round";
     g.lineCap = "round";
-    for (const path of routes) {
-      g.beginPath();
-      path.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
-      g.lineWidth = 2.1;
-      g.strokeStyle = "#6fb196";
-      g.stroke();
-      g.strokeStyle = "#add9be";
-      g.lineWidth = 0.25;
-      g.stroke();
-    }
-    g.lineWidth = 0.25;
-    g.strokeStyle = "#dae9d292";
+    const ink = (t: string, x: number, z: number, size = 2) => {
+      g.fillStyle = "#effff2";
+      g.font = "bold " + size + "px Arial";
+      g.textAlign = "center";
+      g.textBaseline = "middle";
+      g.fillText(t, x, z);
+    };
+    g.lineWidth = 0.24;
+    g.strokeStyle = "#d7f1daaa";
     g.beginPath();
     g.roundRect(-W / 2 + 1.4, -D / 2 + 1.4, W - 2.8, D - 2.8, 2);
     g.stroke();
-    const ink = (t: string, x: number, z: number, size = 2) => {
-      g.fillStyle = "#e9f4df";
-      g.font = "bold " + size + "px Arial";
-      g.fillText(t, x, z);
-    };
     if (!dc) {
       g.fillStyle = "#123f46";
       g.fillRect(-2, -29, 4, 58);
@@ -304,206 +243,288 @@ export function board3d(s: Setup) {
         g.stroke();
       }
       g.setLineDash([]);
-      ink("PRIMARY", -69, 27);
-      ink("ISOLATED", 9, 27, 1.65);
-      ink("F1", -58, -23);
-      ink("BR1", -50, 10);
-      ink("R3   C3", 21, -26);
-      ink("CY", -11, -21);
-      ink("L1", 44, 3);
-      ink("SCR", 54, 24);
-      ink("C1", -32, -20);
-      ink("U1", -34, 25);
-      ink("Q1", -15, 20);
-      ink("USB", 68, 14);
-    } else {
-      ink("DC IN", -55, -14);
-      ink("DC OUT", 39, -14);
-      ink(s.dc.toUpperCase(), -16, 23);
+      ink("PRIMARY", -58, 26.5, 2.3);
+      ink("ISOLATED", 16, 26.5, 2);
+      if (!s.transformer) {
+        // Printed areas leave room for the forthcoming stages without adding live pins.
+        g.strokeStyle = "#b8e4d355";
+        g.setLineDash([1.7, 1.7]);
+        g.beginPath();
+        g.roundRect(11, -22, 55, 42, 3);
+        g.stroke();
+        g.setLineDash([]);
+        ink("SECONDARY", 38, -1, 3.1);
+        ink("OUTPUT STAGE", 38, 4, 1.7);
+      }
     }
-    ink("PRIMERS    /    " + (dc ? "DC" : "FLYBACK"), dc ? 23 : 29, dc ? 23 : 27, 1.9);
+    ink("PRIMERS   /   " + (dc ? s.dc.toUpperCase() : "FLYBACK"), dc ? 23 : 47, dc ? 23 : 26.5, 1.85);
+    // Mask-coloured clearances keep unconnected crossings distinct. A junction
+    // only occurs at a common pin. Routing is a functional illustration.
+    for (const { path, net, back } of [...tracks].sort((a, b) => Number(b.back) - Number(a.back))) {
+      g.beginPath();
+      path.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
+      const main = [
+        "LINE",
+        "FUSED",
+        "N",
+        "BUS",
+        "OUT",
+        "VIN",
+        "VOUT",
+        "RETURN",
+        "PRIMARY",
+        "GND",
+        "RAW",
+        "SEC",
+      ].includes(net);
+      const width = main ? 1.65 : 1.12;
+      g.lineWidth = width + 0.82;
+      g.strokeStyle = "#16544f";
+      g.stroke();
+      g.lineWidth = width;
+      g.strokeStyle = s.copper ? (back ? "#95deeb" : main ? "#ffbe74" : "#f3e891") : main ? "#7ab897" : "#72ac93";
+      g.stroke();
+      if (back && s.copper) g.setLineDash([0.85, 1.25]);
+      g.strokeStyle = back && s.copper ? "#2a717c" : "#e8fbd77a";
+      g.lineWidth = back && s.copper ? 0.4 : 0.22;
+      g.stroke();
+      g.setLineDash([]);
+    }
+    if (!dc) ink("AC", -73, -13);
+    for (const { ref, kind, x, z, pins, value } of parts) {
+      const span = Math.max(...pins.map((pt) => Math.abs(pt[0] - x))),
+        depth = Math.max(...pins.map((pt) => Math.abs(pt[1] - z)));
+      if (s.copper) {
+        g.lineWidth = 0.3;
+        g.strokeStyle = "#d9f7e0bd";
+        g.beginPath();
+        if (kind === "can" || kind === "choke") g.arc(x, z, kind === "choke" ? 9.3 : depth + 2, 0, tau);
+        else g.roundRect(x - span - 1.65, z - depth - 1.8, 2 * span + 3.3, 2 * depth + 3.6, 1);
+        g.stroke();
+        const label = ref === "SCR1" ? "SCR" : ref;
+        const where = kind === "choke" ? z : depth > 1.9 ? z : z - 3.6;
+        const size = kind === "resistor" || kind === "ceramic" ? 1.8 : 2.45;
+        g.fillStyle = "#13453e";
+        g.beginPath();
+        g.roundRect(
+          x - size * (label.length * 0.34 + 0.24),
+          where - size * 0.64,
+          size * (label.length * 0.68 + 0.48),
+          size * 1.28,
+          0.45,
+        );
+        g.fill();
+        ink(label, x, where, size);
+      } else {
+        if (kind === "can") ink(ref, x, z - depth - (ref === "C1" ? 6 : 3.7));
+        else if (kind === "choke") ink(value, x, z - 11.8, 1.9);
+        else if (kind === "fuse" || kind === "diode") ink(ref, x, z + (kind === "fuse" ? -5 : 4.5));
+        else if (kind === "bridge") ink(ref, x, z + 9);
+        else if (kind === "resistor" || kind === "ceramic") ink(ref, x, z - 3.4, 1.65);
+        else if (kind === "usb") ink("USB", x, z + 11);
+        else if (kind === "disc") ink("CY", x - 10, z - 1);
+        else if (kind === "switch" || kind === "scr") ink(ref, x, z + 5.2);
+      }
+    }
   });
-  plane(0, 0.03, 0, W, D, mask);
-  plane(1, -2.9, 3, W * 1.48, D * 1.65, blot, 0.46);
+  plane(0, 0.035, 0, W, D, mask);
+  plane(1, -3.15, 3, W * 1.48, D * 1.65, blot, 0.46);
   for (const x of [-W / 2 + 5, W / 2 - 5])
     for (const z of [-D / 2 + 5, D / 2 - 5]) {
       cyl(x, 0.09, z, 2.65, 0.2, GOLD);
       cyl(x, 0.21, z, 1.7, 0.2, 0x12383b);
       cyl(x, -2.7, z, 2.65, 1.45, BLACK);
     }
-  if (!dc) {
-    group("inlet", -74, 0, 15);
-    terminal(-73, 0);
-    group("fuse", -56, -18, 8);
-    for (const x of [-66, -46]) {
-      pad(x, -18, 2);
-      block(x, 2, -18, 4, 3.8, 6, METAL);
-    }
-    if (s.fuse) {
-      rod(-56, 5, -18, 2.7, 19, CREAM);
-      for (const x of [-64, -48]) rod(x, 5, -18, 3.1, 4.6, METAL);
-      rod(-56, 5, -18, 2.73, 1.3, 0x76a491);
-    } else rod(-56, 3.8, -18, 0.6, 20, CU);
-    group("rectify", -45, 0, 6);
-    if (s.half) diode(-45, 0);
-    else {
-      block(-45, 3.3, 0, 13, 5.4, 14, BLACK, 0.85);
-      shadow(-45, 0, 16, 17);
-      for (const x of [-52, -38]) for (const z of [-4, 4]) block(x, 1, z, 4, 1.5, 2.5, METAL);
-      print("~   +", -45, 6.05, -3.5, 10, 3);
-      print("~   –", -45, 6.05, 3.5, 10, 3);
-    }
-    group("smooth", -26, -6, 26);
-    cap(-26, -6, 9, 25, 0x233956, s.bulk + " µF");
-    group("frequency", -29, 15, 5);
-    chip(-29, 15, 5, "PWM");
-    group("gan", -13, 13, 20);
-    fet(-13, 13, s.gan ? "GaN" : "Si");
-    group("flyback", 0, -4, 23);
-    shadow(0, -4, 27, 26);
-    for (const x of [-11, 11])
-      for (const z of [-12, -6, 0, 6]) {
-        pad(x, z);
-        cyl(x, 2.5, z, 0.68, 5, METAL);
-      }
-    block(0, 4, -4, 27, 3, 23, BLACK, 0.8);
-    block(0, 13, -4, 25, 17, 20, 0xf2a935, 2.3);
-    for (const x of [-11, 11]) block(x, 13, -4, 2.6, 19, 23, 0x2d3b48, 0.84);
-    block(0, 22, -4, 25, 3, 23, 0x2d3b48, 0.75);
-    block(0, 21.3, -4, 13, 5.7, 23.2, 0xffc44b, 1.5);
-    print("T1", 0, 24.25, -5, 8, 4, "#573918");
-    print(s.turns + " : 1", 0, 24.25, -1, 10, 3, "#573918");
-    group("y-cap", 0, -23, 14);
-    for (const x of [-6, 6]) {
-      pad(x, -23);
-      if (s.cy)
-        pipe([new T.Vector3(x, 0, -23), new T.Vector3(x, 4, -23), new T.Vector3(x * 0.45, 7, -23)], 0.43, METAL);
-    }
-    if (s.cy) {
-      disc(0, 10, -23, 5.6, 2.6, BLUE);
-      print("Y", 0, 10, -21.64, 4, 3, "#ffffff", true);
-    }
-    group("regulate", 0, 20, 6);
-    if (s.loop) {
-      for (const x of [-8, 8])
-        for (const z of [17, 23]) {
-          pad(x, z);
-          block(x, 1, z, 4, 1.5, 1.6, METAL);
+
+  function mount(part: Footprint) {
+    const { group: id, ref, kind, x, z, pins, value } = part;
+    const height: Record<Footprint["kind"], number> = {
+      terminal: 15,
+      probe: 3,
+      fuse: 9,
+      bridge: 6,
+      diode: 6,
+      can: ref === "C1" && !dc ? 28 : ref === "C2" && !dc ? 15 : 19,
+      resistor: 2,
+      ceramic: 2,
+      load: 6,
+      controller: 5,
+      switch: 20,
+      transformer: 24,
+      optical: 6,
+      sensor: 5,
+      choke: 9,
+      disc: 16,
+      scr: 10,
+      usb: 9,
+    };
+    group(id, x, z, s.copper ? 0.8 : height[kind]);
+    const smd = ["bridge", "resistor", "ceramic", "controller", "sensor", "optical"].includes(kind);
+    for (const [px, pz] of pins) {
+      if (smd) {
+        const w = kind === "resistor" || kind === "ceramic" ? 2.25 : 3.1;
+        block(px, 0.12, pz, w, 0.21, 2.3, GOLD, 0.08);
+        block(px, 0.29, pz, w - 0.26, 0.27, 1.97, METAL, 0.11);
+      } else {
+        pad(px, pz);
+        // Plated hole, solder fillet and a continuous pin up into the body.
+        cyl(px, -1, pz, 0.47, 2.4, METAL);
+        if (s.copper) cyl(px, 0.51, pz, 0.46, 0.11, 0x1c4044);
+        else {
+          cyl(px, 0.47, pz, 0.75, 0.32, METAL);
+          if (!["diode", "choke", "disc", "load"].includes(kind)) cyl(px, 2.15, pz, 0.46, 4.25, METAL);
         }
-      block(0, 3.2, 20, 14, 5.3, 10, CREAM, 0.8);
-      print("OPTO", 0, 5.9, 20, 11, 3, "#344c56");
+      }
     }
-    group("diode", 26, -13, 5);
-    diode(26, -13);
-    group("snubber", 26, -22, 3);
-    for (const x of [20, 25, 28, 33]) pad(x, -22, 0.85);
-    if (s.snubber) {
-      resistor(22.5, -22, BLACK);
-      resistor(30.5, -22, 0xe3af6c);
+    if (s.copper) return;
+    function smdFeet() {
+      for (const [px, pz] of pins) {
+        const sign = Math.sign(px - x);
+        block(px - sign * 0.46, 0.6, pz, 2.7, 0.58, 1.45, METAL, 0.11);
+        block(px - sign * 1.55, 1.15, pz, 0.62, 1.5, 1.43, METAL, 0.16);
+        block(px - sign * 2.1, 1.76, pz, 1.7, 0.5, 1.4, METAL, 0.11);
+      }
     }
-    group("pi", 46, -10, 10);
-    cap(31, 1, 5.7, 15, 0x244662, "10 µF");
-    if (s.pi) {
-      toroid(46, -10);
-      cap(60, -12, 4.7, 12, 0x244662, "C2");
-    } else {
-      rod(46, 1, -10, 0.65, 19, CU);
-      pad(37, -10);
-      pad(55, -10);
+    switch (kind) {
+      case "terminal":
+        terminal(x, z);
+        break;
+      case "probe":
+        for (const [px, pz] of pins) {
+          cyl(px, 1, pz, 2.2, 1.8, CREAM);
+          cyl(px, 1.95, pz, 1.6, 0.3, GOLD);
+          cyl(px, 2.3, pz, 0.98, 0.67, BLACK);
+        }
+        print("TP", x, 0.1, z, 5, 2.6);
+        break;
+      case "fuse":
+        for (const [px, pz] of pins) block(px, 2, pz, 4, 3.8, 6, METAL);
+        rod(x, 5, z, 2.7, 19, CREAM);
+        for (const dx of [-8, 8]) rod(x + dx, 5, z, 3.1, 4.6, METAL);
+        rod(x, 5, z, 2.73, 1.3, 0x76a491);
+        break;
+      case "diode":
+        axial(pins, 2.9, 4.4);
+        rod(x, 2.9, z, 2.05, 9, BLACK);
+        rod(x + 3, 2.9, z, 2.1, 1.1, 0xd8dddd);
+        shadow(x, z, 12, 6);
+        break;
+      case "load":
+        axial(pins, 3, 6.4);
+        if (pins[0][0] === pins[1][0]) {
+          shadow(x, z, 6, 15);
+          block(x, 3, z, 5.8, 4.5, 13.4, CREAM, 0.6);
+          print("RT", x, 5.29, z, 4.5, 2.5, "#36535b");
+        } else {
+          shadow(x, z, 15, 6);
+          block(x, 3, z, 13.4, 4.5, 5.8, CREAM, 0.6);
+          print(value, x, 5.29, z, 11, 2.85, "#36535b");
+        }
+        break;
+      case "bridge":
+        smdFeet();
+        block(x, 3.3, z, 13, 5.4, 14, BLACK, 0.85);
+        shadow(x, z, 16, 17);
+        print("~   +", x, 6.05, z - 3.5, 10, 3);
+        print("~   –", x, 6.05, z + 3.5, 10, 3);
+        break;
+      case "can":
+        cap(
+          x,
+          z,
+          dc ? 6 : ref === "C1" ? 9 : ref === "C4" ? 5.7 : 4.7,
+          height.can - 1,
+          ref === "C1" ? 0x233956 : 0x244662,
+          value,
+        );
+        break;
+      case "controller":
+      case "sensor":
+      case "optical": {
+        const opto = kind === "optical",
+          w = opto ? 14 : kind === "sensor" ? 7.2 : 9,
+          d = opto ? 10 : 8,
+          h = opto ? 5 : 3.55;
+        smdFeet();
+        shadow(x, z, w + 2, d + 2);
+        block(x, h / 2 + 0.68, z, w, h, d, opto ? CREAM : BLACK, 0.55);
+        print(value, x, h + 0.72, z, w * 0.83, 2.8, opto ? "#344c56" : "#f1eee0");
+        break;
+      }
+      case "switch":
+        fet(x, z, value);
+        break;
+      case "scr":
+        block(x, 7, z, 9.5, 8, 5.4, BLACK, 0.8);
+        print("SCR", x, 7, z + 2.8, 7, 2.7, "#fff", true);
+        break;
+      case "transformer":
+        shadow(x, z, 27, 26);
+        block(x, 4, z, 27, 3, 23, BLACK, 0.8);
+        block(x, 13, z, 25, 17, 20, 0xf2a935, 2.3);
+        for (const dx of [-11, 11]) block(x + dx, 13, z, 2.6, 19, 23, 0x2d3b48, 0.84);
+        block(x, 22, z, 25, 3, 23, 0x2d3b48, 0.75);
+        block(x, 21.3, z, 13, 5.7, 23.2, 0xffc44b, 1.5);
+        print("T1", x, 24.25, z - 1, 8, 4, "#573918");
+        print(value, x, 24.25, z + 3, 10, 3, "#573918");
+        break;
+      case "disc":
+        for (const [px, pz] of pins)
+          pipe(
+            [new T.Vector3(px, 0.16, pz), new T.Vector3(px, 3.5, pz), new T.Vector3(x + (px - x) * 0.41, 7.5, pz)],
+            0.46,
+            METAL,
+          );
+        disc(x, 10, z, 5.6, 2.6, BLUE);
+        print("Y", x, 10, z + 1.36, 4, 3, "#fff", true);
+        break;
+      case "resistor":
+      case "ceramic":
+        // Two separate end caps on exposed, soldered lands.
+        for (const [px, pz] of pins) block(px, 0.92, pz, 1.3, 1.33, 1.9, METAL, 0.16);
+        block(x, 1.02, z, 4.1, 1.45, 1.96, kind === "resistor" ? 0x242d3d : 0xd4a165, 0.22);
+        if (kind === "resistor") print(ref, x, 1.77, z, 3.55, 1.45);
+        break;
+      case "choke":
+        toroid(x, z, pins);
+        break;
+      case "usb":
+        shadow(x, z, 17, 22);
+        block(x, 4.6, z, 15, 8.8, 16, METAL, 1.15);
+        for (const [px, pz] of pins) block(px + 0.9, 1.2, pz, 3.4, 1.8, 1.7, METAL, 0.16);
+        block(x + 7.52, 4.6, z, 0.25, 6.6, 14, BLACK, 0.1);
+        block(x + 7.74, 5.6, z, 0.3, 1.8, 12, 0x6091c8, 0.1);
+        for (const dz of [-3, 3]) block(x, 9.01, z + dz, 3, 0.18, 2.1, 0x4d5e69, 0.1);
     }
-    group("scr", 57, 15, 10);
-    for (const x of [54, 57, 60]) pad(x, 15);
-    for (const x of [54, 57, 60]) {
-      pad(x, 14);
-      if (s.scr) block(x, 2, 14, 1, 4, 0.9, METAL, 0.14);
-    }
-    if (s.scr) {
-      block(57, 7.3, 15, 9.5, 8.5, 5.4, BLACK, 0.8);
-      print("SCR", 57, 7.3, 17.8, 7, 2.7, "#fff", true);
-      chip(43, 16, 3, "OVP");
-    }
-    group("out", 74, 0, 8);
-    shadow(73, 0, 17, 22);
-    block(74, 4.4, 0, 15, 8.8, 16, METAL, 1.15);
-    block(81.52, 4.4, 0, 0.25, 6.6, 14, BLACK, 0.1);
-    block(81.74, 5.4, 0, 0.3, 1.8, 12, 0x6091c8, 0.1);
-    for (const z of [-3, 3]) block(75, 8.81, z, 3, 0.18, 2.1, 0x4d5e69, 0.1);
-    group("", 0, 0, 0);
-    chip(19, 15, 3, "FB");
-    for (const [x, z] of [
-      [-60, 13],
-      [-60, 17],
-      [-40, 17],
-      [-40, 21],
-      [-18, -20],
-      [-18, -24],
-      [30, 15],
-      [30, 20],
-      [45, 6],
-      [51, 6],
-      [-39, -19],
-      [-39, -23],
-      [64, 18],
-      [64, 22],
-    ])
-      resistor(x, z, z % 2 ? 0xd6a574 : BLACK);
-    for (const x of [-60, -54, -48]) {
-      pad(x, 21, 0.74);
-      pad(x, 24, 0.74);
-    }
-  } else {
-    group("inlet", -52, 0, 14);
-    terminal(-52, 0);
-    group("smooth", -34, -6, 18);
-    cap(-34, -6, 6, 18, 0x233956, "IN");
-    const buck = s.dc === "buck";
-    group("switch", buck ? -16 : 11, -5, 20);
-    fet(buck ? -16 : 11, -5, "Q1");
-    group("inductor", buck ? 11 : -16, -5, 8);
-    toroid(buck ? 11 : -16, -5);
-    group("diode", 0, 8, 5);
-    diode(0, 8);
-    group("capacitor", 32, -5, 18);
-    cap(32, -5, 6, 18, 0x233956, "OUT");
-    group("out", 52, 0, 15);
-    terminal(52, 0);
-    group("load", 26, 14, 6);
-    block(26, 3, 14, 17, 5, 6, CREAM);
-    print("LOAD", 26, 5.56, 14, 14, 3, "#36535b");
-    group("", 0, 0, 0);
-    chip(-20, 13, 4, "PWM");
-    for (let i = 0; i < 4; i++) resistor(-38 + i * 6, 14, BLACK, true);
   }
-  const dots = routes.map((_, i) =>
-    shape("pulse", () => new T.SphereGeometry(1.04, 10, 8), 0, 0, 0, i < 2 ? 0xffbe58 : 0x62ffde),
+
+  for (const p of parts) mount(p);
+  group("", 0, 0, 0);
+  const dots = tracks.map(({ net }) =>
+    shape(
+      "pulse",
+      () => new T.SphereGeometry(0.8, 12, 9),
+      0,
+      0,
+      0,
+      ["LINE", "N", "FUSED"].includes(net) ? 0xffbe58 : 0x62ffde,
+    ),
   );
-  dots.forEach((m) => {
-    (m.material as T.MeshStandardMaterial).emissive
-      .copy((m.material as T.MeshStandardMaterial).color)
-      .multiplyScalar(0.65);
+  for (const m of dots) {
+    const material = m.material as T.MeshStandardMaterial;
+    material.emissive.copy(material.color).multiplyScalar(0.55);
     m.visible = false;
-  });
+  }
   function flow(phase: number | null, cut: boolean, clamp: boolean) {
     dots.forEach((dot, i) => {
-      const path = routes[i];
-      dot.visible =
-        phase !== null &&
-        !cut &&
-        (i < 8 ||
-          dc ||
-          (i === 8 && s.snubber) ||
-          i === 9 ||
-          (i === 10 && s.pi) ||
-          (i === 11 && clamp) ||
-          (i >= 12 && i <= 14 && s.loop) ||
-          (i >= 15 && i <= 16 && clamp) ||
-          (i >= 17 && s.cy));
+      const { net, path } = tracks[i];
+      dot.visible = phase !== null && !cut && (dc || s.bridge || s.fuse) && (net !== "TRIP" || clamp);
       if (!dot.visible) return;
       const t = ((phase! + i * 0.21) % 1) * (path.length - 1),
         a = path[Math.floor(t)],
         b = path[Math.floor(t) + 1],
         f = t % 1;
-      dot.position.set(a[0] + (b[0] - a[0]) * f, 1, a[1] + (b[1] - a[1]) * f);
+      dot.position.set(a[0] + (b[0] - a[0]) * f, 0.92, a[1] + (b[1] - a[1]) * f);
     });
   }
   function dispose() {

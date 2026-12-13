@@ -165,7 +165,11 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   const args: SceneArgs = { params, input, t, running, sim, setInput, setParam, cycle };
   const Stage = primer.stage;
   const scene = Stage ? undefined : lesson.scene(args);
-  const components = primer.stageLabels?.(lesson) ?? scene?.prims.filter((p): p is Label => p.type === "label") ?? [];
+  const stageComponents = useMemo(
+    () => primer.stageLabels?.(lesson, params, paramsBy),
+    [primer, lesson, params, paramsBy],
+  );
+  const components = stageComponents ?? scene?.prims.filter((p): p is Label => p.type === "label") ?? [];
   const defaultStage = () => <IsoStage scene={scene ?? lesson.scene(args)} resetKey={lesson.id} labels={settings.labels} onLabels={(v) => set("labels", v)}
     grid={settings.grid ? primer.grid ?? 10 : 0} motion={!settings.reduceMotion} turntable={settings.turntable}
     focus={focus} hot={hot} reserve={reserve} />;

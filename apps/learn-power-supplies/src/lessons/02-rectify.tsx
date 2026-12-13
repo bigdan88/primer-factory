@@ -1,3 +1,4 @@
+import { mainsControl } from "./build";
 import { defineLesson } from "@primer/kit";
 import { chargerBoard, chargerLabels, chargerReadings } from "../boards";
 import { at, frontEnd, MAINS, SLOW, VF } from "../circuits";
@@ -6,21 +7,29 @@ import { diode } from "../parts";
 /** One mains cycle plays over SLOW ms; the scope shows two cycles. */
 export default defineLesson({
   id: "rectify",
+  paramGroup: "charger",
   title: "Rectify AC",
   summary:
     "The wall gives you AC: the voltage swings positive, then negative, 50 or 60 times a second. A diode only lets current through one way, so it can stop the swing going backwards. One diode throws half the wave away. Four diodes in a bridge flip the negative half up instead.",
   bullets: [
-    { icon: "play", text: <>Compare the input with the bridge output before C1 smooths it</> },
-    { icon: "hand", text: <>Click the bridge, or the <code>mode</code> chip, to switch between one diode and a bridge</> },
-    { icon: "wave", text: <>At 50 Hz the bridge output falls to zero 100 times a second</> },
+    { icon: "play", text: <>The bridge now feeds a temporary load. Compare its output with the AC input.</> },
+    {
+      icon: "hand",
+      text: (
+        <>
+          Click the bridge, or the <code>mode</code> chip, to switch between one diode and a bridge
+        </>
+      ),
+    },
+    { icon: "wave", text: <>We’ll keep the full bridge when we add C1 in the next step.</> },
   ],
   params: [
     { key: "mode", label: "Rectifier", options: ["bridge", "half-wave"], initial: "bridge", control: true },
-    { key: "mains", label: "Mains", options: Object.keys(MAINS), initial: "230 V 50 Hz", control: true },
+    mainsControl,
   ],
   codeLang: "js",
   code: `// Rectifier: diodes only conduct anode → cathode
-const mains = "{{mains}}";
+const Vrms = parseFloat("{{line}}");
 const Vpk = Vrms * Math.SQRT2;    // the peak of the sine
 const rectifier = "{{mode}}";
 
@@ -31,7 +40,7 @@ const rectifier = "{{mode}}";
 Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
   simulate: ({ params, t, running }) => {
     const bridge = params.mode === "bridge";
-    const m = MAINS[String(params.mains)];
+    const m = MAINS[params.line === "120 V" ? "120 V 60 Hz" : "230 V 50 Hz"];
     const fe = frontEnd(m, bridge, 0, 10);
     const x = running ? (t / (2 * SLOW)) % 1 : undefined;
     const s = x === undefined ? 0 : Math.sin(4 * Math.PI * x);
@@ -39,7 +48,10 @@ Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
     const i = x === undefined ? 0 : Math.abs(at(fe.iin, x)) / fe.ipk;
     const vout = x === undefined ? 0 : at(fe.vout, x);
     return {
-      fe, x, half, i,
+      fe,
+      x,
+      half,
+      i,
       activeLine: x === undefined ? undefined : half === 1 ? 5 : bridge ? 6 : 7,
       status: running
         ? `v = ${(s * fe.vpk).toFixed(0)} V · Vout = ${vout.toFixed(0)} V · ${half === 1 ? "D1 + D4 conduct" : bridge ? "D2 + D3 conduct" : "nothing conducts"}`
@@ -56,8 +68,18 @@ Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
     return {
       prims: [
         ...chargerBoard({
-          bridge, bulk: false, testLoad: true, flyback: false, feedback: false, fe: sim.fe, t, running,
-          tps: { TP1: r.TP1, I1: r.I1, TP2: r.TP2 }, capText: "", loadText: "LOAD", onBridge: () => cycle("mode"),
+          bridge,
+          bulk: false,
+          testLoad: true,
+          flyback: false,
+          feedback: false,
+          fe: sim.fe,
+          t,
+          running,
+          tps: { TP1: r.TP1, I1: r.I1, TP2: r.TP2 },
+          capText: "",
+          loadText: "LOAD",
+          onBridge: () => cycle("mode"),
         }),
         chargerLabels.inlet,
         bridge ? chargerLabels.bridge : chargerLabels.halfwave,
@@ -68,7 +90,7 @@ Vout = rectified(v) - 0.9 * diodesInPath;   // 0.9 V lost per diode`,
   thumb: { prims: diode([0, 0], [0, -10], 0.9) },
   scope: ({ sim, params }) => {
     const fe = sim.fe;
-    const m = MAINS[String(params.mains)];
+    const m = MAINS[params.line === "120 V" ? "120 V 60 Hz" : "230 V 50 Hz"];
     return {
       title: `Two mains cycles · ${m.hz} Hz`,
       cursor: sim.x,
