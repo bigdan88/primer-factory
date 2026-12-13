@@ -1,5 +1,7 @@
 # PCB Design Lab
 
+Use **Files → Test layout in EMI / EMC Lab** on a buck exercise in the gallery. [EMI / EMC Lab](../emi-emc-lab/README.md) compares the pad polygon and probe locations in a simplified emissions model. You can also transfer a saved `.pcb.json` file.
+
 Run `npm run dev -w apps/pcb-design-lab` at the repository root. For the complete handoff from Circuit Lab, build `apps/primer-hub` and preview the bundled gallery. All project data stays in the browser or in files the user chooses.
 
 ## Five exercises

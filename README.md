@@ -13,6 +13,7 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 | [apps/fixture-lab](apps/fixture-lab) | An Altium board turned into a bed-of-nails test fixture: finds the test points, lays out acrylic plates, exports DXF for the CNC | https://fixture-lab.vercel.app |
 | [apps/test-station](apps/test-station) | Runs a board test from the browser, per project with its build (PB1… FOT, EB, PP, MB, MP) and board version recorded on every run: power supply, DAQ, relays, UART, AC mains; sequence editor, interface board pinout and wire list, hardware kits and bring-up checks, a locked operator screen (barcode scan, start on lid close, PIN), per-channel calibration, pass/fail, run history with first-pass yield, failure Pareto and Cpk, CSV report; a setup checklist, guided tour and hover explanations. Reads Fixture Lab's fixture.json | https://test-station-seven.vercel.app |
 | [apps/device-lab](apps/device-lab) | Open a STEP device and take it apart, with labels and section cuts | https://device-lab-taupe.vercel.app |
+| [apps/emi-emc-lab](apps/emi-emc-lab) | Trace conducted and radiated emissions, scan a PCB with field probes and test transient immunity | Included in the hub build |
 | [apps/pcb-design-lab](apps/pcb-design-lab) | Place parts, route copper, work through five layout exercises and inspect a 3D board | Included in the hub build |
 | [apps/circuit-lab](apps/circuit-lab) | Simulate circuits, import SPICE, run sweeps and tolerance studies, inject faults and inspect a 3D PCB | Included in the hub build |
 | [apps/dishwasher-lab](apps/dishwasher-lab) | Explore a 3D dishwasher, trace water and controller signals across seven stages, and diagnose a blocked inlet | Included in the hub build |
@@ -26,6 +27,8 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 Run `npm ci`, then `npm run build -w apps/primer-hub` and `npm run preview -w apps/primer-hub`. The hub's dist directory includes all twelve demos as separate relative pages with their own sample files. Standalone builds still link back to the public hub. Use Node 24 to run `npm test --workspaces --if-present`.
 
 ## Model notes
+
+**[EMI / EMC Lab](apps/emi-emc-lab/README.md)** has six challenges. Hold a spectrum, switch filters, compare wide and tight loops, scan for hot spots and replay a discharge or burst. Send a buck exercise from PCB Design Lab through **Files**. All targets and signal levels are teaching examples.
 
 **[PCB Design Lab](apps/pcb-design-lab/README.md)** teaches two-layer layout on a buck supply. Start with the missing output trace, then move a capacitor, repair a short, size a trace and use a via. Choose any Circuit Lab starter or send a schematic from **3D PCB**. Export the layout, copper artwork and parts list from **Files**.
 

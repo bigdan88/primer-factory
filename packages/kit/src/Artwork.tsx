@@ -622,7 +622,46 @@ function PcbDesignMark() {
   );
 }
 
+function EmcMark() {
+  const peaks = [9, 20, 58, 19, 12, 26, 41, 14, 22, 11, 9, 19, 35, 49, 31, 15, 11, 9, 14, 8];
+  return (
+    <g>
+      <ellipse cx="154" cy="150" rx="126" ry="10" fill={ink} stroke="none" opacity=".14" />
+      <path fill={ink} d="M60 135h28v15H60zm137 0h28v15h-28z" />
+      <rect x="38" y="29" width="208" height="114" rx="11" fill="#acb8d8" />
+      <path d="M34 40 44 30q3-3 9-3h181q12 0 12 11v88q0 6-4 9l-10 9L45 53Z" fill="#cbd7ea" />
+      <rect x="31" y="36" width="206" height="108" rx="10" fill={cream} />
+      <rect x="44" y="48" width="138" height="83" rx="6" fill="#112d43" />
+      <g stroke="#45637d" strokeWidth="1">
+        {row(10).map((i) => <path key={i} d={`M${59 + 12 * i} 54v70`} />)}
+        {row(6).map((i) => <path key={i} d={`M49 ${60 + 12 * i}h128`} />)}
+      </g>
+      <path d="M50 80h126" stroke="#ff977a" strokeDasharray="4 4" />
+      {peaks.map((n, i) => (
+        <path key={i} stroke={n > 40 ? "#ff8851" : "#68f4d2"} strokeWidth="3" d={`M${56 + 6 * i} 119v-${n}`} />
+      ))}
+      <g transform="translate(209 69)">
+        <circle r="17" fill="#bac7d9" />
+        <circle cx="-2" cy="-2" r="14" fill="#fcfffa" />
+        <path d="M1-6l5-7" strokeWidth="3.5" />
+      </g>
+      {row(3).map((i) => <rect key={i} x={192 + 12 * i} y="94" width="9" height="8" rx="2" fill={i ? teal : orange} />)}
+      <circle cx="209" cy="122" r="10" fill="#8299aa" />
+      <path d="M209 122c12 40 61 40 71 15q4-10 7-24" stroke={ink} strokeWidth="7" />
+      <g transform="translate(308 49) rotate(18)">
+        <path fill="#324865" d="M-5 18H5v56H-5z" />
+        <rect x="-9" y="35" width="18" height="33" rx="4" fill={teal} />
+        <rect x="-9" y="32" width="18" height="9" rx="3" fill={orange} />
+        <circle r="21" strokeWidth="8" />
+        <circle r="21" stroke="#ff8255" strokeWidth="4" />
+      </g>
+      <path d="M273 38q-6 9-2 19m-7-25q-8 13-3 29m80-18q3 8-1 17" stroke={teal} strokeWidth="3" />
+    </g>
+  );
+}
+
 const illustrations: Record<string, ReactNode> = {
+  "emi-emc-lab": <EmcMark />,
   "pcb-design-lab": <PcbDesignMark />,
   "dishwasher-lab": <DishwasherMark />,
   "motor-lab": <MotorMark />,

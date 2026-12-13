@@ -7,6 +7,7 @@ import { base, check, geometry, type Board } from "./board";
 import { example, tasks, complete } from "./routing";
 import { Editor, type Selection } from "./Editor";
 import { Guide, Inspect, Checks, Nets, Assembly, focusFor } from "./Review";
+import { isBuck, linkPCB } from "./emc";
 import { download, saveBoard, openBoard, partsList, artwork } from "./files";
 import "./style.css";
 
@@ -42,6 +43,7 @@ function App() {
     last = useRef({ field: "", time: 0 });
   const g = useMemo(() => geometry(b), [b]),
     report = useMemo(() => check(b, g), [b, g]);
+  const emcLink = useMemo(() => (inSuite && isBuck(b, g) ? linkPCB(b) : undefined), [b, g]);
   const [canSave, save] = useState(true),
     [msg, message] = useState("");
   useEffect(() => {
@@ -304,6 +306,11 @@ function App() {
           Both layers use the view from above. These drawings are for discussion. Real boards require verified
           footprints, manufacturing rules and fabrication files.
         </p>
+        {emcLink && (
+          <a className="toLab" href={emcLink} target="_blank" rel="noopener">
+            Test layout in EMI / EMC Lab ↗
+          </a>
+        )}
         {inSuite && (
           <a
             className="toLab"

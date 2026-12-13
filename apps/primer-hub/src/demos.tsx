@@ -24,6 +24,16 @@ const mark = (children: ReactNode) => (
 
 export const DEMOS: Demo[] = [
   {
+    slug: "emi-emc-lab",
+    title: "EMI / EMC Lab",
+    kind: "Lab",
+    summary: "Hunt down switching noise with a movable probe, quiet a cable and test immunity to transients.",
+    blurb: "Follow noise from a 12 V converter to the receiver. Compare spectra, try filters and shielding, and see how a layout change affects the switching loop.",
+    items: ["Conducted emissions", "Radiated emissions", "Near-field scan", "Transient immunity", "Before and after", "PCB layout import"],
+    url: "./emi-emc-lab/index.html",
+    logo: null,
+  },
+  {
     slug: "pcb-design-lab",
     title: "PCB Design Lab",
     kind: "Lab",
