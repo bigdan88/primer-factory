@@ -10,7 +10,7 @@ function download(name: string, text: string) {
   const a = document.createElement("a"); a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
-const GROUPS = ["Setup", "Power supply", "Meter", "Relays", "UART"] as const;
+const GROUPS = ["Setup", "Power supply", "Meter", "Relays", "AC mains", "UART"] as const;
 
 /** Pick a hardware kit, then prove each instrument works before a board goes on. */
 export function BringUpPage({ onResults, pkey, fx, seq, st, setSt, makeBench, running, log, goBench }: {

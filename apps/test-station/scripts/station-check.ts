@@ -2,18 +2,18 @@
  *  the right step, Abort works, and the bench is always made safe. Run: npm run check:station -w apps/test-station */
 import { readFileSync } from "fs";
 import { readFixture, defaultSequence, defaultStation, nominal, PSU_PRESETS, type Fault } from "../src/model";
-import { SimBench } from "../src/bench";
+import { SimBench, simBench, realBench } from "../src/bench";
 import { runSequence } from "../src/runner";
 import { defaultWiring, buildInterface, netlist, pinoutCsv, kicadNetlist, dividers } from "../src/wiring";
 import { KITS, applyKit, relayClashes } from "../src/kits";
-import { CHECKS, runCheck, relaysInUse, loopVolts, type Ctx } from "../src/bringup";
+import { CHECKS, runCheck, relaysInUse, loopVolts, acClashes, type Ctx } from "../src/bringup";
 import { yieldOf, perDay, pareto, valueOf, spreadOf, histogram, measuredSteps } from "../src/history";
 import type { Run, Result } from "../src/model";
 import { checkSerial, maskRegex, nextOp, initialOp, explain, priorRuns, pinHash, pinOk, seqVersion, type Op } from "../src/operator";
 import { STAGES, formatBuild, parseBuild, compareBuild, nextBuilds, checkProject, buildsOf, runProject, type Project } from "../src/projects";
-import { setupFlow, nextStep, missingLinks } from "../src/workflow";
+import { setupFlow, nextStep, missingLinks, isAllSim, needsBridge } from "../src/workflow";
 import { buildInterface } from "../src/wiring";
-import { ROLES, choices, applyChoice, currentChoice, linkOf, guide, testCommands, judge, diagnose, shareEquipment, matchPorts, serialRoles } from "../src/connect";
+import { ROLES, choices, applyChoice, currentChoice, linkOf, guide, testCommands, judge, diagnose, shareEquipment, matchPorts, serialRoles, judgeAc, acGuide, acReal } from "../src/connect";
 import { applyCal, fromPoints, dividerCal, calWarnings, describeCal, type Cal } from "../src/cal";
 
 let fails = 0;
@@ -173,7 +173,7 @@ const bring = async (station: typeof st, fault: Fault, answers = true) => {
   return { out, bench };
 };
 const bu = await bring(st, "none");
-ok(Object.values(bu.out).every((r) => r.status === "pass" || (r.id === "setup" && r.status === "warn") || (r.id === "relays" && r.status === "skip")), `every check passes on a good sim bench (${Object.values(bu.out).map((r) => `${r.id}:${r.status}`).join(" ")})`);
+ok(Object.values(bu.out).every((r) => r.status === "pass" || (r.id === "setup" && r.status === "warn") || ((r.id === "relays" || r.id === "ac-zero") && r.status === "skip")), `every check passes on a good sim bench (${Object.values(bu.out).map((r) => `${r.id}:${r.status}`).join(" ")})`);
 ok(/still on sim/.test(bu.out.setup.detail) && bu.out.relays.status === "skip", "setup warns that parts are on sim; no relays to click");
 ok(!!bu.out["meter-loop"].cal && Math.abs(bu.out["meter-loop"].cal!.cal.gain - 1) < 0.02, `loopback gain ≈ 1 (${bu.out["meter-loop"].detail})`);
 const buGain = await bring(st, "gain");
@@ -341,6 +341,78 @@ ok(f3[1].state === "warn" && f3[5].state === "done", "a sequence that can't fail
   // the setup checklist hears about a failed test
   const fl = flowOf({ st: usbSt, connected: { ...none, relay: true, uart: true }, conn: { relay: { status: "fail" } } });
   ok(fl[3].state === "warn" && /relay board isn't talking/.test(fl[3].detail), `a failed connection test makes Bench warn (${fl[3].detail})`);
+}
+
+/* ---------- AC mains: current clamp and voltage detection ---------- */
+{
+  const base = defaultStation(fx);
+  const acSt = { ...base, mains: { ...base.mains, link: "sim" as const }, ac: { clamp: { ...base.ac.clamp, link: "sim" as const }, sense: { ...base.ac.sense, link: "sim" as const } } };
+  const mainsSeq = { name: "mains", board: fx.board, stopOnFail: true, steps: [
+    { id: "a", kind: "interlock" as const, name: "Lid closed" },
+    { id: "b", kind: "mains" as const, name: "AC on", on: true },
+    { id: "c", kind: "acVolts" as const, name: "Mains live", on: true, min: 207, max: 253 },
+    { id: "d", kind: "acCurrent" as const, name: "Mains current", min: 0.02, max: 0.2 },
+    { id: "e", kind: "mains" as const, name: "AC off", on: false },
+    { id: "f", kind: "acVolts" as const, name: "Mains dead", on: false },
+  ] };
+  const hooks = (lines: string[]) => ({ log: (l: string) => lines.push(l), step() {}, prompt: async () => true });
+  const runOn = async (st: typeof acSt, fault: Fault = "none", bench?: ReturnType<typeof simBench>) => {
+    const lines: string[] = [];
+    const b = bench ?? simBench({ ...st, fault }, fx, (l) => lines.push(l));
+    return { run: await runSequence(mainsSeq, b, "AC1", hooks(lines), new AbortController().signal), lines, bench: b };
+  };
+  ok(isAllSim(acSt) && !isAllSim({ ...acSt, ac: { ...acSt.ac, sense: { ...acSt.ac.sense, link: "gpio" } } }), "mains on sim counts as all-simulated; a real detector doesn't");
+  ok(needsBridge({ ...base, meter: { ...base.meter, link: "scanner" }, ac: { ...base.ac, clamp: { ...base.ac.clamp, link: "daq" } } }) && needsBridge({ ...base, ac: { ...base.ac, sense: { ...base.ac.sense, link: "lan" } } }), "a clamp on the DAQ or a LAN mains meter needs the bridge");
+
+  const g = await runOn(acSt);
+  const val = (id: string) => g.run.results.find((r) => r.id === id);
+  ok(g.run.pass, `mains sequence passes on a good board (${g.run.results.map((r) => `${r.name}: ${r.status} ${r.value ?? ""}`).join("; ")})`);
+  ok(/reads live/.test(val("b")?.value ?? "") && /reads dead/.test(val("e")?.value ?? ""), "switching AC is read back: live after on, dead after off");
+  ok(Math.abs((val("c")?.num ?? 0) - 230) < 5 && val("c")?.unit === "V", `mains voltage in V rms (${val("c")?.value})`);
+  ok(Math.abs((val("d")?.num ?? 0) - 14 / 230) < 0.005 && /rms/.test(val("d")?.value ?? ""), `mains current from the clamp (${val("d")?.value})`);
+
+  const w = await runOn(acSt, "welded");
+  ok(!w.run.pass && w.run.results.find((r) => r.id === "e")?.status === "error" && /welded/.test(w.run.results.find((r) => r.id === "e")?.note ?? ""), "a welded contactor: AC off reads live and stops the run");
+  ok(w.run.results.some((r) => r.id === "ac-dead" && r.status === "error") && w.lines.some((l) => /DANGER/.test(l)), "after the run, mains still live is recorded and logged as a danger");
+  ok(explain(w.run, mainsSeq.steps)?.who === "station", "the operator is told it's a station problem, not the board");
+
+  const lidOpen = simBench(acSt, fx, () => {}); lidOpen.lidOpen = true;
+  const lo = await runOn(acSt, "none", lidOpen);
+  ok(!lo.run.pass && lo.run.results.length === 1 && !(await lidOpen.acSense())?.live, "lid open: the run stops and mains never comes on");
+
+  const noClamp = { ...acSt, ac: { ...acSt.ac, clamp: { ...acSt.ac.clamp, link: "none" as const } } };
+  const nc = await runOn(noClamp);
+  ok(nc.run.results.find((r) => r.id === "d")?.status === "error" && /No current clamp/.test(nc.run.results.find((r) => r.id === "d")?.note ?? ""), "a mains current step with no clamp is a station error");
+  const noSense = { ...acSt, ac: { ...acSt.ac, sense: { ...acSt.ac.sense, link: "none" as const } } };
+  const ns = await runOn(noSense);
+  ok(/Nothing senses mains/.test(ns.run.results.find((r) => r.id === "c")?.note ?? "") && !/reads/.test(ns.run.results.find((r) => r.id === "b")?.value ?? "x"), "no detection: the mains voltage step says so; AC on isn't read back");
+  const hot = { ...acSt, mains: { ...acSt.mains, volts: 120 } };
+  const h = await runOn(hot);
+  ok(h.run.results.find((r) => r.id === "c")?.status === "fail" && /too low/.test(explain(h.run, mainsSeq.steps)?.detail ?? ""), "120 V mains against 230 V limits fails, explained as too low");
+
+  // the real bench with the mains side on sim needs no instruments
+  const rb = realBench(acSt, fx, {}, () => {});
+  const r = await runOn(acSt, "none", rb as ReturnType<typeof simBench>);
+  ok(r.run.pass, "the real bench with the mains side simulated runs the mains sequence");
+  ok(Math.abs(await rb.acAmps()) < 0.01, "after the run the clamp reads about zero");
+
+  // the wizard and bring-up
+  ok(judgeAc(acSt, { amps: 0.001, sense: { live: false, volts: 0.4 } }).status === "pass", "wizard: dead and about 0 A passes");
+  ok(judgeAc(acSt, { amps: 0.001, sense: { live: true, volts: 231 } }).status === "warn", "wizard: live with nothing switched on warns");
+  ok(judgeAc(acSt, { amps: 0.3, sense: { live: false } }).status === "warn" && /zero the clamp/.test(judgeAc(acSt, { amps: 0.3, sense: { live: false } }).hints.join(" ")), "wizard: a clamp reading with AC off says to zero it");
+  ok(acGuide({ ...acSt, ac: { ...acSt.ac, clamp: { ...acSt.ac.clamp, link: "daq" } } }).some((t) => /live conductor only/.test(t)), "wizard: says to clamp one conductor");
+  ok(!acReal(acSt) && acReal({ ...acSt, mains: { ...acSt.mains, link: "relay" } }), "the wizard counts the mains side as real only when something is");
+  const daqSt = { ...acSt, meter: { ...acSt.meter, link: "scanner" as const }, ac: { clamp: { ...acSt.ac.clamp, link: "daq" as const, chan: acSt.meter.map[Object.keys(acSt.meter.map)[0]] }, sense: { ...acSt.ac.sense, link: "gpio" as const, gpio: acSt.relay.interlock } } };
+  const clashes = acClashes(daqSt);
+  ok(clashes.some((t) => /both the clamp and probe/.test(t)) && clashes.some((t) => /both the lid switch/.test(t)), `clashes: the clamp on a probe's channel, detection on the lid input (${clashes.length})`);
+  const zero = CHECKS.find((c) => c.id === "ac-zero")!;
+  const ctx = (bench: ReturnType<typeof simBench>): Ctx => ({ bench, st: acSt, fx, seq: mainsSeq, ask: async () => true, log: () => {}, probe: "" });
+  ok((await runCheck(zero, ctx(simBench(acSt, fx, () => {})))).status === "pass", "bring-up: with AC off, dead and about 0 A");
+  const stuck = simBench({ ...acSt, fault: "welded" }, fx, () => {}); await stuck.mains(true);
+  const zs = await runCheck(zero, ctx(stuck));
+  ok(zs.status === "fail" && /LIVE/.test(zs.detail), "bring-up: mains live with AC off fails with a warning");
+  ok(zero.skip(base, mainsSeq) != null, "bring-up: skipped with no clamp or detection");
+  ok(JSON.stringify(shareEquipment(daqSt, base, fx).ac) === JSON.stringify(daqSt.ac), "the clamp and detection settings are shared with every project");
 }
 
 process.exit(fails ? 1 : 0);

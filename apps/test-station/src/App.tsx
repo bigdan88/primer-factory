@@ -2,10 +2,10 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { View } from "./Lab";
 import { inSuite } from "@primer/kit";
 import {
-  readFixture, defaultSequence, defaultStation, newId, reportCsv, KINDS, PSU_PRESETS, METER_PRESETS, isGround,
+  readFixture, defaultSequence, defaultStation, newId, reportCsv, KINDS, PSU_PRESETS, METER_PRESETS, isGround, AC_DAQ_CMD, AC_DMM_CMD,
   type FixtureFile, type Sequence, type Station, type Step, type Kind, type Result, type Run, type Fault,
 } from "./model";
-import { SimBench, SerialLine, realBench, type Ports } from "./bench";
+import { SimBench, SerialLine, realBench, simBench, type Ports } from "./bench";
 import { runSequence, limitsOf } from "./runner";
 import { GEAR } from "./equipment";
 import { WiringPage } from "./WiringPage";
@@ -18,16 +18,16 @@ import { OperatorScreen, OperatorSetup } from "./OperatorScreen";
 import { ProjectPage, type NewProject } from "./ProjectPage";
 import { loadProjects, saveProjects, projectId, copySettings, removeSettings, formatBuild, type Project } from "./projects";
 import { TIP } from "./tips";
-import { setupFlow, nextStep, missingLinks, needsBridge, type FlowStep } from "./workflow";
+import { setupFlow, nextStep, missingLinks, needsBridge, isAllSim, type FlowStep } from "./workflow";
 import { buildInterface, defaultWiring, type Wiring } from "./wiring";
 import type { CheckResult } from "./bringup";
 import { ConnectWizard, type ConnResult } from "./ConnectWizard";
-import { shareEquipment, matchPorts, serialRoles, type Role, type PortId } from "./connect";
+import { shareEquipment, matchPorts, serialRoles, type Role, type PortId, type WizKey } from "./connect";
 
 const SAMPLE = `${import.meta.env.BASE_URL}samples/elkpi-fixture.json`;
 type LogLine = { t: number; text: string; kind: string };
 const usesSim = (st: Station) => st.psu.link === "sim" || st.meter.link === "sim" || st.relay.link === "sim" || st.uart.link === "sim";
-const allSim = (st: Station) => st.psu.link === "sim" && st.meter.link === "sim" && st.relay.link === "sim" && st.uart.link === "sim" && st.mains.link === "none";
+const allSim = isAllSim;
 
 function stored<T>(key: string, fallback: () => T): T {
   try { const v = localStorage.getItem(key); return v ? JSON.parse(v) as T : fallback(); } catch { return fallback(); }
@@ -45,7 +45,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
   const [error, setError] = useState("");
   const [ports, setPorts] = useState<Ports>({});
   const [wizard, setWizard] = useState(false);
-  const [conn, setConn] = useState<Partial<Record<Role, ConnResult>>>({});
+  const [conn, setConn] = useState<Partial<Record<WizKey, ConnResult>>>({});
   const [serial, setSerial] = useState("");
   const [lot, setLot] = useState(() => localStorage.getItem("ts.lot") ?? "");
   useEffect(() => { localStorage.setItem("ts.lot", lot); }, [lot]);
@@ -85,7 +85,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
     setSt({ ...defaultStation(p.fixture), ...stored<Partial<Station>>(`ts.bench.${p.id}`, () => ({})), fault: "none" });
     setOpCfg({ ...defaultOp(), ...stored<Partial<OpCfg>>(`ts.op.${p.id}`, () => ({})) });
     setBringup(stored<Record<string, CheckResult>>(`ts.bringup.${p.id}`, () => ({})));
-    setConn(stored<Partial<Record<Role, ConnResult>>>(`ts.conn.${p.id}`, () => ({})));
+    setConn(stored<Partial<Record<WizKey, ConnResult>>>(`ts.conn.${p.id}`, () => ({})));
     setLive([]); setLast(null); setRuns([]); setError("");
   };
   useEffect(() => {
@@ -139,7 +139,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
     abort.current = ac;
     setRunning(true); setLive([]); setLast(null); setLog([]);
     try {
-      const bench = allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog);
+      const bench = allSim(st) ? simBench(st, fx, addLog) : realBench(st, fx, ports, addLog);
       if (locked && bench instanceof SimBench) bench.lidOpen = !simLid;
       const run = await runSequence(seq, bench, sn.trim(), {
         log: addLog,
@@ -197,7 +197,7 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
     const pick = (): Fault => { const r = Math.random(); return r < 0.06 ? "rail" : r < 0.09 ? "current" : r < 0.12 ? "uart" : r < 0.16 ? "gain" : "none"; };
     const quiet = { log: () => {}, step: () => {}, prompt: async () => true, cal: (p: string) => st.meter.cal?.[p] };
     const one = async (sn: string, fault: Fault) => {
-      const r = await runSequence(seq, new SimBench(fx, fault, () => {}), sn, quiet, signal);
+      const r = await runSequence(seq, simBench({ ...st, fault }, fx, () => {}), sn, quiet, signal);
       await saveRun({ ...r, id: newId(), board: fx.board, ...tags(), lot: lotName, sequence: seq.name, seqVer: ver, sim: true });
       return r;
     };
@@ -322,13 +322,13 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
         {view === "sequence" && seq && fx && <SequencePage seq={seq} setSeq={setSeq} fx={fx} running={running} />}
         {view === "wiring" && fx && seq && <WiringPage fx={fx} seq={seq} st={st} setSt={setSt} />}
         {view === "bringup" && fx && seq && <BringUpPage onResults={setBringup} pkey={pid} fx={fx} seq={seq} st={st} setSt={setSt} running={running} goBench={() => setView("bench")}
-          log={(t, k) => addLog(t, k)} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />}
+          log={(t, k) => addLog(t, k)} makeBench={() => (allSim(st) ? simBench(st, fx, addLog) : realBench(st, fx, ports, addLog))} />}
         {view === "history" && fx && <HistoryPage pkey={pid} name={project?.name ?? fx.board} fx={fx} version={saved} canDemo={allSim(st) && !!seq} demo={demoBatch} />}
         {view === "bench" && fx && seq && wizard && <ConnectWizard st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
           makeBench={(log) => realBench(st, fx, ports, log)} results={conn} setResult={(r, v) => setConn((c) => { const n = { ...c }; if (v) n[r] = v; else delete n[r]; return n; })}
           share={projects.length > 1 ? shareBench : undefined} close={() => setWizard(false)} goBringup={() => { setWizard(false); setView("bringup"); }} />}
         {view === "bench" && fx && seq && !wizard && <BenchPage st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect} openWizard={() => setWizard(true)}
-          cal={<CalPanel st={st} setSt={setSt} fx={fx} seq={seq} running={running} makeBench={() => (allSim(st) ? new SimBench(fx, st.fault, addLog) : realBench(st, fx, ports, addLog))} />} />}
+          cal={<CalPanel st={st} setSt={setSt} fx={fx} seq={seq} running={running} makeBench={() => (allSim(st) ? simBench(st, fx, addLog) : realBench(st, fx, ports, addLog))} />} />}
         {nextBar}
         {error && <div className="lab-error ts-error" onClick={() => setError("")}>{error} <small>(click to close)</small></div>}
         {askBox}
@@ -372,7 +372,9 @@ export function TestStation({ view, setView, locked, setLocked, onFlow, onTour }
             <Gear name="Meter" link={st.meter.link} ok={st.meter.link === "sim" || st.meter.link === "scanner" || st.meter.link === "dmm-mux" || !!ports.meter} detail={st.meter.link === "numato" ? "Numato ADC" : METER_PRESETS[st.meter.preset]?.name} />
             <Gear name="Relays" link={st.relay.link} ok={st.relay.link === "sim" || !!ports.relay} detail={st.relay.link === "numato" ? "Numato USB relay" : ""} />
             <Gear name="Board UART" link={st.uart.link} ok={st.uart.link === "sim" || !!ports.uart} detail={st.uart.link === "serial" ? `${st.uart.baud} baud` : ""} />
-            <Gear name="AC mains" link={st.mains.link} ok detail={st.mains.link === "relay" ? `contactor on relay ${st.mains.relay}` : st.mains.link === "lan" ? `AC source @ ${st.mains.host}` : "not used"} />
+            <Gear name="AC mains" link={st.mains.link} ok detail={st.mains.link === "relay" ? `contactor on relay ${st.mains.relay}` : st.mains.link === "lan" ? `AC source @ ${st.mains.host}` : st.mains.link === "sim" ? "" : "not used"} />
+            {st.ac.clamp.link !== "none" && <Gear name="Current clamp" link={st.ac.clamp.link} ok detail={st.ac.clamp.link === "daq" ? `DAQ channel ${st.ac.clamp.chan}` : st.ac.clamp.link === "lan" ? `@ ${st.ac.clamp.host}` : ""} />}
+            {st.ac.sense.link !== "none" && <Gear name="Mains detect" link={st.ac.sense.link} ok={st.ac.sense.link !== "gpio" || st.relay.link === "sim" || !!ports.relay} detail={st.ac.sense.link === "gpio" ? `GPIO ${st.ac.sense.gpio}` : st.ac.sense.link === "lan" ? `@ ${st.ac.sense.host}` : ""} />}
           </ul>
           {sim && <p className="ts-note ts-pad">Anything on <b>sim</b> is simulated: a pretend board that answers like a good one, unless you pick a fault on the Run page.</p>}
         </section>
@@ -432,7 +434,7 @@ function RunPage({ seq, live, current, running, last, log, logBox, serial, setSe
       {sim && (
         <div className="ts-fault">
           <span data-tip={TIP.simFaults}>Simulated board:</span>
-          {([["none", "good board"], ["rail", "1V8 rail low"], ["current", "short on the supply"], ["uart", "firmware silent"], ["gain", "meter reads 7 % high on 3V3A"]] as [Fault, string][]).map(([k, label]) => (
+          {([["none", "good board"], ["rail", "1V8 rail low"], ["current", "short on the supply"], ["uart", "firmware silent"], ["gain", "meter reads 7 % high on 3V3A"], ...(seq.steps.some((x) => x.kind === "mains") ? [["welded", "mains contactor welded"]] : [])] as [Fault, string][]).map(([k, label]) => (
             <button key={k} className={fault === k ? "on" : ""} disabled={running} onClick={() => setFault(k)} data-tip={TIP.fault[k]}>{label}</button>
           ))}
         </div>
@@ -478,7 +480,7 @@ function SequencePage({ seq, setSeq, fx, running }: { seq: Sequence; setSeq: (s:
   const add = (kind: Kind) => {
     const base: Step = { id: newId(), kind, name: KINDS.find((k) => k.kind === kind)!.label };
     const extra: Partial<Step> = kind === "psu" ? { ch: 1, volts: 5, amps: 0.5, on: true } : kind === "wait" ? { ms: 200 } : kind === "uart" ? { send: "", expect: "OK", ms: 1000 }
-      : kind === "measure" ? { probe: fx.probes[0]?.name } : kind === "relay" ? { ch: 0, on: true } : kind === "mains" ? { on: true } : kind === "current" ? { ch: 1 } : kind === "prompt" ? { text: "Is the LED on?" } : {};
+      : kind === "measure" ? { probe: fx.probes[0]?.name } : kind === "relay" ? { ch: 0, on: true } : kind === "mains" ? { on: true } : kind === "acVolts" ? { on: true } : kind === "acCurrent" ? { min: 0.01, max: 1 } : kind === "current" ? { ch: 1 } : kind === "prompt" ? { text: "Is the LED on?" } : {};
     setSeq({ ...seq, steps: [...seq.steps, { ...base, ...extra }] });
   };
   const numIn = (v: number | undefined, on: (n: number | undefined) => void, w = 64, step = 0.01, tip?: string) =>
@@ -514,6 +516,9 @@ function SequencePage({ seq, setSeq, fx, running }: { seq: Sequence; setSeq: (s:
                 {s.kind === "relay" && <>relay {numIn(s.ch, (n) => set(i, { ch: n }), 44, 1)}
                   <select value={s.on ? "on" : "off"} onChange={(e) => set(i, { on: e.target.value === "on" })}><option value="on">on</option><option value="off">off</option></select></>}
                 {s.kind === "mains" && <select value={s.on ? "on" : "off"} onChange={(e) => set(i, { on: e.target.value === "on" })}><option value="on">AC on (needs the lid shut)</option><option value="off">AC off</option></select>}
+                {s.kind === "acCurrent" && <>{numIn(s.min, (n) => set(i, { min: n }), 64, 0.01, TIP.limits)} to {numIn(s.max, (n) => set(i, { max: n }), 64, 0.01, TIP.limits)} A rms</>}
+                {s.kind === "acVolts" && <><select value={s.on === false ? "dead" : "live"} onChange={(e) => set(i, { on: e.target.value === "live" })}><option value="live">expect live</option><option value="dead">expect dead</option></select>
+                  {s.on !== false && <>{numIn(s.min, (n) => set(i, { min: n }), 64, 1, TIP.acLimits)} to {numIn(s.max, (n) => set(i, { max: n }), 64, 1, TIP.acLimits)} V rms</>}</>}
                 {s.kind === "uart" && <>send <input className="ts-txt" value={s.send ?? ""} placeholder="(just listen)" data-tip={TIP.send} onChange={(e) => set(i, { send: e.target.value })} />
                   expect <input className="ts-txt" value={s.expect ?? ""} onChange={(e) => set(i, { expect: e.target.value })} data-tip={TIP.expect} />
                   within {numIn(s.ms, (n) => set(i, { ms: n }), 64, 100, TIP.within)} ms</>}
@@ -544,13 +549,14 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal, openWizard 
   connect: (w: keyof Ports, baud: number) => void; disconnect: (w: keyof Ports) => void; openWizard: () => void;
 }) {
   const up = <K extends keyof Station>(k: K, patch: Partial<Station[K]>) => setSt({ ...st, [k]: { ...(st[k] as object), ...patch } });
+  const acUp = <K extends keyof Station["ac"]>(k: K, patch: Partial<Station["ac"][K]>) => setSt({ ...st, ac: { ...st.ac, [k]: { ...st.ac[k], ...patch } } });
   const serialBtn = (w: keyof Ports, baud: number) => ports[w]
     ? <button className="lab-open small on" onClick={() => disconnect(w)}>Disconnect</button>
     : <button className="lab-open small" onClick={() => connect(w, baud)}>Connect…</button>;
-  const needsBridge = st.psu.link === "lan" || st.meter.link === "scanner" || st.meter.link === "dmm-mux" || st.mains.link === "lan";
+  const bridgeNeeded = needsBridge(st);
   const [bridgeOk, setBridgeOk] = useState<boolean | null>(null);
   const ping = () => fetch(`${st.bridge.replace(/\/$/, "")}/ping`).then((r) => setBridgeOk(r.ok)).catch(() => setBridgeOk(false));
-  useEffect(() => { if (needsBridge) ping(); }, [needsBridge, st.bridge]);
+  useEffect(() => { if (bridgeNeeded) ping(); }, [bridgeNeeded, st.bridge]);
   const probes = useMemo(() => fx.probes.filter((p) => !isGround(p.net)), [fx]);
 
   return (
@@ -613,18 +619,38 @@ function BenchPage({ st, setSt, fx, ports, connect, disconnect, cal, openWizard 
         <section className="panel">
           <div className="panel-head"><h3>AC mains</h3></div>
           <div className="lab-body">
-            <Row label="Switch" tip="How AC mains reaches the board: a contactor on a relay (cut by the lid switch in hardware), or a programmable AC source over LAN."><select value={st.mains.link} onChange={(e) => up("mains", { link: e.target.value as Station["mains"]["link"] })}><option value="none">not used</option><option value="relay">contactor on a relay</option><option value="lan">programmable AC source (bridge)</option></select></Row>
+            <Row label="Switch" tip={TIP.mainsSwitch}><select value={st.mains.link} onChange={(e) => up("mains", { link: e.target.value as Station["mains"]["link"] })}><option value="none">not used</option><option value="sim">sim</option><option value="relay">contactor on a relay</option><option value="lan">programmable AC source (bridge)</option></select></Row>
             {st.mains.link === "relay" && <Row label="Relay"><input className="ts-num" type="number" value={st.mains.relay} onChange={(e) => up("mains", { relay: +e.target.value })} /></Row>}
             {st.mains.link === "lan" && <>
               <Row label="Address"><input className="ts-txt" value={st.mains.host} onChange={(e) => up("mains", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.mains.port} onChange={(e) => up("mains", { port: +e.target.value })} /></Row>
-              <Row label="Volts"><input className="ts-num" type="number" value={st.mains.volts} onChange={(e) => up("mains", { volts: +e.target.value })} /></Row>
               <Row label="On"><textarea rows={2} value={st.mains.on} onChange={(e) => up("mains", { on: e.target.value })} /></Row>
               <Row label="Off"><textarea rows={1} value={st.mains.off} onChange={(e) => up("mains", { off: e.target.value })} /></Row></>}
-            <p className="ts-note ts-warn">The lid switch must cut the contactor coil in hardware. The software check is a second line, not the first. Feed the board through an isolation transformer and an RCD.</p>
+            {st.mains.link !== "none" && <Row label="Nominal" tip={TIP.mainsVolts}><input className="ts-num" type="number" value={st.mains.volts} onChange={(e) => up("mains", { volts: +e.target.value })} /> V rms</Row>}
+
+            <h4 className="ts-sub">Current clamp</h4>
+            <Row label="Reads on" tip={TIP.clamp}><select value={st.ac.clamp.link} onChange={(e) => { const link = e.target.value as Station["ac"]["clamp"]["link"]; acUp("clamp", { link, ...(link === "daq" ? { cmd: AC_DAQ_CMD } : link === "lan" && st.ac.clamp.cmd === AC_DAQ_CMD ? { cmd: AC_DMM_CMD } : {}) }); }}>
+              <option value="none">not used</option><option value="sim">sim</option><option value="daq" disabled={st.meter.link !== "scanner"}>a spare DAQ channel{st.meter.link !== "scanner" ? " (needs the DAQ scanner)" : ""}</option><option value="lan">a DMM or power meter on the LAN (bridge)</option></select></Row>
+            {st.ac.clamp.link === "daq" && <Row label="Channel"><input className="ts-num" value={st.ac.clamp.chan} onChange={(e) => acUp("clamp", { chan: e.target.value.trim() })} /><em className="ts-note">on the DAQ at {st.meter.host}; not a probe's channel</em></Row>}
+            {st.ac.clamp.link === "lan" && <Row label="Address"><input className="ts-txt" value={st.ac.clamp.host} onChange={(e) => acUp("clamp", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.ac.clamp.port} onChange={(e) => acUp("clamp", { port: +e.target.value })} /></Row>}
+            {(st.ac.clamp.link === "daq" || st.ac.clamp.link === "lan") && <>
+              <Row label="Query" tip={TIP.clampCmd}><input className="ts-txt wide" value={st.ac.clamp.cmd} onChange={(e) => acUp("clamp", { cmd: e.target.value })} /></Row>
+              <Row label="A per V" tip={TIP.aPerV}><input className="ts-num" type="number" step="any" min={0} value={st.ac.clamp.aPerV} onChange={(e) => acUp("clamp", { aPerV: +e.target.value })} /><em className="ts-note">{st.ac.clamp.aPerV > 0 ? `${+(1000 / st.ac.clamp.aPerV).toPrecision(3)} mV per A` : "set the clamp's ratio"}</em></Row></>}
+            {st.ac.clamp.link !== "none" && <p className="ts-note">Clamp <b>one</b> conductor (live) after the contactor. Around the whole cord, live and neutral cancel and it reads zero.</p>}
+
+            <h4 className="ts-sub">Voltage detection</h4>
+            <Row label="Sensed by" tip={TIP.sense}><select value={st.ac.sense.link} onChange={(e) => acUp("sense", { link: e.target.value as Station["ac"]["sense"]["link"] })}>
+              <option value="none">not used</option><option value="sim">sim</option><option value="gpio">AC-present module on a relay-board input</option><option value="lan">a mains-rated meter on the LAN (bridge)</option></select></Row>
+            {st.ac.sense.link === "gpio" && <Row label="GPIO input"><input className="ts-num" type="number" min={0} value={st.ac.sense.gpio} onChange={(e) => acUp("sense", { gpio: +e.target.value })} /><em className="ts-note">reads 1 when live{st.ac.sense.gpio === st.relay.interlock ? "; it's the lid switch's input, pick another" : ""}</em></Row>}
+            {st.ac.sense.link === "lan" && <>
+              <Row label="Address"><input className="ts-txt" value={st.ac.sense.host} onChange={(e) => acUp("sense", { host: e.target.value })} /> : <input className="ts-num" type="number" value={st.ac.sense.port} onChange={(e) => acUp("sense", { port: +e.target.value })} /></Row>
+              <Row label="Query"><input className="ts-txt wide" value={st.ac.sense.cmd} onChange={(e) => acUp("sense", { cmd: e.target.value })} /></Row>
+              <Row label="Dead below" tip={TIP.deadBelow}><input className="ts-num" type="number" min={0} value={st.ac.sense.deadBelow} onChange={(e) => acUp("sense", { deadBelow: +e.target.value })} /> V rms</Row></>}
+            {st.ac.sense.link !== "none" && <p className="ts-note">With detection set up, every AC on is checked live and every AC off dead, and after a run that used mains the station checks it's dead again.</p>}
+            <p className="ts-note ts-warn">The lid switch must cut the contactor coil in hardware. The software checks are a second line, not the first. Feed the board through an isolation transformer and an RCD. Anything wired to mains must be rated for it (CAT II 300 V or better).</p>
           </div>
         </section>
 
-        {needsBridge && (
+        {bridgeNeeded && (
           <section className="panel">
             <div className="panel-head"><h3>Bridge</h3><span className={`ts-chip ${bridgeOk ? "pass" : bridgeOk === false ? "fail" : ""}`}>{bridgeOk ? "running" : bridgeOk === false ? "not found" : "…"}</span></div>
             <div className="lab-body">

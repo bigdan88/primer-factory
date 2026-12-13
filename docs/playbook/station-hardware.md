@@ -22,7 +22,7 @@ The station is bought once and shared by every project; each new board design ad
 | Per test point: one probe and one receptacle | $3–7 |
 | Example: Elk Pi, 10 test points | $100–220 |
 
-Mains-powered boards add $400–900 of safety hardware, once. Prices are US dollars before tax and shipping. Instrument and probe prices come from distributor listings (linked in each section); other items are estimates marked "est.". Raspberry Pi prices rose sharply in 2026 with memory shortages.
+Mains-powered boards add $500–1,350 of safety and measurement hardware, once. Prices are US dollars before tax and shipping. Instrument and probe prices come from distributor listings (linked in each section); other items are estimates marked "est.". Raspberry Pi prices rose sharply in 2026 with memory shortages.
 
 ## Built for many projects
 
@@ -157,8 +157,10 @@ Skip this section if your boards run only from the bench supply. For boards that
 | Isolated USB-UART adapter | 1 | Replaces the FTDI cable when the board's logic is mains-referenced | $30–60 est. |
 | Grounded metal or polycarbonate enclosure for the mains parts, with DIN rail | 1 | Keeps live parts out of reach | $60–150 est. |
 | Warning labels and a station light | 1 set | Shows when mains is live | $20 est. |
+| AC current clamp with a voltage output (mV per A, BNC), with a low range for a few amps | 1 | Measures what the board draws from mains; read on a spare DAQ channel or a DMM. Clamp the live conductor only | $100–400 est. |
+| AC-present input module (optoisolated, rated for your mains voltage), on a relay-board GPIO input | 1 | Tells the station mains really came on and really went off, so a welded contactor is caught before the lid opens | $20–60 est. |
 
-A programmable AC source (Chroma 61500 or ITECH IT7300 series) replaces the transformer and contactor when you need set voltage, frequency or input-power readings; budget several thousand dollars.
+A programmable AC source (Chroma 61500 or ITECH IT7300 series) replaces the transformer and contactor when you need set voltage, frequency or input-power readings; budget several thousand dollars. An AC power meter with LAN can stand in for both the clamp and the detection module, giving V rms and A rms in one box. A mains-rated LAN DMM (CAT II 300 V or better, fused leads) across live and neutral also works as detection, with the voltage as well.
 
 ## Storage
 

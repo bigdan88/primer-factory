@@ -17,11 +17,15 @@ export interface Bench {
   /** the supply's own voltage readback */
   psuV(ch: number): Promise<number>;
   /** send one command to an instrument and return its reply ("" for a SCPI command without "?") */
-  raw(target: "psu" | "meter" | "relay", cmd: string): Promise<string>;
+  raw(target: Target, cmd: string): Promise<string>;
   measure(probe: string): Promise<number>;
   relay(ch: number, on: boolean): Promise<void>;
   interlock(): Promise<boolean>;
   mains(on: boolean): Promise<void>;
+  /** the current clamp's reading, A rms (throws when no clamp is set up) */
+  acAmps(): Promise<number>;
+  /** is mains live at the board, and its V rms when the sensor measures it; null when nothing senses it */
+  acSense(): Promise<AcState | null>;
   uartSend(line: string): Promise<void>;
   /** wait for a received line matching re; resolves the line, or null on timeout */
   uartExpect(re: RegExp, ms: number, signal?: AbortSignal): Promise<string | null>;
@@ -29,6 +33,8 @@ export interface Bench {
   /** everything off: called after every run, pass, fail or abort */
   safe(): Promise<void>;
 }
+export type Target = "psu" | "meter" | "relay" | "clamp" | "sense";
+export interface AcState { live: boolean; volts?: number }
 export type Log = (line: string, kind?: "tx" | "rx" | "info" | "warn") => void;
 
 const sleep = (ms: number, signal?: AbortSignal) => new Promise<void>((res, rej) => {
@@ -169,7 +175,9 @@ export class SimBench implements Bench {
   loopProbe = "";
   /** bring-up: the lid is open */
   lidOpen = false;
-  constructor(private fx: FixtureFile, private fault: Station["fault"], private log: Log) {}
+  /** a welded contactor: once mains has been on, it stays live whatever the switch says */
+  private stuckLive = false;
+  constructor(private fx: FixtureFile, private fault: Station["fault"], private log: Log, private opt: SimOptions = {}) {}
   private noise() { this.seed = (this.seed * 16807) % 2147483647; return (this.seed / 2147483647 - 0.5) * 2; }
   private alive() {
     const c = this.ch.get(1);
@@ -193,9 +201,11 @@ export class SimBench implements Bench {
     return ch === 1 && this.alive() ? 0.118 + this.noise() * 0.004 : 0.0003;
   }
   async psuV(ch: number) { await sleep(30); const c = this.ch.get(ch); return c?.on ? c.v * (1 + this.noise() * 0.0005) : Math.abs(this.noise()) * 0.002; }
-  async raw(target: "psu" | "meter" | "relay", cmd: string) {
+  async raw(target: Target, cmd: string) {
     this.log(cmd, "tx");
-    const r = /^\*IDN\?/i.test(cmd) ? `SIMULATED,${target.toUpperCase()},0,1.0` : /^ver$/i.test(cmd) ? "SIM1.0" : cmd.includes("?") ? "0" : "";
+    const live = this.mainsOn || this.stuckLive;
+    const ac = target === "sense" && /VOLT:AC/i.test(cmd) ? (live ? this.mainsV() : 0.4).toFixed(2) : target === "clamp" && /VOLT:AC/i.test(cmd) ? (this.amps() / 100).toFixed(5) : null;
+    const r = ac ?? (/^\*IDN\?/i.test(cmd) ? `SIMULATED,${target.toUpperCase()},0,1.0` : /^ver$/i.test(cmd) ? "SIM1.0" : /^gpio read/i.test(cmd) && target === "sense" ? (live ? "1" : "0") : cmd.includes("?") || /^gpio read/i.test(cmd) ? "0" : "");
     if (r) this.log(r, "rx");
     return r;
   }
@@ -219,7 +229,27 @@ export class SimBench implements Bench {
   }
   async relay(ch: number, on: boolean) { on ? this.relays.add(ch) : this.relays.delete(ch); this.log(`relay ${ch} ${on ? "on" : "off"}`, "tx"); }
   async interlock() { await sleep(20); return !this.lidOpen; }
-  async mains(on: boolean) { this.mainsOn = on; this.log(`AC mains ${on ? "ON" : "OFF"}`, "tx"); }
+  async mains(on: boolean) {
+    if (this.opt.mains === false) throw new Error("No AC mains switch is set up on the Bench page.");
+    this.setMains(on);
+    this.log(`AC mains ${on ? "ON" : "OFF"}`, "tx");
+  }
+  /** what the contactor's contacts do; the real bench calls it too, so the simulated sensors follow real switching */
+  setMains(on: boolean) { if (on && this.fault === "welded") this.stuckLive = true; this.mainsOn = on; }
+  private mainsV() { return (this.opt.mainsV ?? 230) * (1 + this.noise() * 0.01); }
+  /** a pretend board on mains: about 14 W through its own supply */
+  private amps() { return this.mainsOn || this.stuckLive ? (14 / (this.opt.mainsV ?? 230)) * (1 + this.noise() * 0.02) : Math.abs(this.noise()) * 0.002; }
+  async acAmps() {
+    if (this.opt.clamp === false) throw new Error("No current clamp is set up on the Bench page.");
+    await sleep(40);
+    return this.amps();
+  }
+  async acSense() {
+    if (this.opt.sense === false) return null;
+    await sleep(20);
+    const live = this.mainsOn || this.stuckLive;
+    return { live, volts: live ? this.mainsV() : Math.abs(this.noise()) * 0.5 };
+  }
   async uartSend(line: string) {
     this.log(line, "tx");
     if (this.loopback) { this.rx.push(line); return; }
@@ -244,13 +274,20 @@ export class SimBench implements Bench {
   }
 }
 
+export interface SimOptions { mainsV?: number; mains?: boolean; clamp?: boolean; sense?: boolean }
+/** The simulator, told which mains parts this station has. */
+export const simBench = (st: Station, fx: FixtureFile, log: Log) => new SimBench(fx, st.fault, log, {
+  mainsV: st.mains.volts, mains: st.mains.link !== "none", clamp: (st.ac?.clamp.link ?? "none") !== "none", sense: (st.ac?.sense.link ?? "none") !== "none",
+});
+
 /* ---------- the real bench ---------- */
 
 export interface Ports { psu?: Line; meter?: Line; relay?: Line; uart?: Line }
 
 /** A bench made of real instruments, with the simulator standing in for any left on "sim". */
 export function realBench(st: Station, fx: FixtureFile, ports: Ports, log: Log): Bench {
-  const sim = new SimBench(fx, st.fault, log);
+  const sim = simBench(st, fx, log);
+  const ac = st.ac ?? { clamp: { link: "none" }, sense: { link: "none" } } as Station["ac"];
   const need = (l: Line | undefined, what: string) => { if (!l) throw new Error(`${what} isn't connected. Connect it on the Bench page.`); return l; };
 
   const psu = async (cmd: string, query = false) => {
@@ -283,6 +320,9 @@ export function realBench(st: Station, fx: FixtureFile, ports: Ports, log: Log):
     psuV: async (ch) => (st.psu.link === "sim" ? sim.psuV(ch) : num(await psu(fill(st.psu.measV, { ch }), true))),
     async raw(target, cmd) {
       const q = cmd.includes("?");
+      if (target === "clamp") return ac.clamp.link === "sim" || ac.clamp.link === "none" ? sim.raw(target, cmd) : ac.clamp.link === "daq" ? scpiBridge(st.bridge, st.meter.host, st.meter.port, cmd, q, log) : scpiBridge(st.bridge, ac.clamp.host, ac.clamp.port, cmd, q, log);
+      if (target === "sense") return ac.sense.link === "lan" ? scpiBridge(st.bridge, ac.sense.host, ac.sense.port, cmd, q, log)
+        : ac.sense.link === "gpio" && st.relay.link !== "sim" ? numato(need(ports.relay, "The relay board"), cmd, log) : sim.raw(target, cmd);
       if (target === "psu") return st.psu.link === "sim" ? sim.raw(target, cmd) : psu(cmd, q);
       if (target === "relay") return st.relay.link === "sim" ? sim.raw(target, cmd) : numato(need(ports.relay, "The relay board"), cmd, log);
       if (st.meter.link === "sim") return sim.raw(target, cmd);
@@ -311,8 +351,27 @@ export function realBench(st: Station, fx: FixtureFile, ports: Ports, log: Log):
     async mains(on) {
       const m = st.mains;
       if (m.link === "none") throw new Error("No AC mains switch is set up on the Bench page.");
+      if (m.link === "sim") return sim.mains(on);
+      sim.setMains(on); // simulated sensors follow the real switch
       if (m.link === "relay") return relayBoard(m.relay, on);
       for (const c of fill(on ? m.on : m.off, { v: m.volts }).split("\n").filter(Boolean)) await scpiBridge(st.bridge, m.host, m.port, c, false, log);
+    },
+    async acAmps() {
+      const c = ac.clamp;
+      if (c.link === "none" || c.link === "sim") return sim.acAmps();
+      if (c.link === "daq" && st.meter.link !== "scanner") throw new Error("The clamp is set to a DAQ channel, but the meter isn't a DAQ scanner. Pick the clamp's link again on the Bench page.");
+      const reading = num(await bench.raw("clamp", fill(c.cmd, { chan: c.chan })));
+      return Math.abs(reading) * c.aPerV;
+    },
+    async acSense() {
+      const s = ac.sense;
+      if (s.link === "none" || s.link === "sim") return sim.acSense();
+      if (s.link === "gpio") {
+        if (st.relay.link === "sim") return sim.acSense();
+        return { live: (await bench.raw("sense", `gpio read ${s.gpio}`)).trim() === "1" };
+      }
+      const v = Math.abs(num(await bench.raw("sense", s.cmd)));
+      return { live: v >= s.deadBelow, volts: v };
     },
     uartSend: (s) => (st.uart.link === "sim" ? sim.uartSend(s) : sendLine(s)),
     async uartExpect(re, ms, signal) {

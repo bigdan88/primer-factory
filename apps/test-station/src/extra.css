@@ -498,3 +498,7 @@ kbd { font: 600 11px var(--font-mono); padding: 1px 5px; border: 1px solid var(-
 .ts-wiz-role, .ts-wiz-done { display: flex; flex-direction: column; gap: 16px; }
 .ts-wiz-end { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
 .ts-wiz-end .ts-big { padding: 10px 16px; font-size: 13px; }
+
+/* Bench page: sub-headings inside a panel (AC mains: clamp, detection) */
+.ts-sub { margin: 12px 0 2px; font: 700 11px var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.ts-wiz-card.off { opacity: .5; cursor: not-allowed; }
