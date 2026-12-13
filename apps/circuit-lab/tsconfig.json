@@ -1,4 +1,5 @@
 {
   "extends": "../../packages/kit/tsconfig.json",
+  "compilerOptions": { "allowImportingTsExtensions": true },
   "include": ["src", "../../packages/kit/src"]
 }

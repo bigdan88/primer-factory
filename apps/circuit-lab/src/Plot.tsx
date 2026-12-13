@@ -10,7 +10,7 @@ function fmt(v: number, unit: string) {
   if (Math.abs(v) < 0.1) return +(v * 1000).toPrecision(3) + " m" + unit;
   return +v.toPrecision(4) + " " + unit;
 }
-export function download(data: string, name: string, type: string) {
+export function download(data: BlobPart, name: string, type: string) {
   const href = URL.createObjectURL(new Blob([data], { type }));
   const link = document.createElement("a");
   link.href = href;
@@ -247,7 +247,9 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
           <div className="stats">
             {stats.map(([label, value]) => (
               <div key={label}>
-                <small>{b ? "B" : "A"} · {label}</small>
+                <small>
+                  {b ? "B" : "A"} · {label}
+                </small>
                 <b>{value}</b>
               </div>
             ))}

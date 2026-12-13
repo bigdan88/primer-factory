@@ -212,21 +212,21 @@ body:has(.circuit) {
   border-inline: 1px solid var(--line);
 }
 .canvas-scroll {
-  overflow: auto;
+  overflow: hidden;
   position: relative;
   background-color: color-mix(in srgb, var(--wash) 46%, var(--card));
   background-image:
     linear-gradient(color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px),
     linear-gradient(90deg, color-mix(in srgb, var(--ink) 7%, transparent) 1px, transparent 1px);
-  background-size: 21px 21px;
-  background-position: center;
 }
 .sheet {
   display: block;
   user-select: none;
   font-family: var(--technical);
-  min-width: 570px;
-  min-height: 260px;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
 }
 .sheet .element,
 .sheet .port {
@@ -727,9 +727,7 @@ body:has(.circuit) {
     min-width: 0;
     min-height: 0;
   }
-  .canvas-scroll {
-    background-size: 14px 14px;
-  }
+
   .sheet .labels {
     font-size: 19px;
   }

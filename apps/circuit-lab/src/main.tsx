@@ -7,6 +7,8 @@ import { simulate } from "./solver";
 import { PartArt } from "./Symbols";
 import { Library } from "./Library";
 import { Bench } from "./Bench";
+import type { View } from "./viewport";
+import { Export } from "./Export";
 import { Plot } from "./Plot";
 import "./circuit.css";
 import "./workbench.css";
@@ -205,6 +207,7 @@ function App() {
   const help = useRef<HTMLDialogElement>(null);
   const lastEdit = useRef({ key: "", time: 0 });
   const [session, reset] = useState(0);
+  const camera = useRef<View>();
   const p = d.parts.find((o) => o.id === selected);
   const result = useMemo(() => simulate(d, cycles, startup), [d, cycles, startup]);
   useEffect(() => {
@@ -225,6 +228,7 @@ function App() {
     set(clean(newDesign));
   }
   function load(newDesign: Design) {
+    camera.current = undefined;
     change(newDesign);
     select(newDesign.focus);
     reset((v) => v + 1);
@@ -234,6 +238,7 @@ function App() {
     const target = (undo ? prev : next).current.pop();
     if (!target) return;
     (undo ? next : prev).current.push(d);
+    if (target.name !== d.name) camera.current = undefined;
     set(target);
     if (!target.parts.some((o) => o.id === selected)) select(target.focus);
     reset((v) => v + 1);
@@ -296,6 +301,7 @@ function App() {
             <Icon name="loop" />
             Reset
           </button>
+          <Export d={d} />
         </div>
         <div className="history">
           <button onClick={() => travel(true)} disabled={!prev.current.length} title="Undo" aria-label="Undo">
@@ -313,7 +319,7 @@ function App() {
         </a>
         <ThemeButton dark={dark} change={setDark} />
       </header>
-      <Bench key={session} d={d} selected={selected} select={select} change={change} result={result}>
+      <Bench key={session} camera={camera} d={d} selected={selected} select={select} change={change} result={result}>
         <Inspector key={p?.id} p={p} d={d} change={change} remove={remove} rotate={rotate} />
         <Plot
           d={d}
@@ -334,6 +340,15 @@ function App() {
           Choose a starter or a blank sheet. Drag a part onto the grid, or click to place it automatically. Select it to
           edit, press R to rotate, or Delete to remove. Changes save in this browser. Undo also restores a previous
           circuit after switching examples.
+        </p>
+        <p>
+          Scroll or pinch to zoom. Drag the grid to pan. Fit or double-click the grid to show the whole circuit. Click
+          the percentage for 100%. Expand the schematic to hide the scope. The simulator supports up to 48 parts.
+        </p>
+        <p>
+          Export to Altium downloads the whole sheet as an editable .SchDoc, including parts outside the view. It
+          includes generic symbols and wires. Check pin numbering, assign footprints and replace simulation-only devices
+          before laying out a PCB. Scope traces and probes stay in Circuit Lab.
         </p>
         <p>
           Drag between terminals or click two dots. Connect multiple wires to the same dot to make a branch. Crossings

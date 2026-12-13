@@ -1,6 +1,6 @@
-import { type Part, type Point, point } from "./model";
+import { type Part, type Point, point } from "./model.ts";
 
-type Segment = [Point, Point];
+export type Segment = [Point, Point];
 type Box = { left: number; right: number; top: number; bottom: number };
 export function obstacle(p: Part): Box {
   const rx = p.k === "bridge" ? 48 : p.rot % 2 ? 29 : 50;
@@ -29,7 +29,13 @@ function penalty([a, b]: Segment, boxes: Box[], used: Segment[]) {
 
 // Evaluate orthogonal channels on the snap grid. The paths are presentation
 // only. A crossing never merges two nets in the solver.
-export function route(a: Point, b: Point, boxes: Box[], used: Segment[]) {
+export function routePoints(
+  a: Point,
+  b: Point,
+  boxes: Box[],
+  used: Segment[],
+  allowed?: (segment: Segment) => boolean,
+) {
   let best: Segment[] = [],
     score = Infinity;
   function consider(c: Point, d: Point) {
@@ -38,9 +44,10 @@ export function route(a: Point, b: Point, boxes: Box[], used: Segment[]) {
       [c, d],
       [d, b],
     ];
-    const cost = candidate.reduce((s, p) => s + penalty(p, boxes, used), 0);
-    if (cost < score) {
-      best = candidate;
+    const legs = candidate.filter(([u, v]) => u.x !== v.x || u.y !== v.y);
+    const cost = legs.reduce((s, p) => s + penalty(p, boxes, used), 0);
+    if (cost < score && (!allowed || legs.every(allowed))) {
+      best = legs;
       score = cost;
     }
   }
@@ -52,10 +59,24 @@ export function route(a: Point, b: Point, boxes: Box[], used: Segment[]) {
   }
   viaX((a.x + b.x) / 2);
   viaY((a.y + b.y) / 2);
-  for (let x = 20; x < 800; x += 20) viaX(x);
-  // Blocks can extend the sheet beyond its initial height.
-  const bottom = Math.max(360, ...boxes.map((box) => box.bottom + 40));
-  for (let y = 20; y < bottom; y += 20) viaY(y);
-  used.push(...best.filter(([u, v]) => u.x !== v.x || u.y !== v.y));
+  // Only obstacles and existing segments change the cost. Try both sides
+  // without scanning all grid lines between potentially distant endpoints.
+  const xs = new Set([a.x, b.x]),
+    ys = new Set([a.y, b.y]);
+  for (const box of boxes) {
+    xs.add(Math.floor((box.left - 1) / 20) * 20).add(Math.ceil((box.right + 1) / 20) * 20);
+    ys.add(Math.floor((box.top - 1) / 20) * 20).add(Math.ceil((box.bottom + 1) / 20) * 20);
+  }
+  for (const [p, q] of used) {
+    if (p.x === q.x) xs.add(p.x - 20).add(p.x + 20);
+    if (p.y === q.y) ys.add(p.y - 20).add(p.y + 20);
+  }
+  xs.forEach(viaX);
+  ys.forEach(viaY);
+  return best;
+}
+export function route(a: Point, b: Point, boxes: Box[], used: Segment[]) {
+  const best = routePoints(a, b, boxes, used);
+  used.push(...best);
   return "M" + a.x + " " + a.y + best.map(([, p]) => "L" + p.x + " " + p.y).join("");
 }

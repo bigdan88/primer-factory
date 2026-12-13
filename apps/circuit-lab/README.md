@@ -2,6 +2,18 @@
 
 Run `npm run dev -w apps/circuit-lab` at the repo root. Select a starting example or Blank sheet. Click or drag parts onto the grid and connect dots by dragging or clicking pairs. Reuse a dot to make a branch. Crossings are unconnected. Click a wire to cut it. Select a part to change its value, press R to rotate, or Delete to remove. The browser remembers the current circuit. The Power Supplies links get separate saved workspaces.
 
+## Working on a large sheet
+
+Drag empty grid space to pan. Scroll or pinch to zoom around the pointer from 10% to 400%. The percentage resets the scale to 100%. Fit or double-click the grid to frame all the parts. The expand icon hides the scope while you work. Parts and saved blocks can be placed on either side of the original sheet in both axes. The simulator supports 48 parts per design.
+
+## Export to Altium
+
+Select **Export to Altium** to download the entire circuit as a binary `.SchDoc`. Open it directly in Altium Designer. The sheet includes generic components with editable designators, values, electrical pins, wires and junctions. It also includes frequency as a parameter for AC, pulse and PWM parts. If the router cannot draw a clear connection, matching net labels join the wire stubs. Separate any coincident pins on different nets before exporting.
+
+Pin 1 corresponds to terminal .0, pin 2 to .1 and so on. Bridges use AC1, AC2, + and −. TRIACs use MT2, MT1 and G. Replace teaching models such as the clocked switch with appropriate circuitry, verify pin mappings, and assign real parts and footprints before PCB layout. Scope channels, probes, waveforms and simulator models stay in Circuit Lab.
+
+The writer uses the [binary schematic record format](https://dev-docs.kicad.org/en/import-formats/altium/index.html) and aligns wires with [Altium electrical pin ends](https://www.altium.com/documentation/altium-designer/components-libraries/creating-schematic-symbol). Tests read the result with Board Lab and independently reconstruct connectivity from the file.
+
 ## Experiments
 
 - Full-wave power supply — hold B, then raise C1 from 220 to 1,000 µF. With the default load the peak-to-peak output drops from about 4.4 V to 1.25 V.

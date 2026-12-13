@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { library, blocks, pins, insertBlock } from "../src/model.ts";
+import { library, blocks, pins, insertBlock, partLimit } from "../src/model.ts";
 import { simulate, mean } from "../src/solver.ts";
 import { measure, side, clean, assign } from "../src/probes.ts";
 const design = (name) => structuredClone(library.find((d) => d.name === name));
@@ -78,5 +78,5 @@ test("A custom block preserves values, references and scope probes", () => {
   assert.equal(next.probes.input.a, "R2.0");
   assert.equal(next.input, "");
   assert.equal(next.parts[7].v, 2000);
-  assert.equal(insertBlock(next, { ...d, parts: Array(24).fill(d.parts[0]) }), undefined);
+  assert.equal(insertBlock(next, { ...d, parts: Array(partLimit).fill(d.parts[0]) }), undefined);
 });

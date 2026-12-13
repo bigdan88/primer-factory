@@ -25,7 +25,7 @@ Run `npm ci`, then `npm run build -w apps/primer-hub` and `npm run preview -w ap
 
 ## Model notes
 
-**Circuit Lab** has a searchable **Explore 28** gallery and 12 prewired blocks. Select channel A or B, then use **V probe** for voltage relative to the first source return, **ΔV** for the difference between two points, or **I probe** for current into a pin or through a wire. Wire current is positive from marker 1 to 2. Its value is undefined on redundant loops of ideal wire. Use **Flow** to animate direction and click the scope to freeze the circuit. The component quantity selector also offers instantaneous power. Saved blocks stay in local browser storage.
+**Circuit Lab** has a searchable **Explore 28** gallery and 12 prewired blocks. Select channel A or B, then use **V probe** for voltage relative to the first source return, **ΔV** for the difference between two points, or **I probe** for current into a pin or through a wire. Wire current is positive from marker 1 to 2. Its value is undefined on redundant loops of ideal wire. Use **Flow** to animate direction and click the scope to freeze the circuit. The component quantity selector also offers instantaneous power. Saved blocks stay in local browser storage. Pan the grid, zoom from 10% to 400%, or use Fit to frame the circuit. **Export to Altium** downloads the whole [schematic with generic symbols](apps/circuit-lab/README.md#export-to-altium) as a `.SchDoc`.
 
 **Learn Power Supplies** includes six additional experiments. Each has a Model tab with assumptions and a reference. The fuse example uses a fictional short-pulse threshold. The Y capacitor example separates common-mode noise from the line-frequency current estimate. Neither can establish product safety or compliance.
 

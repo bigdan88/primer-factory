@@ -469,12 +469,34 @@ export const blocks: Block[] = [
   section("TRIAC + lamp", "TRIAC dimmer", ["Q1", "H1"], "Add an AC source across the pair"),
   section("PWM source", "PWM lamp", ["V1", "S1"], "12 V supply + clocked switch"),
 ];
+export const partLimit = 48;
+export const snap = (v: number) => Math.round(v / 20) * 20;
+
+// Search outwards locally, independent of how far the user has panned.
+// A position beyond the existing parts is always available on the open grid.
+export function placement(existing: Part[], group: Part[], target: Point): Point {
+  const cx = (Math.min(...group.map((p) => p.x)) + Math.max(...group.map((p) => p.x))) / 2;
+  const cy = (Math.min(...group.map((p) => p.y)) + Math.max(...group.map((p) => p.y))) / 2;
+  const x = snap(target.x - cx),
+    y = snap(target.y - cy);
+  const clear = (dx: number, dy: number) =>
+    group.every((p) => existing.every((q) => Math.abs(dx + p.x - q.x) >= 160 || Math.abs(dy + p.y - q.y) >= 180));
+  if (clear(x, y)) return { x, y };
+  for (let radius = 20; ; radius += 20) {
+    for (let diff = 0; diff <= radius; diff += 20) {
+      for (const offset of diff ? [diff, -diff] : [0]) {
+        for (const sign of [1, -1]) {
+          if (clear(x + radius * sign, y + offset)) return { x: x + radius * sign, y: y + offset };
+          if (clear(x + offset, y + radius * sign)) return { x: x + offset, y: y + radius * sign };
+        }
+      }
+    }
+  }
+}
 export function insertBlock(d: Design, b: Block, at?: Point): Design | undefined {
-  if (!b.parts.length || d.parts.length + b.parts.length > 24) return;
+  if (!b.parts.length || d.parts.length + b.parts.length > partLimit) return;
   const left = Math.min(...b.parts.map((p) => p.x)),
     top = Math.min(...b.parts.map((p) => p.y));
-  const width = Math.max(...b.parts.map((p) => p.x)) - left,
-    height = Math.max(...b.parts.map((p) => p.y)) - top;
   const used = new Set(d.parts.map((p) => p.id)),
     ids = new Map<string, string>();
   const parts = b.parts.map((p) => {
@@ -486,17 +508,7 @@ export function insertBlock(d: Design, b: Block, at?: Point): Design | undefined
     ids.set(p.id, id);
     return { ...p, id, x: p.x - left, y: p.y - top };
   });
-  const locs: Point[] = [];
-  const oldBottom = Math.max(280, ...d.parts.map((p) => p.y));
-  for (let y = 80; y <= oldBottom + 200; y += 20)
-    for (let x = 80; x <= Math.max(720 - width, 80); x += 20) locs.push({ x, y });
-  const target = at ?? { x: 400, y: 180 };
-  const dist = ({ x, y }: Point) => Math.hypot(x + width / 2 - target.x, y + height / 2 - target.y);
-  const origin = locs
-    .sort((a, b) => dist(a) - dist(b))
-    .find((o) =>
-      parts.every((p) => d.parts.every((q) => Math.abs(o.x + p.x - q.x) >= 160 || Math.abs(o.y + p.y - q.y) >= 180)),
-    )!;
+  const origin = placement(d.parts, parts, at ?? { x: 400, y: 180 });
   const wires = b.wires.map(
     (w) =>
       w.map((k) => {

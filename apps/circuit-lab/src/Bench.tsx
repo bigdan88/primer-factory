@@ -2,6 +2,7 @@ import { route, obstacle } from "./routing";
 import { useState, useRef, useEffect, useMemo, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "@primer/kit";
 import { FlowTime, FreezeTime } from "./Timeline";
+import { useViewport, type View } from "./viewport";
 import { Blocks } from "./Blocks";
 import { assign, channels, measure, probeName, side } from "./probes";
 import {
@@ -9,6 +10,9 @@ import {
   type Channel,
   type Probe,
   insertBlock,
+  placement,
+  partLimit,
+  snap,
   caption,
   devices,
   part,
@@ -24,8 +28,6 @@ import { watts, type Result } from "./solver";
 
 type Pin = ReturnType<typeof pins>[number];
 type Drag = { p: Part; start: Point; offset?: Point; next?: Point };
-const snap = (v: number, max: number) => Math.max(80, Math.min(max - 80, Math.round(v / 20) * 20));
-const W = 800;
 function wire(a: Point, b: Point) {
   const x = (a.x + b.x) / 2;
   return "M" + a.x + " " + a.y + "H" + x + "V" + b.y + "H" + b.x;
@@ -37,6 +39,7 @@ function makePart(k: Kind, d: Design) {
   return part(k, prefix + n, 0, 0);
 }
 type Props = {
+  camera: { current: View | undefined };
   d: Design;
   selected: string;
   select: (id: string) => void;
@@ -44,12 +47,13 @@ type Props = {
   result: Result;
   children: ReactNode;
 };
-export function Bench({ d, selected, select, change, result, children }: Props) {
+export function Bench({ camera, d, selected, select, change, result, children }: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag>();
   const [link, setLink] = useState<Pin>();
   const [end, setEnd] = useState<Point>();
-  const [zoom, setZoom] = useState(1);
+  const canvas = useViewport(svg, d.parts, camera);
+  const { zoom } = canvas.view;
   const [guide, setGuide] = useState("");
 
   const [blocksOpen, showBlocks] = useState(false);
@@ -59,8 +63,6 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
   const [flow, setFlow] = useState(false);
   const [tick, setTick] = useState(0);
   const [fixed, freeze] = useState<number>();
-  const H = Math.max(360, ...d.parts.map((p) => p.y + 100));
-  const scroll = useRef<HTMLDivElement>(null);
   const currents = useMemo(
     () => (flow ? d.wires.map(([a, b]) => measure(d, result, { kind: "wire", a, b })) : []),
     [d, result, flow],
@@ -126,24 +128,17 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
       if (at.x < r.left || at.x > r.right || at.y < r.top || at.y > r.bottom) return;
       dest = new DOMPoint(at.x, at.y).matrixTransform(svg.current!.getScreenCTM()!.inverse());
     }
-    const placed = insertBlock(d, b, dest);
+    const placed = insertBlock(d, b, dest ?? canvas.view);
     cancel();
     if (!placed) {
-      setGuide("This sheet holds 24 parts. Remove a part or choose a smaller block.");
+      setGuide("This sheet holds " + partLimit + " parts. Remove a part or choose a smaller block.");
       return;
     }
     change(placed);
     select(placed.focus);
-    setZoom(1);
+    const added = placed.parts.slice(d.parts.length);
+    if (!dest) canvas.reveal(added);
     setGuide(b.name + " added · " + b.hint);
-    requestAnimationFrame(() => {
-      const pane = scroll.current;
-      if (pane) {
-        const part = placed.parts.find((p) => p.id === placed.focus)!;
-        const y = part.y / Math.max(360, ...placed.parts.map((p) => p.y + 80));
-        pane.scrollTop = y * pane.scrollHeight - pane.clientHeight / 3;
-      }
-    });
   }
   const instruction = tool
     ? targetName +
@@ -184,21 +179,13 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
     return best;
   }
   function place(p: Part, pos?: Point) {
-    if (d.parts.length >= 24) {
-      setGuide("This sheet holds 24 parts. Delete one to add another.");
+    if (d.parts.length >= partLimit) {
+      setGuide("This sheet holds " + partLimit + " parts. Delete one to add another.");
       return;
     }
     if (!pos) {
-      for (const y of [180, 80, 280])
-        for (const x of [140, 420, 680, 280, 560]) {
-          if (!pos && all.every((o) => Math.abs(o.x - x) >= 125 || Math.abs(o.y - y) >= 95)) pos = { x, y };
-        }
-    }
-    if (!pos) {
-      pos = { x: 240, y: H + 100 };
-      requestAnimationFrame(() => {
-        if (scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight;
-      });
+      pos = placement(d.parts, [p], canvas.view);
+      canvas.reveal([{ ...p, ...pos }]);
     }
     change({
       ...d,
@@ -229,14 +216,15 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
     if (existing) select(p.id);
   }
   function move(e: PointerEvent) {
-    if (!drag && !link) return;
+    if (canvas.move(e) || (!drag && !link)) return;
     const pos = coords(e);
     if (link) setEnd(nearest(pos) ?? pos);
     if (drag && Math.hypot(drag.start.x - e.clientX, drag.start.y - e.clientY) > 4) {
-      setDrag({ ...drag, next: point(snap(pos.x - (drag.offset?.x ?? 0), W), snap(pos.y - (drag.offset?.y ?? 0), H)) });
+      setDrag({ ...drag, next: point(snap(pos.x - (drag.offset?.x ?? 0)), snap(pos.y - (drag.offset?.y ?? 0))) });
     }
   }
   function finish(e: PointerEvent) {
+    if (canvas.end(e)) return;
     if (drag) {
       if (drag.offset) {
         if (drag.next) change({ ...d, parts: all });
@@ -285,15 +273,17 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
   const drawing = drag?.next && !drag.offset ? [...all, { ...drag.p, ...drag.next }] : all;
   return (
     <div
-      className="bench"
+      className={canvas.expanded ? "bench expanded" : "bench"}
       onPointerMove={move}
       onPointerUp={finish}
-      onPointerCancel={() => {
+      onPointerCancel={(e) => {
+        canvas.end(e);
         setDrag(undefined);
         setLink(undefined);
       }}
       onKeyDown={(e) => {
         if (e.key === "Escape") {
+          canvas.expand(false);
           setLink(undefined);
           setDrag(undefined);
         }
@@ -382,31 +372,61 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
               Flow
             </button>
           </div>
-          <div className="small-tools">
-            <button title="Zoom out" disabled={zoom <= 1} onClick={() => setZoom(zoom - 0.25)}>
+          <div className="small-tools" aria-label="Schematic view">
+            <button title="Zoom out" disabled={zoom <= 0.1} onClick={() => canvas.step(-1)}>
               −
             </button>
-            <button title="Fit to sheet" onClick={() => setZoom(1)}>
-              {zoom * 100}%
+            <button title="Reset zoom to 100%" onClick={canvas.reset}>
+              {Math.round(zoom * 100) || "<1"}%
             </button>
-            <button title="Zoom in" disabled={zoom >= 2.5} onClick={() => setZoom(zoom + 0.25)}>
+            <button title="Zoom in" disabled={zoom >= 4} onClick={() => canvas.step(1)}>
               +
+            </button>
+            <button title="Fit entire circuit" onClick={canvas.fit}>
+              Fit
+            </button>
+            <button
+              title={canvas.expanded ? "Show oscilloscope" : "Expand schematic"}
+              aria-pressed={canvas.expanded}
+              onClick={() => canvas.expand(!canvas.expanded)}
+            >
+              <svg
+                width="15"
+                height="15"
+                fill="none"
+                viewBox="0 0 16 16"
+                stroke="currentColor"
+                strokeWidth="1.65"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path
+                  d={canvas.expanded ? "M1 5h4V1m6 0v4h4m0 6h-4v4m-6 0v-4H1" : "M1 5V1h4m6 0h4v4m0 6v4h-4m-6 0H1v-4"}
+                />
+              </svg>
             </button>
           </div>
         </div>
-        <div ref={scroll} className="canvas-scroll">
+        <div className="canvas-scroll" style={canvas.grid}>
           <svg
             ref={svg}
             className={tool ? "sheet probing" : "sheet"}
-            viewBox={"0 0 800 " + H}
-            style={{
-              minHeight: H > 360 ? H * zoom * 0.88 : undefined,
-              width: zoom * 100 + "%",
-              height: zoom * 100 + "%",
-            }}
+            viewBox={canvas.viewBox}
+            data-pan={canvas.panning}
             aria-label="Circuit schematic"
+            onDoubleClick={(e) => {
+              if (e.target === svg.current) canvas.fit();
+            }}
+            onPointerDownCapture={(e) => {
+              if (e.button === 1) {
+                e.stopPropagation();
+                canvas.begin(e);
+              }
+            }}
+            onLostPointerCapture={canvas.end}
             onPointerDown={(e) => {
               if (e.target === svg.current) {
+                canvas.begin(e);
                 cancel();
                 setLink(undefined);
                 setGuide("");
@@ -487,7 +507,8 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
                     aria-label={"Edit " + p.id + " " + devices[p.k][0]}
                     onPointerDown={(e) => start(e, p, true)}
                     onKeyDown={(e) => {
-                      if (e.key === "Enter") tool ? probe(p.id + (p.k === "bridge" ? (tool === "I" ? ".3" : ".2") : ".0")) : select(p.id);
+                      if (e.key === "Enter")
+                        tool ? probe(p.id + (p.k === "bridge" ? (tool === "I" ? ".3" : ".2") : ".0")) : select(p.id);
                     }}
                   >
                     <rect
@@ -535,7 +556,9 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
                       )}
                     </g>
                     {marked && (
-                      <g transform={`translate(${vertical ? (p.x > 600 ? 48 : -48) : -38} ${vertical ? 0 : bridge ? -73 : -57})`}>
+                      <g
+                        transform={`translate(${vertical ? (p.x > 600 ? 48 : -48) : -38} ${vertical ? 0 : bridge ? -73 : -57})`}
+                      >
                         <rect
                           x="-12"
                           y="-12"
@@ -596,8 +619,8 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
               return [p.a, p.b].map((key, n) => {
                 const q = terminals.find((v) => v.key === key);
                 if (!q) return null;
-                const dx = q.x < 44 ? 26 : q.x > W - 44 ? -26 : id === "input" ? -26 : 26,
-                  dy = q.y < 40 ? 26 : q.y > H - 40 ? -26 : q.y > H / 2 ? 26 : -26;
+                const dx = id === "input" ? -26 : 26,
+                  dy = q.y > canvas.view.y ? 26 : -26;
                 const label =
                   (id === "input" ? "A" : "B") +
                   (p.kind === "ΔV" ? (n ? "−" : "+") : p.kind === "wire" ? (n ? "2" : "1") : "");
@@ -644,7 +667,7 @@ export function Bench({ d, selected, select, change, result, children }: Props) 
               : "") ||
             (link
               ? "Select another terminal to connect · Esc to cancel"
-              : result.warnings[0] || "Join two dots to wire · Click a wire to remove it · Drag a part to move")}
+              : result.warnings[0] || "Drag the grid to pan · Scroll to zoom · Join two dots to wire")}
         </div>
       </section>
       <FreezeTime.Provider value={freeze}>
