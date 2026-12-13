@@ -38,6 +38,20 @@ export const GEAR: Gear[] = [
     driver: "Relay channel, or SCPI AC source over LAN",
   },
   {
+    role: "Mains current clamp",
+    pick: "An AC current clamp with a voltage output (mV per A, BNC), sized for the board's current: a low range of 10–100 mV/A suits a few amps or less",
+    alt: "An AC power meter with LAN (reads V, A and W itself), with the clamp or its own current input",
+    why: "Measures what the board draws from mains, to catch a short, a dead supply or a board drawing too much",
+    driver: "A spare DAQ channel (AC volts × A per V), or a DMM or power meter on the LAN",
+  },
+  {
+    role: "Mains voltage detection",
+    pick: "An AC-present input module (optoisolated, rated for your mains voltage) on a relay-board GPIO input",
+    alt: "A mains-rated (CAT II 300 V or better) LAN meter across live and neutral, for V rms too",
+    why: "Proves AC really came on, and really went off: a welded contactor is caught before anyone opens the lid",
+    driver: "Relay-board GPIO input (live or dead), or SCPI V rms over LAN",
+  },
+  {
     role: "Safety interlock",
     pick: "Safety-rated lid switch wired in series with the contactor coil",
     alt: "A safety relay with two-channel monitoring, for higher-risk stations",

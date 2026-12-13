@@ -17,7 +17,7 @@ export function readFixture(text: string): FixtureFile {
 
 /* ---------- the sequence ---------- */
 
-export type Kind = "interlock" | "psu" | "current" | "wait" | "measure" | "relay" | "mains" | "uart" | "prompt";
+export type Kind = "interlock" | "psu" | "current" | "wait" | "measure" | "relay" | "mains" | "acCurrent" | "acVolts" | "uart" | "prompt";
 export interface Step {
   id: string;
   kind: Kind;
@@ -25,7 +25,7 @@ export interface Step {
   ch?: number;        // PSU or relay channel
   volts?: number;
   amps?: number;
-  on?: boolean;
+  on?: boolean;       // PSU, relay, mains: on or off. acVolts: expect mains live (true) or dead (false)
   ms?: number;        // wait, or UART timeout
   probe?: string;     // measure: probe name from the fixture
   min?: number;       // limits; leave both empty to record only
@@ -44,6 +44,8 @@ export const KINDS: { kind: Kind; label: string; hint: string }[] = [
   { kind: "measure", label: "Measure a probe", hint: "DC volts on a probe, against the GND probe" },
   { kind: "relay", label: "Relay", hint: "Switch a relay: a load, a button press, a jumper" },
   { kind: "mains", label: "AC mains", hint: "Switch AC to the board (interlocked)" },
+  { kind: "acCurrent", label: "Mains current", hint: "Read the current clamp (A rms) and check it against limits" },
+  { kind: "acVolts", label: "Mains voltage", hint: "Check mains is live, or dead, at the board; with a measuring sensor, check its V rms too" },
   { kind: "uart", label: "UART", hint: "Send a line and wait for a reply that matches" },
   { kind: "prompt", label: "Operator check", hint: "Ask the operator to look at something: pass or fail" },
 ];
@@ -102,11 +104,24 @@ export interface MeterCfg {
   cal?: Record<string, Cal>;
 }
 export interface RelayCfg { link: "sim" | "numato"; interlock: number /* input that reads 1 with the lid shut */ }
-export interface MainsCfg { link: "none" | "relay" | "lan"; relay: number; host: string; port: number; volts: number; on: string; off: string }
+export interface MainsCfg { link: "none" | "sim" | "relay" | "lan"; relay: number; host: string; port: number; volts: number; on: string; off: string }
+/**
+ * Measuring the mains side. Both are optional and independent of how mains is switched.
+ *   Clamp: a current clamp around ONE conductor (live) feeding the board. Its low-voltage output
+ *     goes to a spare channel of the DAQ scanner ("daq"), or to an instrument on the LAN ("lan":
+ *     a DMM reading the clamp's output, or a power meter that reads amps itself).
+ *     Reading × aPerV = amps rms (a 10 mV/A clamp is 100 A per V; an instrument reading amps is 1).
+ *   Sense: is mains live at the board? An AC-present input module on a relay-board GPIO input
+ *     ("gpio", yes or no), or a mains-rated meter on the LAN ("lan", V rms; below deadBelow is off).
+ */
+export interface AcCfg {
+  clamp: { link: "none" | "sim" | "daq" | "lan"; host: string; port: number; cmd: string; chan: string; aPerV: number };
+  sense: { link: "none" | "sim" | "gpio" | "lan"; host: string; port: number; cmd: string; gpio: number; deadBelow: number };
+}
 export interface UartCfg { link: "sim" | "serial"; baud: number; eol: "\r\n" | "\n" | "\r" }
-export type Fault = "none" | "rail" | "current" | "uart" | "gain";
+export type Fault = "none" | "rail" | "current" | "uart" | "gain" | "welded";
 export interface Station {
-  psu: PsuCfg; meter: MeterCfg; relay: RelayCfg; mains: MainsCfg; uart: UartCfg; bridge: string; fault: Fault;
+  psu: PsuCfg; meter: MeterCfg; relay: RelayCfg; mains: MainsCfg; ac: AcCfg; uart: UartCfg; bridge: string; fault: Fault;
   /** probe name → role on the interface board (see wiring.ts); missing: guessed from the nets */
   wiring?: Record<string, string>;
   /** the hardware kit picked on the Bring-up page (kits.ts) */
@@ -125,6 +140,14 @@ export const METER_PRESETS: Record<string, { name: string; link: MeterCfg["link"
   dmm: { name: "Bench DMM + mux relays", link: "dmm-mux", port: 5025, cmd: "MEAS:VOLT:DC?" },
 };
 
+/** AC volts on a DAQ970A / 34970A channel, and on a bench DMM: standard SCPI, check your model's manual. */
+export const AC_DAQ_CMD = "MEAS:VOLT:AC? AUTO,DEF,(@{chan})";
+export const AC_DMM_CMD = "MEAS:VOLT:AC?";
+export const defaultAc = (): AcCfg => ({
+  clamp: { link: "none", host: "192.168.1.53", port: 5025, cmd: AC_DAQ_CMD, chan: "120", aPerV: 100 },
+  sense: { link: "none", host: "192.168.1.54", port: 5025, cmd: AC_DMM_CMD, gpio: 1, deadBelow: 30 },
+});
+
 export function defaultStation(fx?: FixtureFile): Station {
   const map: Record<string, string> = {};
   // scanner channels 101… in probe order (a DAQM901A card in slot 1), skipping ground: it's the common low
@@ -134,6 +157,7 @@ export function defaultStation(fx?: FixtureFile): Station {
     meter: { link: "sim", host: "192.168.1.51", port: 5025, preset: "daq970", cmd: METER_PRESETS.daq970.cmd, map, scale: 3.3 / 1023 },
     relay: { link: "sim", interlock: 0 },
     mains: { link: "none", relay: 7, host: "192.168.1.52", port: 5025, volts: 230, on: "VOLT {v}\nOUTP ON", off: "OUTP OFF" },
+    ac: defaultAc(),
     uart: { link: "sim", baud: 115200, eol: "\r\n" },
     bridge: "http://localhost:8765",
     fault: "none",

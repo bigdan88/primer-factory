@@ -99,7 +99,10 @@ export function explain(run: Run, steps: Step[]): Why | null {
   if (r.status === "error") return { title: "Station problem", detail: `At "${r.name}": ${r.note ?? "an instrument didn't answer"}. The board may be fine. Tell an engineer.`, who: "station" };
   switch (r.kind) {
     case "interlock": return { title: "Lid open", detail: "Close the lid and test the board again.", who: "operator" };
-    case "mains": return { title: "Lid open", detail: "AC power stayed off because the lid was open. Close it and test again.", who: "operator" };
+    case "mains": return r.value === "lid open" ? { title: "Lid open", detail: "AC power stayed off because the lid was open. Close it and test again.", who: "operator" }
+      : { title: "No mains at the board", detail: "The station switched AC on but it didn't arrive. Tell an engineer: check the fuse, the RCD, the e-stop and the contactor.", who: "station" };
+    case "acVolts": return { title: r.name, detail: r.num != null && r.limits?.includes("V") ? rangeText(r) : "Mains wasn't there when it should be. Tell an engineer.", who: "station" };
+    case "acCurrent": return { title: r.name, detail: rangeText(r), who: "board" };
     case "prompt": return { title: r.name, detail: "Marked as failed by the operator.", who: "board" };
     case "uart": return { title: r.name, detail: s?.send ? `The board didn't answer "${s.send}" correctly within ${(s.ms ?? 1000) / 1000} s.` : `The board didn't send the expected message within ${((s?.ms ?? 1000) / 1000)} s.`, who: "board" };
     case "measure":

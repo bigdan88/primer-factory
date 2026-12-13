@@ -8,8 +8,10 @@ import { useEffect, useState } from "react";
 import type { FixtureFile, Station } from "./model";
 import type { Bench, Ports } from "./bench";
 import { KITS, applyKit } from "./kits";
-import { ROLES, ROLE_NAME, choices, currentChoice, applyChoice, linkOf, baudOf, guide, testCommands, judge, diagnose, type Role, type Verdict } from "./connect";
+import { ROLES, ROLE_NAME, choices, currentChoice, applyChoice, linkOf, baudOf, guide, testCommands, judge, diagnose, type Role, type Verdict,
+  type WizKey, AC_NAME, MAINS_SWITCH, CLAMP_LINKS, SENSE_LINKS, acGuide, judgeAc, acReal, acUsed } from "./connect";
 import { TIP } from "./tips";
+import { AC_DAQ_CMD as AC_DAQ, AC_DMM_CMD as AC_DMM } from "./model";
 
 export interface ConnResult extends Verdict { at: string }
 
@@ -17,12 +19,13 @@ export function ConnectWizard({ st, setSt, fx, ports, connect, disconnect, makeB
   st: Station; setSt: (s: Station) => void; fx: FixtureFile; ports: Ports;
   connect: (r: Role, baud: number) => Promise<void>; disconnect: (r: Role) => Promise<void>;
   makeBench: (log: (t: string, k?: string) => void) => Bench;
-  results: Partial<Record<Role, ConnResult>>; setResult: (r: Role, v: ConnResult | undefined) => void;
+  results: Partial<Record<WizKey, ConnResult>>; setResult: (r: WizKey, v: ConnResult | undefined) => void;
   /** copy the station's equipment to every other project */
   share?: () => void;
   close: () => void; goBringup: () => void;
 }) {
-  const steps = ["start", ...ROLES, "done"] as const;
+  const steps = ["start", ...ROLES, "mains", "done"] as const;
+  const nameOf = (s: WizKey) => (s === "mains" ? AC_NAME : ROLE_NAME[s]);
   const [i, setI] = useState(0);
   const step = steps[i];
   const go = (n: number) => setI(Math.max(0, Math.min(steps.length - 1, n)));
@@ -36,18 +39,19 @@ export function ConnectWizard({ st, setSt, fx, ports, connect, disconnect, makeB
       <ol className="ts-wiz-steps">
         {steps.map((s, k) => {
           const r = s !== "start" && s !== "done" ? results[s] : undefined;
-          const sim = s !== "start" && s !== "done" && linkOf(st, s) === "sim";
+          const sim = s === "mains" ? !acReal(st) : s !== "start" && s !== "done" && linkOf(st, s) === "sim";
           return (
             <li key={s}><button className={`${k === i ? "here" : ""} ${r?.status ?? (sim ? "sim" : "")}`} onClick={() => go(k)} aria-current={k === i ? "step" : undefined}>
               <i>{r?.status === "pass" ? "✓" : r?.status === "fail" ? "!" : r?.status === "warn" ? "~" : sim ? "~" : k + 1}</i>
-              {s === "start" ? "Your kit" : s === "done" ? "Done" : ROLE_NAME[s]}
+              {s === "start" ? "Your kit" : s === "done" ? "Done" : nameOf(s)}
             </button></li>
           );
         })}
       </ol>
       <div className="lab-body">
         {step === "start" && <Start st={st} setSt={setSt} fx={fx} next={() => go(1)} />}
-        {step !== "start" && step !== "done" && (
+        {step === "mains" && <AcStep st={st} setSt={setSt} makeBench={makeBench} result={results.mains} setResult={(v) => setResult("mains", v)} />}
+        {step !== "start" && step !== "done" && step !== "mains" && (
           <RoleStep key={step} role={step} st={st} setSt={setSt} fx={fx} ports={ports} connect={connect} disconnect={disconnect}
             makeBench={makeBench} result={results[step]} setResult={(v) => setResult(step, v)} />
         )}
@@ -56,7 +60,7 @@ export function ConnectWizard({ st, setSt, fx, ports, connect, disconnect, makeB
       <div className="ts-wiz-foot">
         <button className="lab-clear" onClick={() => go(i - 1)} disabled={i === 0}>← Back</button>
         <span className="ts-note">Step {i + 1} of {steps.length}</span>
-        {i < steps.length - 1 && <button className="ts-big go" onClick={() => go(i + 1)}>Next: {steps[i + 1] === "done" ? "Summary" : ROLE_NAME[steps[i + 1] as Role]} →</button>}
+        {i < steps.length - 1 && <button className="ts-big go" onClick={() => go(i + 1)}>Next: {steps[i + 1] === "done" ? "Summary" : nameOf(steps[i + 1] as WizKey)} →</button>}
       </div>
     </section>
   );
@@ -190,10 +194,11 @@ function RoleStep({ role, st, setSt, fx, ports, connect, disconnect, makeBench, 
 }
 
 function Done({ st, results, share, goBringup, close, jump }: {
-  st: Station; results: Partial<Record<Role, ConnResult>>; share?: () => void; goBringup: () => void; close: () => void; jump: (r: Role) => void;
+  st: Station; results: Partial<Record<WizKey, ConnResult>>; share?: () => void; goBringup: () => void; close: () => void; jump: (r: WizKey) => void;
 }) {
   const [shared, setShared] = useState(false);
-  const real = ROLES.filter((r) => linkOf(st, r) !== "sim");
+  const real: WizKey[] = [...ROLES.filter((r) => linkOf(st, r) !== "sim"), ...(acReal(st) ? ["mains" as const] : [])];
+  const name = (r: WizKey) => (r === "mains" ? AC_NAME : ROLE_NAME[r]);
   const untested = real.filter((r) => !results[r]);
   const failed = real.filter((r) => results[r]?.status === "fail");
   return (
@@ -205,9 +210,13 @@ function Done({ st, results, share, goBringup, close, jump }: {
           const res = results[r];
           return <tr key={r}><td><button className="lab-clear" onClick={() => jump(r)}>{ROLE_NAME[r]}</button></td><td>{c?.name ?? "custom"}</td>
             <td>{linkOf(st, r) === "sim" ? <span className="ts-chip">simulated</span> : res ? <span className={`ts-chip ${res.status}`}>{res.status === "pass" ? "talking" : res.status === "warn" ? "check" : "not talking"}</span> : <span className="ts-chip">not tested</span>}</td></tr>;
-        })}</tbody>
+        })}
+        <tr><td><button className="lab-clear" onClick={() => jump("mains")}>{AC_NAME}</button></td>
+          <td>{acUsed(st) ? [MAINS_SWITCH.find((o) => o.id === st.mains.link)?.name, st.ac.clamp.link !== "none" && CLAMP_LINKS.find((o) => o.id === st.ac.clamp.link)?.name, st.ac.sense.link !== "none" && SENSE_LINKS.find((o) => o.id === st.ac.sense.link)?.name].filter(Boolean).join(" · ") : "Not used"}</td>
+          <td>{!acUsed(st) ? <span className="ts-chip">not used</span> : !acReal(st) ? <span className="ts-chip">simulated</span> : results.mains ? <span className={`ts-chip ${results.mains.status}`}>{results.mains.status === "pass" ? "reading" : results.mains.status === "warn" ? "check" : "not reading"}</span> : <span className="ts-chip">not tested</span>}</td></tr>
+        </tbody>
       </table>
-      <p>{failed.length ? `${failed.map((r) => ROLE_NAME[r]).join(", ")} didn't answer: go back and work through the likely causes.` : untested.length ? `Test ${untested.map((r) => ROLE_NAME[r]).join(", ")} before the bring-up checks.` : real.length ? "Everything real is talking. The bring-up checks come next: they switch outputs and relays, asking first." : "Everything is simulated. Fine for learning and demos; come back when the instruments arrive."}</p>
+      <p>{failed.length ? `${failed.map(name).join(", ")} didn't answer: go back and work through the likely causes.` : untested.length ? `Test ${untested.map(name).join(", ")} before the bring-up checks.` : real.length ? "Everything real is talking. The bring-up checks come next: they switch outputs and relays, asking first." : "Everything is simulated. Fine for learning and demos; come back when the instruments arrive."}</p>
       {share && <p className="ts-wiz-share">
         <button className="lab-open small" onClick={() => { share(); setShared(true); }} data-tip="The station is shared by every project. This copies the instruments, addresses, ports and baud rates to every other project; each keeps its own probe wiring and calibration.">Use this equipment for every project</button>
         {shared && <span className="ts-chip pass">copied to every project</span>}
@@ -216,6 +225,104 @@ function Done({ st, results, share, goBringup, close, jump }: {
         <button className="lab-clear" onClick={close}>Close</button>
         <button className="ts-big go" onClick={goBringup}>Bring-up checks →</button>
       </div>
+    </div>
+  );
+}
+
+/** The mains side: how AC is switched, the current clamp, voltage detection. Its test only reads. */
+function AcStep({ st, setSt, makeBench, result, setResult }: {
+  st: Station; setSt: (s: Station) => void; makeBench: (log: (t: string, k?: string) => void) => Bench;
+  result?: ConnResult; setResult: (v: ConnResult | undefined) => void;
+}) {
+  const [lines, setLines] = useState<{ t: string; k?: string }[]>([]);
+  const [busy, setBusy] = useState(false);
+  const set = (patch: Partial<Station>) => { setSt({ ...st, ...patch }); setResult(undefined); };
+  const clamp = (p: Partial<Station["ac"]["clamp"]>) => set({ ac: { ...st.ac, clamp: { ...st.ac.clamp, ...p } } });
+  const sense = (p: Partial<Station["ac"]["sense"]>) => set({ ac: { ...st.ac, sense: { ...st.ac.sense, ...p } } });
+  const steps = acGuide(st);
+  const readable = st.ac.clamp.link !== "none" || st.ac.sense.link !== "none";
+
+  const test = async () => {
+    setBusy(true); setLines([]);
+    const log = (t: string, k?: string) => setLines((l) => [...l.slice(-40), { t, k }]);
+    const bench = makeBench(log);
+    const at = new Date().toISOString();
+    try {
+      let id: string | undefined;
+      if (st.ac.sense.link === "lan") { log("Ask the mains meter who it is", "info"); id = (await bench.raw("sense", "*IDN?")).trim() || undefined; }
+      if (st.ac.sense.link !== "none") log("Read mains detection", "info");
+      const s = await bench.acSense();
+      if (st.ac.clamp.link !== "none") log("Read the current clamp", "info");
+      const amps = st.ac.clamp.link !== "none" ? await bench.acAmps() : undefined;
+      setResult({ ...judgeAc(st, { amps, sense: s, id }), at });
+    } catch (e) {
+      const msg = (e as Error).message;
+      log(msg, "warn");
+      setResult({ status: "fail", detail: msg, hints: diagnose(st, "mains", msg), at });
+    }
+    setBusy(false);
+  };
+
+  const pick = <T extends string>(legend: string, name: string, opts: { id: T; name: string; note: string }[], value: T, on: (v: T) => void, disabled?: (v: T) => string | null) => (
+    <fieldset>
+      <legend>{legend}</legend>
+      <div className="ts-wiz-choices">
+        {opts.map((o) => {
+          const why = disabled?.(o.id) ?? null;
+          return (
+            <label key={o.id} className={`ts-wiz-card ${value === o.id ? "on" : ""} ${why ? "off" : ""}`}>
+              <input type="radio" name={name} checked={value === o.id} disabled={!!why} onChange={() => on(o.id)} />
+              <b>{o.name}</b><span className="ts-note">{why ?? o.note}</span>
+            </label>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+
+  return (
+    <div className="ts-wiz-role">
+      <p className="ts-note ts-warn">Mains can kill. Only someone qualified for mains wiring should build this part. The lid switch cuts the contactor in hardware, the board is fed through an isolation transformer and an RCD, and everything on the mains side is rated for it. Nothing in this wizard switches AC on.</p>
+      {pick("How does mains reach the board?", "wiz-mains", MAINS_SWITCH, st.mains.link, (v) => set({ mains: { ...st.mains, link: v } }))}
+      {pick("Current clamp", "wiz-clamp", CLAMP_LINKS, st.ac.clamp.link, (v) => clamp({ link: v, ...(v === "daq" ? { cmd: AC_DAQ } : v === "lan" && st.ac.clamp.cmd === AC_DAQ ? { cmd: AC_DMM } : {}) }),
+        (v) => (v === "daq" && st.meter.link !== "scanner" ? "Needs the DAQ scanner as the meter." : null))}
+      {pick("Voltage detection", "wiz-sense", SENSE_LINKS, st.ac.sense.link, (v) => sense({ link: v }))}
+
+      {steps.length > 0 && (
+        <div className="ts-wiz-how">
+          <h4>Connect it</h4>
+          <ol>{steps.map((s, k) => <li key={k}>{s}</li>)}</ol>
+          <div className="ts-wiz-fields">
+            {st.mains.link !== "none" && <label>Mains <input className="ts-num" type="number" value={st.mains.volts} onChange={(e) => set({ mains: { ...st.mains, volts: +e.target.value } })} /> V rms</label>}
+            {st.mains.link === "relay" && <label>Contactor relay <input className="ts-num" type="number" min={0} value={st.mains.relay} onChange={(e) => set({ mains: { ...st.mains, relay: +e.target.value } })} /></label>}
+            {st.ac.clamp.link === "daq" && <label>Clamp DAQ channel <input className="ts-num" value={st.ac.clamp.chan} onChange={(e) => clamp({ chan: e.target.value.trim() })} /></label>}
+            {st.ac.clamp.link === "lan" && <label>Clamp meter IP <input className="ts-txt" value={st.ac.clamp.host} onChange={(e) => clamp({ host: e.target.value.trim() })} /> : <input className="ts-num" type="number" value={st.ac.clamp.port} onChange={(e) => clamp({ port: +e.target.value })} /></label>}
+            {(st.ac.clamp.link === "daq" || st.ac.clamp.link === "lan") && <label data-tip={TIP.aPerV}>A per V <input className="ts-num" type="number" step="any" min={0} value={st.ac.clamp.aPerV} onChange={(e) => clamp({ aPerV: +e.target.value })} /></label>}
+            {st.ac.sense.link === "gpio" && <label>Detection GPIO <input className="ts-num" type="number" min={0} value={st.ac.sense.gpio} onChange={(e) => sense({ gpio: +e.target.value })} /></label>}
+            {st.ac.sense.link === "lan" && <>
+              <label>Mains meter IP <input className="ts-txt" value={st.ac.sense.host} onChange={(e) => sense({ host: e.target.value.trim() })} /> : <input className="ts-num" type="number" value={st.ac.sense.port} onChange={(e) => sense({ port: +e.target.value })} /></label>
+              <label data-tip={TIP.deadBelow}>Dead below <input className="ts-num" type="number" min={0} value={st.ac.sense.deadBelow} onChange={(e) => sense({ deadBelow: +e.target.value })} /> V</label></>}
+          </div>
+          {st.ac.sense.link === "gpio" && st.ac.sense.gpio === st.relay.interlock && <p className="ts-note ts-warn">GPIO {st.ac.sense.gpio} is the lid switch's input: pick another.</p>}
+          <p className="ts-note">Queries and the AC source's commands are on the Bench page.</p>
+        </div>
+      )}
+
+      {readable && (
+        <div className="ts-wiz-test">
+          <h4>Test it</h4>
+          <p><button className="ts-big go" onClick={test} disabled={busy} data-tip="Read-only, with AC off: reads detection and the clamp. Nothing is switched on.">{busy ? "Reading…" : "Read the mains sensors"}</button>
+            <span className="ts-note"> With AC off, expect dead and about 0 A.</span></p>
+          {lines.length > 0 && <pre className="ts-wiz-log">{lines.map((l, k) => <div key={k} className={l.k}>{l.k === "tx" ? "→ " : l.k === "rx" ? "← " : ""}{l.t}</div>)}</pre>}
+          {result && (
+            <div className={`ts-wiz-result ${result.status}`} role="status">
+              <b>{result.status === "pass" ? "Reading." : result.status === "warn" ? "Reading, with a catch." : "Not reading yet."}</b> {result.detail}
+              {result.hints.length > 0 && <><p>Most likely:</p><ol>{result.hints.map((h, k) => <li key={k}>{h}</li>)}</ol></>}
+            </div>
+          )}
+        </div>
+      )}
+      {!acUsed(st) && <p className="ts-note">Nothing on the mains side. Boards powered from the supply don't need it; come back when a board takes mains.</p>}
     </div>
   );
 }

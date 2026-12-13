@@ -20,26 +20,31 @@ export interface FlowInput {
   /** which serial devices are connected right now */
   connected: { psu: boolean; meter: boolean; relay: boolean; uart: boolean };
   /** the connection wizard's last test of each instrument */
-  conn?: Partial<Record<"psu" | "meter" | "relay" | "uart", { status: "pass" | "warn" | "fail" }>>;
+  conn?: Partial<Record<"psu" | "meter" | "relay" | "uart" | "mains", { status: "pass" | "warn" | "fail" }>>;
 }
 
-export const isAllSim = (st: Station) => st.psu.link === "sim" && st.meter.link === "sim" && st.relay.link === "sim" && st.uart.link === "sim" && st.mains.link === "none";
+const off = (l: string | undefined) => l == null || l === "none" || l === "sim";
+export const isAllSim = (st: Station) => st.psu.link === "sim" && st.meter.link === "sim" && st.relay.link === "sim" && st.uart.link === "sim"
+  && off(st.mains.link) && off(st.ac?.clamp.link) && off(st.ac?.sense.link);
 
 /** Serial devices the bench settings need that aren't connected (LAN ones go through the bridge instead). */
 export function missingLinks(st: Station, c: FlowInput["connected"]): string[] {
   const out: string[] = [];
   if (st.psu.link === "serial" && !c.psu) out.push("the power supply (serial)");
   if (st.meter.link === "numato" && !c.meter) out.push("the ADC module");
-  if ((st.relay.link === "numato" || st.mains.link === "relay") && st.relay.link !== "sim" && !c.relay) out.push("the relay board");
+  if (st.relay.link === "numato" && !c.relay) out.push("the relay board");
   if (st.uart.link === "serial" && !c.uart) out.push("the board's UART cable");
   return out;
 }
-export const needsBridge = (st: Station) => st.psu.link === "lan" || st.meter.link === "scanner" || st.meter.link === "dmm-mux" || st.mains.link === "lan";
+export const needsBridge = (st: Station) => st.psu.link === "lan" || st.meter.link === "scanner" || st.meter.link === "dmm-mux" || st.mains.link === "lan"
+  || st.ac?.clamp.link === "daq" || st.ac?.clamp.link === "lan" || st.ac?.sense.link === "lan";
 
 const NAMES = { psu: "The power supply", meter: "The meter", relay: "The relay board", uart: "The UART" } as const;
 /** Real instruments whose last wizard test failed (a sim one is never tested). */
-export const notTalking = (i: FlowInput) => (["psu", "meter", "relay", "uart"] as const)
-  .filter((r) => i.st[r].link !== "sim" && i.conn?.[r]?.status === "fail").map((r) => NAMES[r]);
+export const notTalking = (i: FlowInput) => [
+  ...(["psu", "meter", "relay", "uart"] as const).filter((r) => i.st[r].link !== "sim" && i.conn?.[r]?.status === "fail").map((r) => NAMES[r]),
+  ...(!off(i.st.mains.link) || !off(i.st.ac?.clamp.link) || !off(i.st.ac?.sense.link)) && i.conn?.mains?.status === "fail" ? ["The mains sensing"] : [],
+];
 
 export function setupFlow(i: FlowInput): FlowStep[] {
   const steps: FlowStep[] = [];

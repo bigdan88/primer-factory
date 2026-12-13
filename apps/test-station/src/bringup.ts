@@ -12,6 +12,7 @@ import { isGround } from "./model";
 import { fromPoints, drift, type Cal } from "./cal";
 import { buildInterface, defaultWiring, type Wiring } from "./wiring";
 import { relayClashes } from "./kits";
+import { needsBridge } from "./workflow";
 
 export type CheckStatus = "pass" | "warn" | "fail" | "skip" | "error";
 export interface CheckOutcome { status: CheckStatus; detail: string; cal?: { probe: string; cal: Cal } }
@@ -31,7 +32,7 @@ export interface Ctx {
 
 export interface Check {
   id: string;
-  group: "Setup" | "Power supply" | "Meter" | "Relays" | "UART";
+  group: "Setup" | "Power supply" | "Meter" | "Relays" | "AC mains" | "UART";
   title: string;
   why: string;
   /** a reason to skip, or null to run */
@@ -40,7 +41,6 @@ export interface Check {
 }
 
 const fmtV = (v: number) => `${v.toFixed(3)} V`;
-const needsBridge = (st: Station) => st.psu.link === "lan" || st.meter.link === "scanner" || st.meter.link === "dmm-mux" || st.mains.link === "lan";
 const FAMILY: Record<string, RegExp> = { rigol: /RIGOL/i, siglent: /SIGLENT/i, keysight: /KEYSIGHT|AGILENT/i };
 
 export const measuredProbes = (fx: FixtureFile, st: Station) => fx.probes.filter((p) => !isGround(p.net) && st.meter.map[p.name]);
@@ -65,6 +65,23 @@ export function loopVolts(st: Station, probe: string): [number, number] {
   return [1, 5];
 }
 
+/** a clamp reading above this with AC off is an offset or a mistake, not noise */
+export const CLAMP_ZERO_A = 0.05;
+
+/** Mains sensor settings that collide with something else on the station. */
+export function acClashes(st: Station): string[] {
+  const out: string[] = [];
+  if (st.ac.clamp.link === "daq") {
+    if (st.meter.link !== "scanner") out.push("The clamp is set to a DAQ channel, but the meter isn't a DAQ scanner.");
+    const p = Object.entries(st.meter.map).find(([, ch]) => ch === st.ac.clamp.chan);
+    if (p) out.push(`DAQ channel ${st.ac.clamp.chan} is both the clamp and probe ${p[0]}.`);
+    if (!(st.ac.clamp.aPerV > 0)) out.push("Set the clamp's A per V.");
+  }
+  if (st.ac.clamp.link === "lan" && !(st.ac.clamp.aPerV > 0)) out.push("Set the clamp's A per V.");
+  if (st.ac.sense.link === "gpio" && st.ac.sense.gpio === st.relay.interlock) out.push(`GPIO ${st.ac.sense.gpio} is both the lid switch and mains detection.`);
+  return out;
+}
+
 export const CHECKS: Check[] = [
   {
     id: "setup", group: "Setup", title: "Bench settings make sense",
@@ -74,6 +91,7 @@ export const CHECKS: Check[] = [
       const problems = relayClashes(st, seq);
       const unmapped = fx.probes.filter((p) => !isGround(p.net) && !st.meter.map[p.name]).map((p) => p.name);
       if (unmapped.length) problems.push(`No meter input for ${unmapped.join(", ")}.`);
+      problems.push(...acClashes(st));
       const sims = (["psu", "meter", "relay", "uart"] as const).filter((k) => st[k].link === "sim");
       if (needsBridge(st)) {
         try {
@@ -193,6 +211,28 @@ export const CHECKS: Check[] = [
       const closed = await bench.interlock();
       if (!open && closed) return { status: "pass", detail: "Reads open, then closed." };
       return { status: "fail", detail: `Read ${open ? "closed" : "open"} with the lid open and ${closed ? "closed" : "open"} with it closed. ${open && closed ? "Stuck closed: check the GPIO number and the switch wiring." : !open && !closed ? "Stuck open: check the switch is normally open and wired to GPIO and GND." : "Backwards: use the switch's other contact."}` };
+    },
+  },
+  {
+    id: "ac-zero", group: "AC mains", title: "With AC off: dead, and the clamp near zero",
+    why: "Reads the mains sensors with AC switched off: detection must say dead, and the clamp must read about 0 A. Never switches AC on.",
+    skip: (st) => (st.ac.clamp.link === "none" && st.ac.sense.link === "none" ? "No current clamp or voltage detection is set up." : null),
+    async run({ bench, st }) {
+      if (st.mains.link !== "none") await bench.mains(false);
+      await sleep(300);
+      const out: string[] = [];
+      let status: CheckStatus = "pass";
+      const sense = await bench.acSense();
+      if (sense) {
+        if (sense.live) return { status: "fail", detail: `Mains reads LIVE with AC switched off${sense.volts != null ? ` (${sense.volts.toFixed(1)} V)` : ""}. Don't touch the fixture: isolate the station and check the contactor and the sensor's wiring.` };
+        out.push(`Reads dead${sense.volts != null ? ` (${sense.volts.toFixed(2)} V)` : ""}.`);
+      }
+      if (st.ac.clamp.link !== "none") {
+        const a = await bench.acAmps();
+        if (a > CLAMP_ZERO_A) { status = "warn"; out.push(`The clamp reads ${(a * 1000).toFixed(0)} mA with AC off. Zero the clamp (most have a zero button), check A per V, and that it isn't round a cable that's carrying current.`); }
+        else out.push(`Clamp reads ${(a * 1000).toFixed(1)} mA.`);
+      }
+      return { status, detail: out.join(" ") };
     },
   },
   {

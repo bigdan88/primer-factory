@@ -187,9 +187,10 @@ export function judge(st: Station, role: Role, replies: string[]): Verdict {
 }
 
 /** The likely causes of an error, most likely first, in plain words. */
-export function diagnose(st: Station, role: Role, error: string): string[] {
-  const link = linkOf(st, role);
-  const host = role === "psu" ? st.psu.host : st.meter.host;
+export function diagnose(st: Station, role: WizKey, error: string): string[] {
+  const link: LinkKind = role !== "mains" ? linkOf(st, role) : st.ac.clamp.link === "daq" || [st.mains.link, st.ac.clamp.link, st.ac.sense.link].includes("lan" as never) ? "lan" : "serial";
+  // the AC side has up to three instruments: name the one in the error
+  const host = role === "psu" ? st.psu.host : role === "mains" ? /\d+\.\d+\.\d+\.\d+/.exec(error)?.[0] ?? "the instrument" : st.meter.host;
   const e = error.toLowerCase();
   if (/can't reach the bridge/.test(e)) return [
     "The bridge isn't running. On the Pi, open a terminal in the repo folder and run: npm run bridge -w apps/test-station",
@@ -239,6 +240,7 @@ export function shareEquipment(from: Station, to: Station, fx: FixtureFile): Sta
     relay: { ...from.relay },
     uart: { ...from.uart },
     mains: { ...to.mains, link: from.mains.link, host: from.mains.host, port: from.mains.port, volts: from.mains.volts, on: from.mains.on, off: from.mains.off },
+    ac: { clamp: { ...from.ac.clamp }, sense: { ...from.ac.sense } },
     bridge: from.bridge,
     kit: from.kit,
   };
@@ -268,3 +270,80 @@ export function matchPorts(wanted: Role[], saved: Partial<Record<Role, PortId>>,
 
 /** The roles whose link is a serial port, given the station's settings. */
 export const serialRoles = (st: Station): Role[] => ROLES.filter((r) => linkOf(st, r) === "serial");
+
+/* ---------- AC mains: the switch, the current clamp, voltage detection ---------- */
+
+/** The wizard's steps: the four instruments, then the mains side. */
+export type WizKey = Role | "mains";
+export const AC_NAME = "AC mains";
+
+type Opt<T extends string> = { id: T; name: string; note: string };
+export const MAINS_SWITCH: Opt<Station["mains"]["link"]>[] = [
+  { id: "none", name: "Not used", note: "Boards powered from the supply only." },
+  { id: "relay", name: "Contactor on a relay", note: "The relay board drives a mains-rated contactor's coil, in series with the lid switch." },
+  { id: "lan", name: "Programmable AC source", note: "Sets the voltage and switches the output; LAN through the bridge." },
+  { id: "sim", name: "Not yet: simulate it", note: "Mains steps run against a pretend board." },
+];
+export const CLAMP_LINKS: Opt<Station["ac"]["clamp"]["link"]>[] = [
+  { id: "none", name: "No clamp", note: "No mains current readings." },
+  { id: "daq", name: "Clamp into a spare DAQ channel", note: "The clamp's mV/A output, read as AC volts by the DAQ scanner." },
+  { id: "lan", name: "Clamp into a DMM or power meter", note: "Its own instrument on the LAN, through the bridge." },
+  { id: "sim", name: "Not yet: simulate it", note: "Reads what a pretend board draws." },
+];
+export const SENSE_LINKS: Opt<Station["ac"]["sense"]["link"]>[] = [
+  { id: "none", name: "No detection", note: "The station can't tell whether mains is really live." },
+  { id: "gpio", name: "AC-present module on a GPIO input", note: "Live or dead, on the relay board's input. No voltage reading." },
+  { id: "lan", name: "Mains-rated meter on the LAN", note: "Live or dead from its V rms reading, through the bridge." },
+  { id: "sim", name: "Not yet: simulate it", note: "Follows the simulated switch." },
+];
+
+/** Anything real on the mains side? */
+export const acReal = (st: Station) => [st.mains.link, st.ac.clamp.link, st.ac.sense.link].some((l) => l !== "none" && l !== "sim");
+export const acUsed = (st: Station) => [st.mains.link, st.ac.clamp.link, st.ac.sense.link].some((l) => l !== "none");
+
+/** What to do for the mains side, as set now. */
+export function acGuide(st: Station): string[] {
+  const out: string[] = [];
+  if (st.mains.link === "relay") out.push(
+    `Wire relay ${st.mains.relay}'s contacts to the contactor's coil, in series with the lid switch, so the lid cuts the coil even if the software doesn't. The contactor's contacts switch the board's mains, after the isolation transformer, RCD and fuse.`,
+    "The relay board is checked on its own step; the bring-up checks click this relay with nothing on the contactor's contacts.",
+  );
+  if (st.mains.link === "lan") out.push("Plug the AC source into the station switch and type its address on the Bench page (its SCPI port is in the manual). Check its on and off commands there against the programming guide.");
+  if (st.ac.clamp.link === "daq") out.push(
+    "Use a clamp with a voltage output (mV per A, often a BNC lead). Wire its output to a spare DAQ channel: not one a probe uses.",
+    "Clamp it round the live conductor only, after the contactor. Round the whole cord, live and neutral cancel and it reads zero.",
+    "Set A per V from the clamp's range: a 10 mV/A range is 100 A per V.",
+  );
+  if (st.ac.clamp.link === "lan") out.push(
+    "Plug the DMM or power meter into the station switch and type its address below.",
+    "DMM: wire the clamp's output to its volts input, query MEAS:VOLT:AC?, A per V from the clamp's range. Power meter that measures amps itself: its current query, A per V = 1.",
+    "Clamp the live conductor only, after the contactor.",
+  );
+  if (st.ac.sense.link === "gpio") out.push(
+    "Fit an AC-present input module rated for your mains voltage across live and neutral on the board's side of the contactor, inside an enclosure.",
+    `Wire its isolated output to relay-board GPIO ${st.ac.sense.gpio} so the input reads 1 when mains is live. Check the output suits the board's logic input; most need a pull-up or pull-down resistor.`,
+  );
+  if (st.ac.sense.link === "lan") out.push(
+    "Use a meter rated for mains (CAT II 300 V or better), with fused, rated leads, across live and neutral on the board's side of the contactor.",
+    "Type its address below. Readings under the 'dead below' voltage count as off.",
+  );
+  if ([st.ac.clamp.link, st.ac.sense.link, st.mains.link].includes("lan" as never) || st.ac.clamp.link === "daq") out.push("These go through the bridge: start it on the Pi with npm run bridge -w apps/test-station");
+  return out;
+}
+
+/** What the read-only mains test says. Nothing is switched: AC is expected off. */
+export function judgeAc(st: Station, r: { amps?: number; sense?: { live: boolean; volts?: number } | null; id?: string }): Verdict {
+  const parts: string[] = [], hints: string[] = [];
+  let status: Verdict["status"] = "pass";
+  if (r.id) parts.push(r.id + ".");
+  if (r.sense) {
+    parts.push(`Detection reads ${r.sense.live ? "LIVE" : "dead"}${r.sense.volts != null ? ` (${r.sense.volts.toFixed(1)} V)` : ""}.`);
+    if (r.sense.live) { status = "warn"; hints.push("Mains reads live, and nothing here switched it on. If it should be off, don't touch the fixture: isolate the station and check the contactor. Otherwise check the dead-below voltage or the module's wiring (reads 1 when live)."); }
+  }
+  if (r.amps != null) {
+    parts.push(`The clamp reads ${(r.amps * 1000).toFixed(1)} mA.`);
+    if (r.amps > 0.05 && !r.sense?.live) { status = "warn"; hints.push("That's a lot with AC off: zero the clamp, check A per V matches its range, and that it's round the board's live conductor only."); }
+  }
+  if (!parts.length) parts.push("Nothing to read: no clamp or detection is set up.");
+  return { status, detail: parts.join(" "), hints };
+}

@@ -28,6 +28,7 @@ export const TIP = {
     current: "A short on the supply: the current sits at the limit and the board never powers up.",
     uart: "The firmware never answers, so the UART steps fail.",
     gain: "The meter reads 7 % high on the 3V3A probe. The board is fine; Bring-up's loopback check finds the error.",
+    welded: "The mains contactor welds shut: once AC has been on, it stays live after switching off. Needs voltage detection; the run stops with a danger warning.",
   } as Record<string, string>,
   seqVersion: "Sequence version: a fingerprint of the steps and limits. It changes whenever one of them changes, and every run stores it.",
 
@@ -74,5 +75,13 @@ export const TIP = {
   lock: "Shows only the operator screen until someone enters the engineer PIN.",
   nextBuild: "Switch to the usual next build. Press Save to keep it.",
   duplicate: "A new project with this one's fixture, sequence, bench and operator settings. History isn't copied.",
+  mainsSwitch: "How AC mains reaches the board: a contactor on a relay (cut by the lid switch in hardware), or a programmable AC source over LAN.",
+  mainsVolts: "Your mains voltage, e.g. 120 or 230. The AC source is set to it; the simulator uses it.",
+  clamp: "A current clamp around the live conductor feeding the board. Use one with a voltage output (mV per A, often a BNC): it goes to a spare DAQ channel, or to a DMM or power meter on the LAN.",
+  clampCmd: "The query that returns the clamp's reading. A DAQ or DMM reads its output as AC volts. A power meter that measures amps itself: its current query, with A per V set to 1. {chan} is the DAQ channel.",
+  aPerV: "Amps per volt of the clamp's output: 100 for a 10 mV/A clamp, 1000 for 1 mV/A. Set 1 if the instrument already reads amps. Use the range the clamp is switched to.",
+  sense: "Tells the station whether mains is really live at the board. An AC-present input module gives yes or no on a relay-board input; a mains-rated meter on the LAN also gives the voltage.",
+  deadBelow: "Readings under this count as mains off. Well above the meter's noise and well below your mains voltage: 30 V is usual.",
+  acLimits: "V rms limits while mains is live, for a sensor that measures volts. Empty: just check it's live.",
   wizard: "Step by step for each instrument: what to plug in, what to type, and a read-only test that the Pi and the instrument are talking. Nothing is switched on.",
 } as const;
