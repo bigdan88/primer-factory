@@ -11,13 +11,15 @@ export function usePlayhead(rate: number, loop = true, auto = true) {
   const [playing, setPlaying] = useState(() => auto && !matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [pos, setPos] = useState(0);
   const at = useRef(0);
-  function seek(t: number) {
+  const laps = useRef(0);
+  function seek(t: number, wrap = 0) {
+    laps.current = wrap;
     at.current = Math.min(1, Math.max(0, t));
     setPos(at.current);
   }
-  function scrub(t: number) {
+  function scrub(t: number, wrap = laps.current) {
     setPlaying(false);
-    seek(t);
+    seek(t, wrap);
   }
   useEffect(() => {
     if (!playing || rate <= 0) return;
@@ -31,7 +33,7 @@ export function usePlayhead(rate: number, loop = true, auto = true) {
           scrub(1);
           return;
         }
-        seek(next % 1);
+        seek(next % 1, laps.current + Math.floor(next));
       }
       frame = requestAnimationFrame(tick);
     }
@@ -41,10 +43,11 @@ export function usePlayhead(rate: number, loop = true, auto = true) {
   return {
     pos,
     playing: playing && rate > 0,
+    turns: laps.current + pos,
     seek,
     scrub,
     toggle: () => {
-      if (at.current >= 1) seek(0);
+      if (at.current >= 1) seek(0, laps.current + 1);
       setPlaying(!playing);
     },
   };
@@ -57,7 +60,8 @@ type BenchProps = {
   reset: () => void;
   settings: ReactNode;
   stage: ReactNode;
-  stageTitle: string;
+  stageTitle: ReactNode;
+  resolution?: number;
   readings: [string, string][];
   status: string;
   graphs: ReactNode;
@@ -69,6 +73,7 @@ type BenchProps = {
   time: string;
   stepTo?: number;
   disabled?: boolean;
+  disablePlay?: boolean;
 };
 export function Experiment(p: BenchProps) {
   const [dark, setDark] = useGalleryTheme();
@@ -106,7 +111,7 @@ export function Experiment(p: BenchProps) {
       <div className="xp-layout">
         <section className="xp-view xp-box">
           <div className="xp-title">
-            <h2>{p.stageTitle}</h2>
+            {typeof p.stageTitle === "string" ? <h2>{p.stageTitle}</h2> : p.stageTitle}
             <span className="xp-status">{p.status}</span>
           </div>
           <div className="xp-canvas">
@@ -119,13 +124,19 @@ export function Experiment(p: BenchProps) {
             </button>
           </div>
           <div className="xp-transport">
-            <button className="xp-primary" onClick={play.toggle} disabled={p.disabled}>
+            <button className="xp-primary" onClick={play.toggle} disabled={p.disabled || p.disablePlay}>
               <Icon name={play.playing ? "pause" : "play"} size={16} />
               {play.playing ? "Pause" : "Play"}
             </button>
             <button
               className="xp-step"
-              onClick={() => play.scrub(p.stepTo ?? (play.pos + p.step) % 1)}
+              onClick={() => {
+                if (p.stepTo !== undefined) play.scrub(p.stepTo);
+                else {
+                  const next = play.turns + p.step;
+                  play.scrub(next % 1, Math.floor(next));
+                }
+              }}
               disabled={p.disabled}
               title={p.stepLabel}
             >
@@ -136,10 +147,10 @@ export function Experiment(p: BenchProps) {
               aria-label="Playhead"
               type="range"
               min="0"
-              max="1000"
+              max={p.resolution ?? 1000}
               step="1"
-              value={Math.round(play.pos * 1000)}
-              onChange={(e) => play.scrub(+e.target.value / 1000)}
+              value={Math.round(play.pos * (p.resolution ?? 1000))}
+              onChange={(e) => play.scrub(+e.target.value / (p.resolution ?? 1000))}
             />
             <output>{p.time}</output>
           </div>

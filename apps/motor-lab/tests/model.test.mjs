@@ -42,3 +42,81 @@ test("Both drives are balanced with six distinct commutation sectors", () => {
   }
   assert.equal(states.size, 6);
 });
+import {
+  acDefaults,
+  acPoint,
+  acPhase,
+  brushedCycle,
+  stepDefaults,
+  stepPhase,
+  stepPoint,
+  pulseIndex,
+} from "../src/machines.ts";
+
+test("A split ring reverses the winding twice without reversing the bus", () => {
+  for (const [pos, sign] of [
+    [0, 1],
+    [0.24, 1],
+    [0.25, -1],
+    [0.5, -1],
+    [0.75, 1],
+    [1, 1],
+  ])
+    assert.deepEqual(brushedCycle(pos, 2), [2, 2 * sign]);
+});
+test("Three phase currents are balanced and follow the RMS setting", () => {
+  for (let i = 0; i < 36; i++) {
+    const phase = acPhase(i / 36, 3);
+    near(
+      phase.reduce((a, b) => a + b),
+      0,
+    );
+    near(
+      phase.reduce((a, b) => a + b * b, 0),
+      27,
+    );
+  }
+});
+test("Induction runs on the stable side of peak torque and slows with load", () => {
+  const a = acPoint(acDefaults, false);
+  near(a.fieldRPM, 1800);
+  near(a.torqueAt(a.rpm / a.fieldRPM), acDefaults.load);
+  const b = acPoint({ ...acDefaults, load: 3 }, false);
+  assert.ok(b.slip > a.slip && b.rpm < a.rpm);
+  near(acPoint({ ...acDefaults, load: 0 }, false).rpm, 1800);
+  assert.ok(acPoint({ ...acDefaults, load: 6 }, false).overloaded);
+});
+test("Synchronous speed changes with frequency and poles, load changes angle", () => {
+  const a = acPoint(acDefaults, true),
+    b = acPoint({ ...acDefaults, load: 2 }, true);
+  near(a.rpm, b.rpm);
+  assert.ok(a.angle < b.angle);
+  near(b.torqueAt((b.angle * 2) / Math.PI), 2);
+  near(acPoint({ ...acDefaults, poles: 2, frequency: 50 }, true).rpm, 3000);
+  assert.ok(acPoint({ ...acDefaults, load: 4 }, true).overloaded);
+});
+test("Stepper command resolution, speed, direction and winding quadrature", () => {
+  for (const hybrid of [true, false])
+    for (const division of [1, 2, 4, 8]) {
+      const s = { ...stepDefaults, division },
+        m = stepPoint(s, hybrid);
+      near(m.angle * division, hybrid ? 1.8 : 7.5);
+      near(m.steps * m.angle, 360);
+      near(m.rpm * m.steps, 60 * s.pulses);
+      near(stepPoint({ ...s, reverse: true }, hybrid).rpm, -m.rpm);
+      assert.deepEqual(stepPhase(division, s), [0, 1]);
+      assert.deepEqual(stepPhase(division, { ...s, reverse: true }), [0, -1]);
+      for (let i = 0; i <= m.steps; i++) {
+        near(pulseIndex(i / m.steps, m.steps), i);
+        near(Math.hypot(...stepPhase(i, s)), s.amps);
+      }
+    }
+});
+test("Holding, tracking and overload are separate stepper states", () => {
+  const hold = stepPoint({ ...stepDefaults, pulses: 0 }, true);
+  near(hold.rpm, 0);
+  near(hold.limit, hold.hold);
+  assert.ok(!hold.missed);
+  assert.ok(stepPoint({ ...stepDefaults, load: 0.6 }, true).missed);
+  assert.ok(stepPoint({ ...stepDefaults, load: 0.12, pulses: 960 }, false).missed);
+});
