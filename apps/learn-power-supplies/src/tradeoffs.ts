@@ -1,10 +1,10 @@
 const tau = 2 * Math.PI;
 
 // One rectangular pulse. Ignore cooling and arcing in this short-window illustration.
-export function fusePulse(amps: number, ms: number, threshold: number) {
+export function fusePulse(amps: number, ms: number, threshold: number, fitted = true) {
   const event = (threshold * 1000) / (amps * amps);
-  const open = event <= ms;
-  const time = Math.min(event, ms);
+  const open = fitted && event <= ms;
+  const time = open ? event : ms;
   return {
     open,
     time,
@@ -15,10 +15,10 @@ export function fusePulse(amps: number, ms: number, threshold: number) {
   };
 }
 
-// Ringing about a 24 V rail following commutation. The 20 nH loop starts
+// Ringing about the reverse voltage of D5 following commutation. The 20 nH loop starts
 // with 2 A and rings against 200 pF. An optional series RC shunts the node.
 // Backward Euler with 6000 steps over 120 ns resolves the fastest RC setting.
-export function ring(pf: number, ohms: number) {
+export function ring(pf: number, ohms: number, rail = 24) {
   const dt = 20e-12,
     L = 20e-9,
     C = 200e-12,
@@ -30,9 +30,9 @@ export function ring(pf: number, ohms: number) {
   let i = 2,
     v = 0,
     s = 0,
-    peak = 24,
+    peak = rail,
     heat = 0;
-  const voltage = [24],
+  const voltage = [rail],
     resistor = [0];
   for (let n = 1; n <= 6000; n++) {
     const history = i * (1 - R * gL);
@@ -42,9 +42,9 @@ export function ring(pf: number, ohms: number) {
     heat += ir * ir * ohms * dt;
     i = history - gL * next;
     v = next;
-    peak = Math.max(peak, v + 24);
+    peak = Math.max(peak, v + rail);
     if (n % 10 === 0) {
-      voltage.push(v + 24);
+      voltage.push(v + rail);
       resistor.push(ir);
     }
   }
@@ -53,14 +53,14 @@ export function ring(pf: number, ohms: number) {
 
 // Small-signal sinusoidal ripple, source impedance Rs. The load admittance
 // is 1/R + jωC2. Multiply the series and shunt terms for Vin / Vout.
-export function piResponse(kHz: number, uH: number, uF: number) {
+export function piResponse(kHz: number, uH: number, uF: number, fitted = true, ohms = 10) {
   const w = tau * kHz * 1000,
     Rs = 0.15,
-    load = 0.1,
+    load = 1 / ohms,
     b1 = w * 10e-6,
-    b2 = w * uF * 1e-6;
-  const r = 0.12,
-    x = w * uH * 1e-6;
+    b2 = fitted ? w * uF * 1e-6 : 0;
+  const r = fitted ? 0.12 : 0,
+    x = fitted ? w * uH * 1e-6 : 0;
   const a = 1 + r * load - x * b2,
     b = r * b2 + x * load;
   const re = a - b * Rs * b1 + Rs * load,
@@ -111,4 +111,52 @@ export function switchLoss(gan: boolean, kHz: number, amps: number) {
   const overlap = 0.5 * 48 * amps * ns * kHz * 1e-6;
   const gate = nC * drive * kHz * 1e-6;
   return { ns, nC, drive, conduction, overlap, gate, total: conduction + overlap + gate };
+}
+
+// Ideal 5 W, discontinuous flyback. Transfer an entire packet of magnetic
+// energy each cycle. The device comparison adds losses after the ideal solve.
+export function chargerDrive(kHz: number, gan: boolean, bus: number) {
+  const hz = kHz * 1000,
+    L = 0.001,
+    turns = 16,
+    reflected = 5 * turns;
+  const energy = 5 / hz,
+    peak = Math.sqrt((2 * energy) / L);
+  const on = (L * peak * hz) / bus,
+    off = (L * peak * hz) / reflected;
+  const ns = gan ? 6 : 28;
+  const gate = (gan ? 6 * 5 : 32 * 10) * 1e-9 * hz;
+  const edge = 0.5 * (bus + reflected) * peak * ns * 1e-9 * hz;
+  const copper = ((peak ** 2 * on) / 3) * 2;
+  return {
+    peak,
+    on,
+    off,
+    energy,
+    ns,
+    gate,
+    edge,
+    copper,
+    loss: gate + edge + copper,
+    primary: (x: number) => (x < on ? (peak * x) / on : 0),
+    secondary: (x: number) => (x >= on ? turns * peak * Math.max(0, 1 - (x - on) / off) : 0),
+    drain: (x: number) => (x < on ? 0 : bus + (x < on + off ? reflected : 0)),
+  };
+}
+
+// One repeatable feedback fault. The idealized current-limited source stays
+// powered for the whole window, even after the command returns to 5 V.
+export function crowbar(fitted: boolean, fault: boolean, threshold: number) {
+  const demand = (x: number) => (fault ? 5 + Math.min(3, Math.max(0, (x - 0.2) * 10), Math.max(0, (0.8 - x) * 15)) : 5);
+  const trip = fault && fitted && threshold <= 8 ? 0.2 + (threshold - 5) / 10 : Infinity;
+  const latched = (x: number) => x >= trip;
+  const volts = (x: number) => (latched(x) ? 1 : demand(x));
+  return {
+    demand,
+    trip,
+    latched,
+    volts,
+    peak: Number.isFinite(trip) ? threshold : demand(0.5),
+    current: (x: number) => (latched(x) ? 2 - volts(x) / 5 : 0),
+  };
 }

@@ -855,3 +855,20 @@ footer a:hover {
     transition: none;
   }
 }
+/* Keep the illustrations bright and let the cards float above the page. */
+body {background:radial-gradient(ellipse at 75% 0%,color-mix(in srgb,var(--accent) 8%,var(--sheet)),transparent 44%),var(--sheet)}
+header {background:color-mix(in srgb,var(--card) 70%,transparent)}
+header .icon-button,.hero .search,.catalog-bar .view,.card-art .kind {border-color:var(--line);box-shadow:var(--lift);border-radius:14px}
+.hero .intro h1 {font-family:var(--display);font-weight:760;letter-spacing:-.065em}
+.hero .intro .eyebrow {font:660 14px var(--display);text-transform:none;letter-spacing:.005em}
+.hero .intro .eyebrow:before {display:none}
+.hero .scope{filter:drop-shadow(0 18px 17px #2a465113)}
+.catalog article{border-color:var(--line);box-shadow:var(--shadow);border-radius:22px}
+.catalog article:has(h2 a:is(:hover,:focus-visible)){border-color:var(--accent);box-shadow:0 12px 34px -14px #38597041}
+.catalog article .card-art{border:none;background:radial-gradient(ellipse at 36% 28%,color-mix(in srgb,var(--tint) 40%,white),var(--tint) 95%)}
+.card-art:after{display:none}
+.catalog .card-art:before{opacity:.65;background-image:radial-gradient(#30485824 .8px,transparent 1px)}
+.drawing .artwork{filter:drop-shadow(0 7px 6px #314b571c)}
+.catalog .card-content h2 {font-family:var(--display);font-weight:740;letter-spacing:-.034em}
+.catalog .card-content details {border-top-style:solid;border-color:var(--line)}
+.catalog .card-content summary {font:580 13px var(--font-body);color:var(--ink-2)}

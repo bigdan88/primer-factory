@@ -19,8 +19,8 @@ export default defineLesson({
   summary:
     "A capacitor across the output acts like a water tank. Near each peak the diodes top it up; the rest of the time it feeds the load on its own and its voltage sags. That sag is the ripple. A bigger tank, or a lighter load, means less ripple.",
   bullets: [
-    { icon: "hand", text: <>Click the capacitor to change its size, or the load to draw more power</> },
-    { icon: "eye", text: <>Amber traces carry current from the mains; the capacitor's trace turns cyan while it feeds the load</> },
+    { icon: "hand", text: <>Select C1 to change its size. Adjust Load to draw more power</> },
+    { icon: "eye", text: <>Compare the bulk voltage at the peaks and between them</> },
     { icon: "bolt", text: <>The mains current comes in short, tall spikes, only near the peaks</> },
   ],
   params: [

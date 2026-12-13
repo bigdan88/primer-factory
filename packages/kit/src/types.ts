@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentType, ReactNode } from "react";
 import type { Scene } from "./iso";
 import type { ScopeProps } from "./Scope";
 
@@ -17,6 +17,7 @@ export interface Param {
   display?: (v: number|string) => string;
   /** show as a control in the Overview tab */
   control?: boolean;
+  visible?: (params:Params)=>boolean;
 }
 
 export type Params = Record<string, number | string>;
@@ -60,6 +61,8 @@ export interface Tab {
 }
 
 export interface Lesson<S extends SimResult = SimResult> {
+  /** Lessons in a group edit one shared set of parameters. */
+  paramGroup?: string;
   id: string;
   title: string;
   summary: ReactNode;
@@ -79,7 +82,22 @@ export interface Lesson<S extends SimResult = SimResult> {
   scope?: (a: SceneArgs<S>) => ScopeProps;
 }
 
+export interface PrimerStageProps extends SceneArgs {
+  lesson: Lesson<any>;
+  settings: { labels: boolean; grid: boolean; turntable: boolean; reduceMotion: boolean; dark: boolean; scope?:boolean };
+  focus: { at: [number,number,number]; n: number; text: string } | null;
+  groups: Record<string,Params>;
+  go: (id:string)=>void;
+  run: ()=>void;
+  toggleScope: ()=>void;
+  toggleLabels: ()=>void;
+  fallback: ()=>ReactNode;
+}
+
 export interface Primer {
+  stage?: ComponentType<PrimerStageProps>;
+  stageLabels?: (lesson:Lesson<any>)=>import("./iso").Label[];
+  groups?: Record<string,Params>;
   id: string;
   title: string;
   tagline?: string[];

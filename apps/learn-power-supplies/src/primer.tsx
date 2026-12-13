@@ -1,6 +1,8 @@
 import { definePrimer } from "@primer/kit";
 import "./extra.css";
-import {fuse,snubber,pi,safetyY,frequency,gan} from "./lessons/tradeoffs";
+import { SupplyStage, stageLabels } from "./SupplyStage";
+import { charger } from "./charger";
+import {scr,fuse,snubber,pi,safetyY,frequency,gan} from "./lessons/tradeoffs";
 import meet from "./lessons/01-meet";
 import rectify from "./lessons/02-rectify";
 import smooth from "./lessons/03-smooth";
@@ -55,12 +57,14 @@ export const primer = definePrimer({
   tagline: ["Rectify", "Switch", "Regulate"],
   track: "AC to DC",
   logo: Logo,
-  lessons: [meet, rectify, smooth, buck, boost, flyback, regulate, fuse, snubber, pi, safetyY, frequency, gan],
+  stage: SupplyStage, stageLabels, groups: {charger},
+  lessons: [meet, rectify, smooth, buck, boost, flyback, regulate, fuse, snubber, pi, safetyY, frequency, gan, scr],
   tabs: [
     { label: "Topologies", content: topologies },
     { label: "Rules", content: rules },
   ],
   glossary: [
+    { term: "SCR", def: "A silicon-controlled rectifier is a thyristor. A gate pulse starts conduction, which continues as long as current stays above the holding current." },
     { term: "Snubber", def: "A network that damps switching transients, often a resistor in series with a capacitor." },
     { term: "π filter", def: "Two shunt capacitors separated by a series element, usually a choke or resistor." },
     { term: "Common-mode noise", def: "Unwanted current flowing in the same direction on the cable conductors and returning through another path." },

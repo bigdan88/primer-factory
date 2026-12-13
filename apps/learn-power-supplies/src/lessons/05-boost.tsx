@@ -12,9 +12,9 @@ export default defineLesson<DcSim>({
   summary:
     "Rearrange the same three parts and the output goes up instead of down. With the switch on, the inductor charges straight from the input. When the switch lets go, the inductor's current must keep flowing, so its voltage stacks on top of the input and pushes through the diode into the output. Vout = Vin / (1 − D).",
   bullets: [
-    { icon: "eye", text: <>Same parts as the buck: watch them glide into their new places</> },
-    { icon: "play", text: <>ON: the inductor charges (amber) while the capacitor feeds the load (cyan)</> },
-    { icon: "knob", text: <>Push D up: the output climbs fast, and so does the current</> },
+    { icon: "eye", text: <>Compare the positions of Q1 and the inductor with the buck board</> },
+    { icon: "play", text: <>When Q1 is on, the inductor charges while the capacitor feeds the load</> },
+    { icon: "knob", text: <>Raise D to increase output voltage and current</> },
   ],
   params: [
     { key: "d", label: "Duty cycle D", range: { min: 0.1, max: 0.8, step: 0.05 }, initial: 0.6, control: true, format: pct },

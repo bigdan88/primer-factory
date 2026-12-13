@@ -1,23 +1,12 @@
 import { defineLesson, type Params, type Param, type Prim, type ScopeProps, type SimArgs } from "@primer/kit";
-import { fusePulse, highFrequency, piResponse, ring, switchLoss, yReturn } from "../tradeoffs";
-import { at, buck } from "../circuits";
-import { dcBoard } from "../boards";
-import { capacitor, inductor } from "../parts";
-import {
-  sweep,
-  filterBoard,
-  fuseBoard,
-  fusePart,
-  ganPart,
-  lossBoard,
-  rcParts,
-  snubberBoard,
-  yBoard,
-  yPart,
-} from "../demoboards";
+import { fusePulse, ring, crowbar } from "../tradeoffs";
+import { at } from "../circuits";
+import { sweep, busV, d5, drive, filter, commonMode } from "../charger";
+import { capacitor, inductor, ic } from "../parts";
+import { fusePart, ganPart, rcParts, yPart } from "../demoboards";
 
 type Pair = [string, string];
-type Analysis = { metrics: Pair[]; scope: ScopeProps; draw: (t: number, running: boolean) => Prim[] };
+type Analysis = { metrics: Pair[]; scope: ScopeProps };
 type Study = {
   id: string;
   title: string;
@@ -36,6 +25,7 @@ function lesson(s: Study) {
   let analysis: Analysis;
   return defineLesson({
     id: s.id,
+    paramGroup: "charger",
     title: s.title,
     summary: s.summary,
     thumb: { prims: s.thumb },
@@ -77,7 +67,7 @@ function lesson(s: Study) {
         ),
       },
     ],
-    scene: ({ sim, t, running }) => ({ prims: sim.analysis.draw(t, running) }),
+    scene: () => ({ prims: s.thumb }),
     scope: ({ sim }) => ({ ...sim.analysis.scope, cursor: sim.cursor }),
   });
 }
@@ -105,10 +95,11 @@ export const fuse = lesson({
   id: "fuse",
   title: "Why add a fuse?",
   summary:
-    "A fault can heat a wire long before a supply shuts down. A fuse interrupts sustained overcurrent. A brief startup surge can reach the same peak and still leave the link intact.",
+    "F1 sits in series between the AC inlet and the bridge. If a fault draws too much current for too long, the link melts and cuts input power. A short surge as C1 charges can reach the same peak and leave F1 intact.",
   experiment:
     "Keep 8 A and 1 A²s fixed. Stretch the pulse past 16 ms and watch delivered current stop while demand continues.",
   params: [
+    pick("protection", "F1 in model", ["Fitted", "Absent"], "Fitted"),
     knob("amps", "Pulse current", 8, 1, 15, 1, "A"),
     knob("width", "Duration", 8, 1, 90, 1, "ms"),
     pick("limit", "I²t model", [0.5, 1, 2], 1, " A²s"),
@@ -124,67 +115,66 @@ const I = {{amps}};
 const ms = {{width}};
 const limit = {{limit}};
 const demand = I ** 2 * ms / 1000;
-const opens = demand >= limit;
+const opens = "{{protection}}" === "Fitted" && demand >= limit;
 const trip_ms = 1000 * limit / I ** 2;`,
   thumb: fusePart(0, 0),
   analyze: (p) => {
     const a = +p.amps,
-      m = fusePulse(a, +p.width, +p.limit);
+      m = fusePulse(a, +p.width, +p.limit, p.protection === "Fitted");
     return {
       metrics: [
-        ["Fuse", m.open ? "Opens" : "Holds"],
+        ["Fuse", p.protection === "Absent" ? "Absent" : m.open ? "Opens" : "Holds"],
         ["Conducts", digits(m.time) + " ms"],
         ["I²t", digits(m.stress) + " A²s"],
       ],
-      draw: (t, r) => fuseBoard(t, r, a, m.actual, m.open && (!r || (t / sweep) % 1 >= m.time / 100)),
       scope: {
         title: "One current pulse",
         axis: ["time →", "100 ms · fresh link each pass"],
         traces: [
           { tp: "I1", label: "Demand", unit: "A", color: "amber", fn: m.demanded, max: 15 },
           { tp: "I2", label: "Delivered", unit: "A", color: "green", fn: m.actual, max: 15 },
-          { label: "I²t", unit: "A²s", color: "coral", fn: m.integral, max: +p.limit },
+          { label: "I²t", unit: "A²s", color: "coral", fn: m.integral, max: Math.max(+p.limit, m.stress) },
         ],
       },
     };
   },
 });
 
-const bare = ring(0, 10);
 export const snubber = lesson({
   id: "snubber",
   title: "Tame spikes with a snubber",
   summary:
-    "Stray inductance and capacitance exchange energy when the switch opens. The voltage rings above the rail. A series resistor and capacitor across the node give that energy a path into heat.",
+    "When Q1 turns on, the output diode D5 stops conducting. Stray inductance and capacitance make its reverse voltage ring. R3 and C3 in series across D5 absorb part of this spike, reducing diode stress and noise at a cost in heat.",
   experiment:
     "Choose 0 pF to remove the snubber. Add it back, then vary R. Compare both peaks on the same voltage scale.",
   params: [pick("cap", "RC capacitor", [0, 220, 680, 1500], 680, " pF"), knob("r", "Resistance", 10, 2, 50, 1, "Ω")],
   details:
-    "Both traces begin with 2 A in a 20 nH loop around a 24 V rail, with 0.55 Ω of series loss and 200 pF of node capacitance. A time-step solver tracks the additional series RC branch. Resistor energy covers only this 120 ns transient. The steady switching loss estimate C × V² × f assumes a full charge and discharge every cycle.",
+    "Both traces begin with 2 A in a 20 nH loop around the reverse voltage of D5 (5 V plus the bulk voltage divided by 16), with 0.55 Ω of series loss and 200 pF of node capacitance. A time-step solver tracks the additional series RC branch. Resistor energy covers only this 120 ns transient. The steady switching loss estimate C × V² × f assumes a full charge and discharge every cycle.",
   source: ["Texas Instruments · RC snubbers", "https://www.ti.com/document-viewer/lit/html/SSZTBC7"],
-  code: `// Series RC on a 24 V switch node
+  code: `// Series RC across D5
 const C = {{cap}} * 1e-12;
 const R = {{r}};
 const tau = R * C;
-// Full swing estimate, 100 kHz
-const loss_W = C * 24 ** 2 * 1e5;`,
+const bus = "{{line}}" === "230 V" ? 325 : 170;
+const V = 5 + bus / 16;
+const loss_W = C * V ** 2 * {{khz}} * 1000;`,
   thumb: rcParts(0, 0),
   analyze: (p) => {
-    const m = ring(+p.cap, +p.r),
+    const m = d5(p),
+      bare = ring(0, 10, 5 + busV(p) / 16),
       ir = (x: number) => at(m.resistor, x);
     return {
       metrics: [
         ["Bare peak", bare.peak.toFixed(1) + " V"],
         ["RC peak", m.peak.toFixed(1) + " V"],
-        ["R energy", digits(m.energy) + " nJ"],
+        ["RC loss ≈", digits(+p.cap * 1e-12 * (5 + busV(p) / 16) ** 2 * +p.khz * 1e6) + " mW"],
       ],
-      draw: (t, r) => snubberBoard(t, r, !!+p.cap, ir, m.peak),
       scope: {
         title: "Turn-off · same voltage scale",
-        axis: ["time →", "120 ns · 24 V rail"],
+        axis: ["time →", "120 ns · D5 reverse bias"],
         traces: [
-          { label: "Bare", unit: "V", color: "coral", min: 0, max: 46, fn: (x) => at(bare.voltage, x) },
-          { tp: "TP1", label: "Selected", unit: "V", color: "green", min: 0, max: 46, fn: (x) => at(m.voltage, x) },
+          { label: "Bare", unit: "V", color: "coral", min: -6, max: 46, fn: (x) => at(bare.voltage, x) },
+          { tp: "TP1", label: "Selected", unit: "V", color: "green", min: -6, max: 46, fn: (x) => at(m.voltage, x) },
           { label: "RC current", unit: "A", color: "amber", fn: ir },
         ],
       },
@@ -195,21 +185,24 @@ export const pi = lesson({
   id: "pi",
   title: "Why a π filter?",
   summary:
-    "C1 gives ripple current a local return. L1 resists rapid changes in current. C2 shunts the remaining ripple at the load. Together they form a C–L–C filter shaped like π.",
-  experiment: "Start at 100 kHz. Sweep down toward 16 kHz. The output can grow larger than the input near the peak.",
+    "After D5, the reservoir capacitor alone leaves switching ripple on the USB rail. Add L1 in series and C2 across the load. L1 impedes rapid current changes and C2 carries residual AC current. The three parts form a π.",
+  experiment:
+    "Compare both filters at the charger frequency. Select Sweep and try 16 kHz with 10 µH and 10 µF. Resonance can amplify ripple.",
   params: [
-    knob("f", "Ripple frequency", 100, 1, 150, 1, "kHz"),
-    pick("l", "Inductor", [2.2, 10, 47], 10, " µH"),
-    pick("c", "Output C2", [1, 10, 47], 10, " µF"),
+    pick("filter", "Output", ["Single C", "C–L–C"], "C–L–C"),
+    pick("stimulus", "Test", ["Charger", "Sweep"], "Charger"),
+    { ...knob("f", "Sweep tone", 16, 1, 250, 1, "kHz"), visible: (p) => p.stimulus === "Sweep" },
+    { ...pick("l", "Inductor", [2.2, 10, 47], 10, " µH"), visible: (p) => p.filter === "C–L–C" },
+    { ...pick("c", "Output C2", [1, 10, 47], 10, " µF"), visible: (p) => p.filter === "C–L–C" },
   ],
   details:
-    "This small-signal calculation drives a 100 mV peak sine through 0.15 Ω into a 10 µF input capacitor, a choke with 0.12 Ω series resistance and the chosen output capacitor across 10 Ω. The scope shows the AC component only. The LC frequency in the code is a first estimate. Loading and damping shift the peak. A real converter also needs a stability check.",
+    "This small-signal calculation drives a 100 mV peak sine through 0.15 Ω into a 10 µF input capacitor, a choke with 0.12 Ω series resistance and the chosen output capacitor across 5 Ω. The scope shows the AC component only. The LC frequency in the code is a first estimate. Loading and damping shift the peak. A real converter also needs a stability check.",
   source: [
     "Analog Devices · Second-stage filters",
     "https://www.analog.com/en/resources/technical-articles/2017/07/07/01/21/designing-second-stage-output-filters-for-switching-power-supplies.html",
   ],
   code: `// Small-signal ripple
-const f = {{f}} * 1e3;
+const f = ("{{stimulus}}" === "Sweep" ? {{f}} : {{khz}}) * 1e3;
 const L = {{l}} * 1e-6;
 const C2 = {{c}} * 1e-6;
 const w = 2 * Math.PI * f;
@@ -218,22 +211,22 @@ const XC = 1 / (w * C2);
 const f0 = 1 / (2 * Math.PI * Math.sqrt(L*C2));`,
   thumb: [...capacitor(-12, 0, 5, 11, "C1", 0, "a"), ...inductor(0, 0), ...capacitor(12, 0, 5, 11, "C2")],
   analyze: (p) => {
-    const m = piResponse(+p.f, +p.l, +p.c),
+    const freq = p.stimulus === "Sweep" ? +p.f : +p.khz,
+      m = filter(p, freq),
       scale = 100 * Math.max(1, m.gain, m.beforeGain);
     return {
       metrics: [
-        ["C1 peak", digits(m.beforeGain * 100) + " mV"],
-        ["C2 peak", digits(m.gain * 100) + " mV"],
-        ["Gain", m.db.toFixed(1) + " dB"],
+        ["Reservoir", digits(m.beforeGain * 100) + " mV"],
+        ["USB peak", digits(m.gain * 100) + " mV"],
+        ["Test tone", freq + " kHz"],
       ],
-      draw: (t, r) => filterBoard(t, r, +p.l, +p.c, m),
       scope: {
         title: "AC ripple · equal scales",
-        axis: ["time →", digits(3000 / +p.f) + " µs · 3 cycles"],
+        axis: ["time →", digits(3000 / freq) + " µs · 3 cycles"],
         traces: [
           { label: "Source", unit: "mV", color: "cyan", fn: (x) => 100 * sine(x), ...full(scale) },
-          { tp: "TP1", label: "Before L", unit: "mV", color: "amber", fn: m.before, ...full(scale) },
-          { tp: "TP2", label: "After L", unit: "mV", color: "green", fn: m.after, ...full(scale) },
+          { tp: "TP1", label: "Reservoir", unit: "mV", color: "amber", fn: m.before, ...full(scale) },
+          { tp: "TP2", label: "USB", unit: "mV", color: "green", fn: m.after, ...full(scale) },
         ],
       },
     };
@@ -243,7 +236,7 @@ export const safetyY = lesson({
   id: "y-cap",
   title: "Why use a Y capacitor?",
   summary:
-    "Fast switching pushes current through the transformer’s stray capacitance. A safety-rated Y capacitor gives this common-mode noise a short return path across the isolation barrier. Less noise travels along the cable, but more line-frequency current can pass.",
+    "Switching pushes noise through T1’s stray capacitance onto the USB cable. CY bridges the primary and secondary returns beside T1. This safety-rated capacitor gives high-frequency current a shorter return path. More capacitance also passes more line-frequency current.",
   experiment: "Remove CY, then increase it. Watch the cable trace shrink and the separate line-current estimate rise.",
   params: [
     pick("cy", "Y capacitance", [0, 0.47, 1, 2.2], 1, " nF"),
@@ -265,15 +258,13 @@ const stray = 100e-12;
 const cableShare = stray / (CY + stray);`,
   thumb: yPart(0, 0),
   analyze: (p) => {
-    const v = parseFloat(String(p.line)),
-      m = yReturn(+p.cy, v, v === 120 ? 60 : 50);
+    const m = commonMode(p);
     return {
       metrics: [
         ["Cable", digits(100 * m.cable) + "%"],
         ["Via CY", digits(100 * m.viaY) + "%"],
         ["Line RMS", digits(m.microamps) + " µA"],
       ],
-      draw: (t, r) => yBoard(t, r, +p.cy, m.viaY),
       scope: {
         title: "Common-mode current · 1 MHz",
         axis: ["time →", "3 µs · high frequency only"],
@@ -286,52 +277,51 @@ const cableShare = stray / (CY + stray);`,
     };
   },
 });
+const speed = knob("khz", "Switching", 100, 50, 250, 10, "kHz");
+const device = pick("device", "Q1", ["Silicon", "GaN"], "Silicon");
+const mains = pick("line", "AC input", ["120 V", "230 V"], "230 V");
+const switchingModel =
+  "The regulated 5 V, 1 A charger transfers a full packet of energy each cycle. We assume 1 mH, 16 primary turns per secondary turn and a fixed bulk voltage of 170 or 325 V. Both sample switches have 2 Ω on-resistance. The loss estimate adds conduction, one linear turn-off at peak current and gate drive to the ideal solution. It omits capacitance, recovery, parasitics, driver overhead and temperature effects.";
 export const frequency = lesson({
   id: "frequency",
   title: "Why switch faster?",
   summary:
-    "Shorter pulses give the inductor less time to change current. You can keep the same inductance for less ripple or use a smaller inductance for the same ripple. More switching events per second also mean more heat.",
-  experiment: "Compare 100 kHz at 100 µH with 500 kHz at 20 µH. The ripple matches. Does switching loss match too?",
-  params: [knob("khz", "Switching", 100, 50, 1000, 50, "kHz"), pick("l", "Inductor", [20, 50, 100], 100, " µH")],
+    "U1 sets the pulse rate of Q1. Doubling it halves the energy T1 must store per cycle for the same 5 W output. That can make the transformer smaller. More edges per second also heat Q1.",
+  experiment:
+    "Try 100 then 200 kHz. Compare the energy per cycle and switch loss. Open the π filter to see how much of that frequency reaches USB.",
+  params: [speed, device, mains],
   details:
-    "This 24 V to 12 V buck delivers 5 A at 50% duty in continuous conduction. With an ideal 100 µF capacitor, peak-to-peak voltage ripple is approximately ΔI / (8 f C). The loss estimate assumes a fixed 12 µJ per cycle. Lower inductance can enable smaller parts, but actual size also depends on saturation, core losses and cooling.",
-  source: ["Texas Instruments · Frequency and power density", "https://www.ti.com/lit/ab/sluaal9/sluaal9.pdf"],
-  code: `// Buck with 50% duty
+    switchingModel +
+    " Both windings reach zero current before the next pulse. Real size also depends on core loss, insulation and cooling.",
+  source: [
+    "Texas Instruments · Discontinuous flyback operation",
+    "https://www.ti.com/document-viewer/lit/html/ssztcw6",
+  ],
+  code: `// Primary of the 5 W flyback
 const f = {{khz}} * 1000;
-const L = {{l}} * 1e-6;
-const dI = (24 - 12) * 0.5 / (f * L);
-const dV = dI / (8 * f * 100e-6);
-const loss_W = 12e-6 * f;`,
+const L = 1e-3;
+const joules = 5 / f;
+const Ipk = Math.sqrt(2 * joules / L);
+const bus = "{{line}}" === "230 V" ? 325 : 170;
+const on_s = L * Ipk / bus;
+const off_s = L * Ipk / (16 * 5);`,
   thumb: inductor(0, 0, 0.6),
   analyze: (p) => {
-    const k = +p.khz,
-      m = highFrequency(k, +p.l);
-    // The shared ideal buck shape depends on the L × f product.
-    const c = buck(24, 0.5, (+p.l * 1e-6 * k) / 100, 2.4);
+    const m = drive(p);
+    const cycles = (fn: (t: number) => number) => (x: number) => fn((x * 3) % 1);
     return {
       metrics: [
-        ["ΔI p-p", digits(m.delta) + " A"],
-        ["ΔV p-p", digits(m.ripple) + " mV"],
-        ["Switch loss", digits(m.loss) + " W"],
+        ["Energy", digits(m.energy * 1e6) + " µJ"],
+        ["Q1 peak", digits(m.peak) + " A"],
+        ["Q1 + drive", digits(1000 * m.loss) + " mW"],
       ],
-      draw: (t, r) =>
-        dcBoard({
-          topology: "buck",
-          vin: "24 V",
-          ohms: "2.4Ω",
-          cap: "100µ",
-          t: (t * 6000) / sweep,
-          running: r,
-          c,
-          khz: k,
-        }),
       scope: {
-        title: "Three cycles · fixed current scale",
-        axis: ["time →", digits(3 * m.period) + " µs · " + k + " kHz"],
+        title: "T1 · energy in and out",
+        axis: ["time →", digits(3000 / +p.khz) + " µs · 3 cycles"],
         traces: [
-          { tp: "TP1", label: "Switch", unit: "V", color: "coral", fn: (x) => c.vsw((x * 3) % 1) },
-          { tp: "I1", label: "Inductor", unit: "A", color: "amber", fn: (x) => c.il((x * 3) % 1), min: 1.8, max: 8.2 },
-          { label: "Capacitor", unit: "A", color: "cyan", fn: (x) => c.il((x * 3) % 1) - 5, ...full(3.2) },
+          { label: "Primary", unit: "A", color: "amber", fn: cycles(m.primary), max: 0.46 },
+          { label: "Secondary", unit: "A", color: "green", fn: cycles(m.secondary), max: 7.4 },
+          { label: "Q1 drain", unit: "V", color: "cyan", fn: cycles(m.drain), max: 420 },
         ],
       },
     };
@@ -341,50 +331,95 @@ export const gan = lesson({
   id: "gan",
   title: "Why choose GaN?",
   summary:
-    "During a switching edge the device carries current while voltage is still present. A fast gallium nitride switch can shorten that overlap and need less gate charge. Faster edges also make layout and electrical noise more important.",
-  experiment: "Compare silicon with GaN at 100 kHz, then at 1 MHz. Which loss stays constant?",
-  params: [
-    pick("device", "Device", ["Silicon", "GaN"], "GaN"),
-    knob("f", "Switching", 500, 100, 1000, 100, "kHz"),
-    knob("a", "Load", 5, 1, 10, 1, "A"),
-  ],
+    "Q1 pulses the transformer primary. During turn-off it briefly carries current and blocks voltage at the same time. A faster GaN device can shorten this overlap and waste less energy driving the gate.",
+  experiment:
+    "Swap Q1 at 200 kHz. Compare the area of the power pulse. Faster edges also make noise and layout more important.",
+  params: [device, speed, mains],
   details:
-    "Two hypothetical switches have equal 40 mΩ on-resistance at 50% duty on a 48 V bus. Silicon uses 28 ns total transition time and 32 nC at 10 V. GaN uses 6 ns and 6 nC at 5 V. The scope zooms into one turn-on, with current established before the voltage falls linearly. Total loss includes gate drive and both edges. The estimates omit capacitance loss, diode recovery, dead time, temperature and driver overhead. Real devices differ.",
+    switchingModel +
+    " The two illustrative devices take 28 ns and 6 ns to turn off and need 32 nC at 10 V and 6 nC at 5 V. We hold current at its peak until the drain voltage reaches the reflected plateau. Actual device characteristics vary.",
   source: ["Texas Instruments · GaN power conversion", "https://www.ti.com/lit/ab/sluaal9/sluaal9.pdf"],
-  code: `const isGaN = "{{device}}" === "GaN";
-const f = {{f}} * 1e3;
-const I = {{a}};
-const t = (isGaN ? 6 : 28) * 1e-9;
-const Q = (isGaN ? 6 : 32) * 1e-9;
-const Pedge = 0.5 * 48 * I * t * f;
-const Pgate = Q * (isGaN ? 5 : 10) * f;
-const Pcond = I ** 2 * 0.04 * 0.5;`,
+  code: `const gan = "{{device}}" === "GaN";
+const f = {{khz}} * 1000;
+const V = "{{line}}" === "230 V" ? 325 : 170;
+const I = Math.sqrt(10 / (f * 1e-3));
+const edge = (gan ? 6 : 28) * 1e-9;
+const Pedge = 0.5 * (V + 80) * I * edge * f;
+const Pgate = (gan ? 6*5 : 32*10) * 1e-9 * f;
+const Pcond = I**2 * 2 * (I * 1e-3 * f / V) / 3;`,
   thumb: ganPart(0, 0),
   analyze: (p) => {
-    const g = p.device === "GaN",
-      amp = +p.a,
-      m = switchLoss(g, +p.f, amp);
-    const edge = (x: number, ns: number) => 48 * Math.min(1, Math.max(0, 1 - (x * 24 - 4) / (ns / 2)));
+    const m = drive(p),
+      v = busV(p) + 80;
+    const edge = (ns: number) => (x: number) => v * Math.min(1, Math.max(0, (x * 40 - 5) / ns));
     return {
       metrics: [
-        ["Conduction", digits(m.conduction) + " W"],
-        ["Edge + gate", digits(m.overlap + m.gate) + " W"],
-        ["Total", digits(m.total) + " W"],
+        ["Gate", digits(m.gate * 1000) + " mW"],
+        ["Turn-off", digits(m.edge * 1000) + " mW"],
+        ["Q1 + drive", digits(m.loss * 1000) + " mW"],
       ],
-      draw: (t, r) => lossBoard(g, t, r, m.total),
       scope: {
-        title: "Turn-on · same time scale",
-        axis: ["time →", "24 ns · one edge"],
+        title: "Q1 · turn-off",
+        axis: ["time →", "40 ns · " + p.device + " selected"],
         traces: [
-          { label: "Silicon", unit: "V", color: "amber", fn: (x) => edge(x, 28) },
-          { label: "GaN", unit: "V", color: "green", fn: (x) => edge(x, 6) },
+          { label: "Silicon", unit: "V", color: "amber", fn: edge(28) },
+          { label: "GaN", unit: "V", color: "green", fn: edge(6) },
           {
             label: "Overlap",
             unit: "W",
             color: "coral",
-            fn: (x) => (x * 24 < 4 ? 0 : edge(x, m.ns) * amp),
-            max: 48 * amp,
+            fn: (x) => (x * 40 < 5 + m.ns ? edge(m.ns)(x) * m.peak : 0),
+            max: v * m.peak,
           },
+        ],
+      },
+    };
+  },
+});
+export const scr = lesson({
+  id: "scr",
+  title: "Why add a thyristor?",
+  summary:
+    "If feedback fails, USB voltage can rise and damage the load. An optional silicon-controlled rectifier (SCR) sits across the 5 V output after the filter. A voltage monitor triggers its gate. The SCR diverts current and pulls the output low.",
+  experiment:
+    "Choose Overvoltage and compare with the SCR removed. Once triggered, the SCR stays on even as demand falls. Reset the test with Normal.",
+  params: [
+    pick("fault", "Feedback", ["Normal", "Overvoltage"], "Normal"),
+    pick("scr", "Crowbar", ["Fitted", "Removed"], "Fitted"),
+    knob("trip", "Trigger", 6, 5.5, 7.5, 0.1, "V"),
+  ],
+  details:
+    "A 5 Ω load draws 1 A at 5 V. A hypothetical fault raises the command to 8 V. The source limits current to 2 A and the idealized SCR drops 1 V. The SCR stays latched while current exceeds its holding value. Each replay begins after a power cycle. In practice capacitor discharge can create a large surge, and the primary fuse may never open. Protection needs verified coordination with the source and shutdown system. Many chargers instead shut down the controller directly.",
+  source: [
+    "onsemi · Overvoltage sensing and crowbar protection",
+    "https://www.onsemi.com/download/data-sheet/pdf/mc3425-d.pdf#page=9",
+  ],
+  code: `// One simulated feedback failure
+const fitted = "{{scr}}" === "Fitted";
+const fault = "{{fault}}" === "Overvoltage";
+const threshold = {{trip}};
+let latched = false;
+function output(command) {
+  if (fitted && fault && command >= threshold)
+    latched = true;
+  return latched ? 1 : command;
+}`,
+  thumb: ic(0, 0, "SCR"),
+  analyze: (p) => {
+    const m = crowbar(p.scr === "Fitted", p.fault === "Overvoltage", +p.trip);
+    return {
+      metrics: [
+        ["USB peak", m.peak + " V"],
+        ["Trip", m.latched(1) ? digits(m.trip * 100) + " ms" : "—"],
+        ["End", m.volts(1) + " V"],
+      ],
+      scope: {
+        title: "USB · overvoltage test",
+        axis: ["time →", "100 ms · fresh start each pass"],
+        traces: [
+          { label: "Command", unit: "V", color: "coral", fn: m.demand, max: 9 },
+          { label: "USB", unit: "V", color: "green", fn: m.volts, max: 9 },
+          { label: "SCR", unit: "A", color: "amber", fn: m.current, max: 2 },
         ],
       },
     };

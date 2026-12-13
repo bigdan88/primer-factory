@@ -10,9 +10,9 @@ export default defineLesson({
   summary:
     "The wall gives you AC: the voltage swings positive, then negative, 50 or 60 times a second. A diode only lets current through one way, so it can stop the swing going backwards. One diode throws half the wave away. Four diodes in a bridge flip the negative half up instead.",
   bullets: [
-    { icon: "play", text: <>Press ▶ and watch which diodes light up on each half of the wave</> },
-    { icon: "hand", text: <>Click a diode, or the <code>mode</code> chip, to switch between one diode and a bridge</> },
-    { icon: "wave", text: <>The output is all positive now, but it still drops to zero 100 times a second</> },
+    { icon: "play", text: <>Compare the input with the bridge output before C1 smooths it</> },
+    { icon: "hand", text: <>Click the bridge, or the <code>mode</code> chip, to switch between one diode and a bridge</> },
+    { icon: "wave", text: <>At 50 Hz the bridge output falls to zero 100 times a second</> },
   ],
   params: [
     { key: "mode", label: "Rectifier", options: ["bridge", "half-wave"], initial: "bridge", control: true },

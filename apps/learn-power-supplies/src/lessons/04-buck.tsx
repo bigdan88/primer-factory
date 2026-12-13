@@ -13,7 +13,7 @@ export default defineLesson<DcSim>({
     "To get 5 V from 12 V without burning the difference as heat, switch the input on and off very fast and average the result. The inductor turns the chopped voltage into a smooth current, and the diode keeps that current flowing while the switch is off. Vout is the input times the share of time the switch is on: the duty cycle D.",
   bullets: [
     { icon: "knob", text: <>Drag the duty cycle and watch Vout follow <code>D × Vin</code></> },
-    { icon: "play", text: <>Press ▶: every branch shows its current at once. Watch the capacitor charge and discharge</> },
+    { icon: "play", text: <>Run the scope and follow the rise and fall of inductor current</> },
     { icon: "wave", text: <>Pick a small inductor or a light load to see the current hit zero (DCM)</> },
   ],
   params: [

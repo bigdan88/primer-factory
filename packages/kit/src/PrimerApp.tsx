@@ -64,9 +64,10 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   useEffect(() => localStorage.setItem(`${primer.id}:done`, JSON.stringify(done)), [primer.id, done]);
   const [justDone, setJustDone] = useState<string | null>(null);
 
-  const [paramsBy, setParamsBy] = useState<Record<string, Params>>({});
+  const [paramsBy, setParamsBy] = useState<Record<string, Params>>(primer.groups ?? {});
+  const group = lesson.paramGroup ?? lesson.id;
   const defaults = useMemo(() => initialParams(lesson), [lesson]);
-  const params = paramsBy[lesson.id] ?? defaults;
+  const params = useMemo(() => ({...defaults,...paramsBy[group]}),[defaults,paramsBy,group]);
   const [input, setInputState] = useState<Input>({});
   const [running, setRunning] = useState(false);
   const [t, setT] = useState(0);
@@ -145,8 +146,8 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   };
 
   const setParam = useCallback((k: string, v: number | string) => {
-    setParamsBy((all) => ({ ...all, [lesson.id]: { ...(all[lesson.id] ?? initialParams(lesson)), [k]: v } }));
-  }, [lesson]);
+    setParamsBy((all) => ({ ...all, [group]: { ...all[group], [k]: v } }));
+  }, [group]);
 
   const cycle = useCallback((k: string) => {
     const def = lesson.params?.find((p) => p.key === k);
@@ -162,8 +163,12 @@ export function PrimerApp({ primer }: { primer: Primer }) {
     [lesson, params, input, t, running],
   );
   const args: SceneArgs = { params, input, t, running, sim, setInput, setParam, cycle };
-  const scene = lesson.scene(args);
-  const components = scene.prims.filter((p): p is Label => p.type === "label");
+  const Stage = primer.stage;
+  const scene = Stage ? undefined : lesson.scene(args);
+  const components = primer.stageLabels?.(lesson) ?? scene?.prims.filter((p): p is Label => p.type === "label") ?? [];
+  const defaultStage = () => <IsoStage scene={scene ?? lesson.scene(args)} resetKey={lesson.id} labels={settings.labels} onLabels={(v) => set("labels", v)}
+    grid={settings.grid ? primer.grid ?? 10 : 0} motion={!settings.reduceMotion} turntable={settings.turntable}
+    focus={focus} hot={hot} reserve={reserve} />;
 
   const run = () => {
     if (!running) {
@@ -260,6 +265,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
                 {components.map((c, i) => (
                   <li key={`${c.text}${i}`}>
                     <button className={hot === c.text ? "on" : ""} onClick={() => {
+                      if(primer.stage)setFly(null);
                       setFocus((f) => ({ at: c.at, n: (f?.n ?? 0) + 1, text: c.text }));
                       setHot(c.text);
                       if (!settings.labels) set("labels", true);
@@ -335,10 +341,11 @@ export function PrimerApp({ primer }: { primer: Primer }) {
       </header>
 
       <main className="stage-wrap">
-        <IsoStage scene={scene} resetKey={lesson.id} labels={settings.labels} onLabels={(v) => set("labels", v)}
-          grid={settings.grid ? primer.grid ?? 10 : 0} motion={!settings.reduceMotion} turntable={settings.turntable}
-          focus={focus} hot={hot} reserve={reserve} />
-        {lesson.scope && (
+        {Stage ? <Stage {...args} lesson={lesson} groups={paramsBy} settings={settings} focus={focus}
+          go={(id)=>{const i=lessons.findIndex(l=>l.id===id);if(i!==-1)go(i)}}
+          run={run} toggleScope={()=>set("scope",settings.scope===false)}
+          toggleLabels={()=>set("labels",!settings.labels)} fallback={defaultStage}/> : defaultStage()}
+        {!Stage && lesson.scope && (
           <div ref={scopeRef} className={`stage-scope ${settings.scope === false ? "closed" : ""}`}>
             <button className="stage-scope-toggle" title={settings.scope === false ? "Show the scope" : "Hide the scope"} onClick={() => set("scope", settings.scope === false)}>
               {settings.scope === false ? "Scope ▸" : "▾"}
@@ -352,7 +359,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
         <section className="panel info-panel">
           <div className="tabs" role="tablist">
             {tabs.map((tb, i) => (
-              <button key={tb.label} role="tab" className={i === tab ? "on" : ""} onClick={() => setTab(i)}>{tb.label}</button>
+              <button key={tb.label} role="tab" aria-selected={i===tab} className={i === tab ? "on" : ""} onClick={() => setTab(i)}>{tb.label}</button>
             ))}
           </div>
           <div className="tab-body corner" key={`${lesson.id}:${tab}`}>
@@ -394,7 +401,7 @@ function Switch({ label, sub, on, set }: { label: string; sub: string; on: boole
 }
 
 function Overview({ lesson, args }: { lesson: Lesson; args: SceneArgs }) {
-  const controls = lesson.params?.filter((p) => p.control) ?? [];
+  const controls = lesson.params?.filter((p) => p.control && (!p.visible || p.visible(args.params))) ?? [];
   return (
     <div className="overview">
       <h2>{lesson.title}</h2>
@@ -409,22 +416,22 @@ function Overview({ lesson, args }: { lesson: Lesson; args: SceneArgs }) {
       {controls.length > 0 && (
         <div className="controls">
           {controls.map((c) => (
-            <label key={c.key} className="control">
+            <div key={c.key} role="group" aria-label={c.label} className="control">
               <span>{c.label}</span>
               {c.range ? (
                 <>
-                  <input type="range" min={c.range.min} max={c.range.max} step={c.range.step ?? 1} value={Number(args.params[c.key])}
+                  <input type="range" aria-label={c.label} min={c.range.min} max={c.range.max} step={c.range.step ?? 1} value={Number(args.params[c.key])}
                     onChange={(e) => args.setParam(c.key, Number(e.target.value))} />
                   <b>{(c.display ?? c.format)?.(args.params[c.key]) ?? args.params[c.key]}</b>
                 </>
               ) : (
                 <div className="seg">
                   {c.options!.map((o) => (
-                    <button key={String(o)} className={o === args.params[c.key] ? "on" : ""} onClick={() => args.setParam(c.key, o)}>{(c.display ?? c.format)?.(o) ?? o}</button>
+                    <button key={String(o)} aria-pressed={o === args.params[c.key]} className={o === args.params[c.key] ? "on" : ""} onClick={() => args.setParam(c.key, o)}>{(c.display ?? c.format)?.(o) ?? o}</button>
                   ))}
                 </div>
               )}
-            </label>
+            </div>
           ))}
         </div>
       )}

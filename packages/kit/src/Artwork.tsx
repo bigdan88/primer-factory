@@ -360,32 +360,46 @@ function Station() {
 }
 
 function CircuitArt() {
-  return (
-    <g>
-      <g transform="translate(9 24) scale(.83)">
-        <Instrument station />
-      </g>
-      <path d="M151 147l87 22 88-41-88-22Z" fill={ink} stroke="none" opacity=".15" />
-      <g transform="matrix(1 .22 -.8 .48 215 82)">
-        <Block x={0} y={0} w={101} h={115} depth={10} top="#fff4d5" />
-        {row(11).map((i) => (
-          <path key={i} d={`M8 ${9 + i * 9}h35m12 0h38`} strokeDasharray="1 6" strokeWidth="2.6" />
-        ))}
-        <path d="M49 8V106" stroke="#b7ae95" strokeWidth="4" />
-        <path d="M27 89V71h54v18" fill="none" />
-        <rect x="37" y="64" width="33" height="14" rx="5" fill="#ffae60" />
-        <path d="M43 65v12m7-12v12m12-12v12" stroke={ink} strokeWidth="3" />
-      </g>
-      <Cable d="M159 104Q267 12 250 114" color={orange} />
-      <Cable d="M139 102Q103 72 192 132" color="#48b7ad" />
-      <g transform="translate(272 116)">
-        <path d="M-7 19V0H7V18" />
-        <path d="M-13 3V-13a13 13 0 0 1 26 0V3Q0 12-13 3Z" fill={orange} />
-        <path d="M-7-12v6" stroke={cream} strokeWidth="4" />
-        <path d="M-21-22l-7-7M-7-33l-3-10M7-33l4-10M22-21l9-7" />
-      </g>
+  // A single projection for the instrument, breadboard, lead entries and LED.
+  const pad = (x: number, y: number, z = 0) => [Math.round(183+x-.68*y),Math.round(85+x*.22+y*.46-z)];
+  const [lx,ly] = pad(96,44);
+  return <g>
+    <path d="M28 113l109 26 60-37-115-24Z" fill={ink} stroke="none" opacity=".11"/>
+    <path d="M38 44l44-22 112 25-44 22Z" fill="#c7ebde"/>
+    <path d="M150 69l44-22v55l-44 22Z" fill="#73aea9"/>
+    <g transform="matrix(1 .22 0 1 38 44)">
+      <rect width="112" height="58" rx="5" fill={cream}/>
+      <rect x="7" y="7" width="68" height="42" rx="4" fill="#17344b"/>
+      <path d="M16 8v40m12 0V8m12 0v40m12 0V8m12 0v40M8 19h66M8 29h66M8 39h66" strokeWidth=".65" stroke="#557684"/>
+      <path d="M10 33h7l1-13h11l1 13h13l1-13h11l1 13h15" strokeWidth="2" stroke="#80f2c1"/>
+      <path d="M10 38q8-8 15 0t15 0t15 0t15 0" strokeWidth="1.5" stroke="#ffc478"/>
+      <circle cx="93" cy="18" r="10" fill="#b0ccca"/><path d="M93 18l5-5"/>
+      <circle cx="86" cy="41" r="5" fill={orange}/><circle cx="101" cy="41" r="5" fill={teal}/>
+      <path d="M11 58v4h13v-4m63 0v4h13v-4" fill={ink}/>
     </g>
-  );
+    {row(8).map(i=><path key={i} d={`M${83+i*8} ${29+i*1.76}l-22 11`} strokeWidth="2.6"/>)}
+    {row(6).map(i=><path key={i} d={`M156 ${75+i*4}l32-16`} strokeWidth="1.55"/>)}
+    <path d="M140 143l133 31 68-43-132-29Z" stroke="none" fill={ink} opacity=".12"/>
+    <path d="M122 126l145 32v9l-145-32Z" fill="#d5cdb5"/><path d="M267 158l61-41v9l-61 41Z" fill="#b3b9af"/>
+    <g transform="matrix(1 .22 -.68 .46 183 85)">
+      <rect width="145" height="90" rx="4" fill="#fff9ea" strokeWidth="2.5"/>
+      <path d="M8 7h129M8 83h129" stroke={orange} strokeWidth="2"/>
+      <path d="M8 45h129" stroke="#d5ccb5" strokeWidth="7"/>
+      {[14,21,28,35,55,62,69,76].map(y=><path key={y} d={`M10 ${y}h126`} strokeDasharray="1 6" strokeWidth="2.6"/>)}
+      <path d="M38 62V34h42v28" stroke="#6c7272" strokeWidth="4"/>
+      <rect x="44" y="24" width="32" height="17" rx="7" fill="#ffcf8c"/>
+      <path d="M51 25v15m6-15v15m10-15v15" strokeWidth="3" stroke="#94492e"/>
+    </g>
+    <Cable d={`M124 104C114 155 165 167 ${pad(38,62)}`} color={orange}/>
+    <Cable d={`M139 107C138 202 214 173 ${pad(117,69)}`} color="#45b1ad"/>
+    <g transform={`translate(${lx} ${ly})`}>
+      <path d="M-7 5v-27H7V-3" strokeWidth="3"/>
+      <path d="M-12-16v-18a12 12 0 0 1 24 0v18Z" fill="#fa7144"/>
+      <ellipse cy="-16" rx="15" ry="5" fill="#ff9665"/>
+      <path d="M-6-34v7" stroke="#fff2da" strokeWidth="4"/>
+      <path d="M-23-43l-7-6M-8-54l-3-9M8-54l3-9M23-43l7-6"/>
+    </g>
+  </g>;
 }
 
 function MotorMark() {

@@ -1,0 +1,373 @@
+/* Shared light, paper and surface colours. Keep compact controls sized for the instruments. */
+:root:root {
+  --paper: #f0f4f5;
+  --sheet: #f4f7f8;
+  --card: #fff;
+  --panel: #fff;
+  --panel-2: #edf3f3;
+  --paper-2: #e9f0ef;
+  --ink: #23384a;
+  --ink-2: #506277;
+  --ink-3: #647687;
+  --accent: #188576;
+  --accent-2: #c86042;
+  --signal: #dc7654;
+  --line: rgb(57 85 100/0.1);
+  --line-2: rgb(57 85 100/0.15);
+  --grid-line: rgb(45 103 112/0.13);
+  --shadow: 0 1px 3px #29496006, 0 8px 28px -14px #2c495623;
+  --code-bg: #f5f8fa;
+  --iso-ink: #273c51;
+  --radius: 16px;
+  --rail-bg: var(--card);
+  --lift: 0 6px 18px -9px #35546130, 0 1px 3px #2a47520a;
+  --display: Sans, system-ui, sans-serif;
+  --font-display: var(--display);
+}
+:root:root[data-theme="dark"] {
+  --paper: #12202c;
+  --sheet: #12202c;
+  --card: #1c2e3c;
+  --panel: #1c2e3c;
+  --paper-2: #182835;
+  --panel-2: #273e4f;
+  --ink: #eaf1f6;
+  --ink-2: #bbcbd8;
+  --ink-3: #97adbd;
+  --accent: #55c8af;
+  --accent-2: #ffa185;
+  --signal: #ffa17c;
+  --iso-ink: #172639;
+  --line: rgb(189 214 231/0.11);
+  --line-2: rgb(183 205 231/0.18);
+  --grid-line: rgb(187 214 241/0.14);
+  --shadow: 0 8px 32px -16px #050a114d;
+  --code-bg: #152533;
+  --lift: 0 3px 10px #03091129;
+}
+:is(.lab, .app, .circuit)[data-demo] {
+  --radius: 17px;
+  --shadow: 0 1px 3px #1d425408, 0 10px 26px -15px #253a4c25;
+  --line-2: color-mix(in srgb, var(--ink) 13%, transparent);
+  --wash: color-mix(in srgb, var(--tint) 31%, var(--card));
+  background: radial-gradient(ellipse at 6% 0%, color-mix(in srgb, var(--tint) 18%, var(--sheet)), transparent 54%);
+}
+[data-theme="dark"] :is(.lab, .app, .circuit)[data-demo] {
+  --wash: color-mix(in srgb, var(--tint) 10%, var(--card));
+  background: radial-gradient(ellipse at 6% 0%, var(--panel), transparent 54%);
+}
+:is(.app, .lab, .circuit) .gallery-mark {
+  border: none;
+  border-radius: 16px;
+  background-image: linear-gradient(130deg, #fff5, transparent);
+  box-shadow: inset 0 1px 2px #ffffff50;
+}
+:is(.app, .lab, .circuit) :is(.top, .lab-head) {
+  border: none;
+}
+:is(.app, .lab, .circuit) :is(.brand, .lab-head) h1 {
+  font-weight: 750;
+  letter-spacing: -0.045em;
+}
+.app .brand .tagline,
+.lab .lab-head p,
+.circuit .lab-head p {
+  font: 550 12px/1.28 var(--font-body);
+  letter-spacing: 0.005em;
+  text-transform: none;
+  margin: 4px 0 0 1px;
+}
+.lab .lab-head p:before,
+.app .tagline:before,
+.circuit .lab-head p:before,
+.app .lessons h4:before,
+.app .corner:before,
+.app .corner:after {
+  display: none;
+}
+.app .rail {
+  box-shadow: var(--lift);
+  background: color-mix(in srgb, var(--card) 76%, transparent);
+  border: none;
+}
+.app .rail .rail-toggle,
+.app .rail .rail-btn.on,
+.app .rail .rail-ico {
+  border-radius: 13px;
+}
+.app .rail .rail-toggle {
+  background: var(--sheet);
+  color: var(--ink);
+  border: 0;
+}
+.app .rail .rail-btn.on {
+  background: var(--wash);
+  color: var(--ink);
+  box-shadow: none;
+}
+.app .rail .rail-btn.on:before {
+  display: none;
+}
+.app .top,
+.circuit .lab-head,
+.lab .lab-head {
+  padding-bottom: 4px;
+}
+.app .clock {
+  display: none;
+}
+.app .brand {
+  cursor: pointer;
+}
+.app .progress-card {
+  background: var(--card);
+  border-radius: 15px;
+  box-shadow: var(--lift);
+}
+.app .progress-card .pc-label {
+  font: 600 11px var(--font-body);
+  letter-spacing: 0.01em;
+}
+:is(.app, .lab, .circuit)
+  :is(
+    .hub-link,
+    .gallery-theme,
+    .help-button,
+    .history,
+    .presets > button,
+    .presets label,
+    .xp-actions button,
+    .lab-open
+  ) {
+  border-radius: 12px;
+  box-shadow: var(--lift);
+  border-color: var(--line);
+}
+:is(.app, .lab, .circuit)
+  :is(.panel, .box, .lab-stage, .stage-wrap, .xp-box, .scope-box, .xp-graph, .lesson-card, .tk-tour-card) {
+  border: 1px solid var(--line);
+  border-radius: 19px;
+  box-shadow: var(--shadow);
+}
+:is(.app, .lab, .circuit) :is(.panel-head, .xp-settings > header, .draw-head) {
+  background: linear-gradient(115deg, color-mix(in srgb, var(--wash) 78%, var(--card)), var(--card));
+  border-radius: 18px 18px 0 0;
+}
+.app .panel-head h3,
+.lab .panel-head h3,
+.experiment .xp-title h2,
+.circuit .drawing h2 {
+  font: 730 17px/1.25 var(--display);
+  letter-spacing: -0.035em;
+}
+.app .lab-tools,
+.lab .lab-tools,
+.app .toolbar,
+.app .stage-hint {
+  box-shadow: var(--lift);
+  border-radius: 16px;
+  border: 1px solid var(--line);
+}
+.app .stage-hint {
+  background: var(--card);
+  color: var(--ink-2);
+}
+.app .stage-wrap,
+.lab .lab-stage,
+.experiment .xp-paper {
+  background: radial-gradient(ellipse at 40% 26%, var(--card), var(--wash) 90%);
+}
+.lab .lab-stage,
+.experiment .xp-paper {
+  background-image:
+    radial-gradient(circle, color-mix(in srgb, var(--ink) 11%, transparent) 0.7px, transparent 1px),
+    radial-gradient(ellipse at 40% 26%, var(--card), var(--wash) 90%);
+  background-size:
+    21px 21px,
+    100% 100%;
+}
+.app .stage-svg {
+  filter: drop-shadow(0px 9px 10px #19334411);
+}
+.app .stage-wrap .kscope,
+.experiment .xp-graph,
+.circuit .scope-box {
+  background: linear-gradient(125deg, #243c50, #192e42);
+  color: #f1f7ff;
+  box-shadow: 0 9px 30px -16px #15354966;
+  border: none;
+}
+.app .info-panel .tabs {
+  padding: 6px;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.app .info-panel .tabs button {
+  border: 0;
+  padding: 7px 11px;
+  border-radius: 11px;
+  color: var(--ink-2);
+  font-weight: 580;
+}
+.app .tabs button.on {
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 730;
+}
+.app .tab-body {
+  padding: 16px 19px 19px;
+}
+.app .overview h2 {
+  font: 730 23px/1.2 var(--display);
+  letter-spacing: -0.038em;
+}
+.app .overview p {
+  font: 440 14.5px/1.55 var(--font-body);
+  color: var(--ink-2);
+}
+.app .bullets li {
+  font: 480 13.5px/1.48 var(--font-body);
+}
+.app .bullets .bicon {
+  border-radius: 50%;
+  border: none;
+}
+.app .code-panel .code {
+  border-radius: 13px;
+  border: none;
+  line-height: 1.65;
+}
+.app .lessons h4 {
+  font: 700 14px var(--display);
+  text-transform: none;
+  letter-spacing: -0.02em;
+}
+.app .lesson-card {
+  border-radius: 15px;
+  box-shadow: var(--lift);
+  outline: none;
+}
+.app .lesson-card.on {
+  background: var(--wash);
+  box-shadow: inset 0 0 0 1.5px var(--accent);
+  outline: none;
+  border-color: transparent;
+}
+.app .lesson-card .thumb {
+  border-radius: 11px;
+  color: var(--ink);
+}
+.app .lesson-card.on .thumb {
+  background: var(--card);
+}
+.app .lesson-card .lc-title {
+  font-weight: 680;
+  letter-spacing: -0.025em;
+}
+.app .lc-title span {
+  color: var(--ink-2);
+  font: 550 11px var(--technical);
+}
+:is(.app, .lab, .circuit) :is(.seg, .xp-options, .palette-tabs, .small-tools, .probe-tools > div) {
+  border-radius: 12px;
+  border-color: var(--line);
+}
+:is(.app, .lab, .circuit)
+  :is(.seg, .xp-options, .palette-tabs, .toolbar, .lab-tools, .probe-tools, .part-actions)
+  button,
+.circuit .xp-step,
+.circuit .xp-primary {
+  border-radius: 9px;
+}
+:is(.app, .lab, .circuit) :is(.control, .xp-control, .param) input[type="range"] {
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.circuit .parts .bins button,
+.circuit .block-card {
+  border-color: var(--line);
+  border-radius: 13px;
+  background: color-mix(in srgb, var(--wash) 55%, var(--card));
+}
+.circuit .parts .bins button:hover {
+  background: var(--wash);
+  box-shadow: var(--lift);
+  border-color: var(--accent);
+}
+.circuit .canvas-scroll {
+  background-color: color-mix(in srgb, var(--wash) 48%, var(--card));
+}
+.circuit .try,
+.experiment .xp-detail {
+  background: color-mix(in srgb, #ffbf86 21%, var(--card));
+  border-radius: 14px;
+}
+.experiment .xp-view {
+  background: var(--card);
+}
+.app .control .seg button {
+  padding: 5px 8px;
+}
+.app .overview .controls {
+  border-top: 1px solid var(--line);
+}
+:is(.lab, .app, .experiment, .circuit) :is(button, a):focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (max-width: 1100px) {
+  .app .info-panel .tabs button {
+    padding: 6px 8px;
+  }
+}
+@media (max-width: 900px) {
+  .app .top {
+    padding-bottom: 0;
+  }
+}
+.app .kscope-live {
+  animation: none;
+  color: #91e9cc;
+}
+.app .control .seg {
+  gap: 4px;
+}
+.app .control .seg button {
+  border-radius: 9px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  border-color: transparent;
+  font-size: 11.5px;
+}
+.app .control .seg button.on {
+  background: #286f6b;
+  color: #fff;
+  border-color: transparent;
+}
+.app .control .seg button:hover:not(.on) {
+  background: var(--wash);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--line-2);
+}
+.app .control .seg button:focus-visible {
+  outline-offset: 0;
+}
+.app .control input[type="range"] {
+  min-width: 0;
+  margin: 0;
+  accent-color: var(--accent);
+}
+.app .code-panel .tk-param {
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--wash);
+  color: var(--ink);
+}
+.app .code-panel .tk-param:enabled {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.app .code-panel .tk-param:enabled:hover {
+  background: var(--accent);
+  color: var(--card);
+}
