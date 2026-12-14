@@ -14,6 +14,14 @@ V1 in 0 PULSE(0 5 0 1u 1u 1m 2m)
 R1 in out 1k
 C1 out 0 330n
 .end`,
+  "NPN switch": `* NPN switch
+Vin in 0 PULSE(0 5 0 1u 1u 5m 10m)
+Vcc supply 0 12
+Rb in base 2.2k
+Q1 out base 0 small
+Rc supply out 100
+.model small NPN(BF=100)
+.end`,
   "Half-wave supply": `* Half-wave supply
 V1 in 0 SIN(0 17 60)
 D1 in out Drect
@@ -55,6 +63,26 @@ export function importSpice(raw: string, title = "Imported circuit") {
     if (s.startsWith("+") && lines.length) lines[lines.length - 1].s += " " + s.slice(1);
     else if (s) lines.push({ n: i + 1, s });
   });
+  // A .model can follow its instances. Index declarations before resolving pins.
+  const models = new Map<string, { family: string; parameters: string }>();
+  for (const { n, s } of lines) {
+    if (/^\.end(?:\s|$)/i.test(s)) break;
+    if (!/^\.model\b/i.test(s)) continue;
+    const m = s.match(/^\.model\s+(\S+)\s+(npn|pnp|nmos|pmos|njf|pjf|d)(?=\s|\(|$)(.*)$/i);
+    if (!m) throw Error("Line " + n + " · Unsupported model family.");
+    const name = m[1].toLowerCase();
+    if (models.has(name)) throw Error("Line " + n + " · Duplicate model " + name + ".");
+    models.set(name, { family: m[2].toLowerCase(), parameters: m[3] });
+  }
+  function resolve(name: string) {
+    const key = name.toLowerCase();
+    const { family, parameters } = models.get(key) ?? { family: key, parameters: "" };
+    const param = (k: string) => {
+      const found = parameters.match(new RegExp("(?:^|[\\s,(])" + k + "\\s*=\\s*([^,\\s)]+)", "i"));
+      return found ? quantity(found[1]) : undefined;
+    };
+    return { family, param };
+  }
   const d: Design = {
     name: "",
     parts: [],
@@ -118,28 +146,25 @@ export function importSpice(raw: string, title = "Imported circuit") {
         warnings.add(id + " ignored. Circuit Lab uses its own time steps, probes and measurements.");
         continue;
       }
-      if (key === ".model" && /^d(?:\(|$)/i.test(b)) {
-        warnings.add("Diode model parameters are replaced by the 0.7 V teaching model.");
-        continue;
-      }
+      if (key === ".model") continue;
       if (
         n === 1 &&
         !s.startsWith(".") &&
         !/^[a-z]+\d/i.test(id) &&
         (!b ||
           !args.length ||
-          !/^[irlcvd]/i.test(id) ||
+          !/^[irlcvdqjm]/i.test(id) ||
           (/^[A-Za-z]+$/.test(a) &&
             /^[A-Za-z]+$/.test(b) &&
             /^[a-z]+$/i.test(args[0]) &&
             !/^(ac|dc)$/i.test(args[0]) &&
-            kind !== "d"))
+            !"dqjm".includes(kind)))
       ) {
         title = s;
         warnings.add("First line treated as a title. Use * for comments.");
         continue;
       }
-      if (!"rlcvid".includes(kind) || !a || !b || !args.length)
+      if (!"rlcvidqjm".includes(kind) || !a || !b || !args.length)
         throw Error("Unsupported or incomplete statement " + id + ".");
       if (d.parts.length >= partLimit) throw Error("Maximum 48 parts.");
       if (!/^[a-z][a-z0-9_-]{0,31}$/i.test(id) || d.parts.some((p) => p.id.toLowerCase() === key))
@@ -148,7 +173,34 @@ export function importSpice(raw: string, title = "Imported circuit") {
         rhs = b.toLowerCase();
       if (a.length > 64 || b.length > 64) throw Error("Use node names of at most 64 characters.");
       let p = part("r", id, 0, 0);
-      if (kind === "v" || kind === "i") {
+      const terminals = [lhs, rhs];
+      if (["q", "m", "j"].includes(kind)) {
+        const mos = kind === "m";
+        if (args.length !== (mos ? 3 : 2))
+          throw Error("Use three transistor nodes and a model. MOSFETs also require a bulk node tied to source.");
+        const sourcePin = args[0].toLowerCase();
+        if (sourcePin.length > 64) throw Error("Use node names of at most 64 characters.");
+        if (mos && sourcePin !== args[1].toLowerCase())
+          throw Error("MOSFET bulk must connect to source in this model.");
+        // SPICE orders the control before the emitter or source.
+        terminals.splice(1, 1, sourcePin, rhs);
+        const { family, param } = resolve(args.at(-1)!);
+        if (kind === "q" && (family === "npn" || family === "pnp")) {
+          p = part(family, id, 0, 0, 0, param("BF"));
+        } else if (mos && (family === "nmos" || family === "pmos")) {
+          const threshold = param("VTO");
+          const device =
+            threshold !== undefined && family === "nmos" && threshold < 0
+              ? "ndmos"
+              : threshold !== undefined && family === "pmos" && threshold > 0
+                ? "pdmos"
+                : family;
+          p = part(device, id, 0, 0, 0, threshold);
+        } else if (kind === "j" && (family === "njf" || family === "pjf")) {
+          p = part(family === "njf" ? "njfet" : "pjfet", id, 0, 0, 0, param("VTO"));
+        } else throw Error("Declare a matching NPN, PNP, NMOS, PMOS, NJF or PJF model for " + id + ".");
+        warnings.add("Transistors use simplified models. Only BF for BJTs and VTO for FETs are read from .model.");
+      } else if (kind === "v" || kind === "i") {
         const expr = args.join(" ").replace(/[(),]/g, " ").trim().split(/\s+/);
         const form = expr[0].toLowerCase();
         if (kind === "i") {
@@ -190,9 +242,18 @@ export function importSpice(raw: string, title = "Imported circuit") {
       } else {
         if (args.length !== 1) throw Error("Extra parameters are unsupported on " + id + ".");
         if (kind === "d") {
-          p.k = "diode";
-          p.v = 0.7;
-          warnings.add("Diodes use a fixed 0.7 V drop and 0.1 Ω on resistance.");
+          const { family, param } = resolve(args[0]);
+          if (models.has(args[0].toLowerCase()) && family !== "d") throw Error("Expected a diode model.");
+          const bv = param("BV");
+          p = part(
+            bv !== undefined ? "zener" : family === "schottky" ? "schottky" : family === "led" ? "led" : "diode",
+            id,
+            0,
+            0,
+            0,
+            bv,
+          );
+          warnings.add("Diodes use teaching defaults. Only BV is read from diode models for reverse breakdown.");
         } else if (kind === "r" || kind === "c" || kind === "l") {
           p.k = kind;
           p.v = +(num(args[0]) * (kind === "c" ? 1e6 : kind === "l" ? 1e3 : 1)).toPrecision(13);
@@ -203,6 +264,9 @@ export function importSpice(raw: string, title = "Imported circuit") {
         p.x = 120;
         p.y = 200 + 220 * source++;
         p.rot = 1;
+      } else if (terminals.length === 3) {
+        p.x = 340 + 220 * series++;
+        p.y = 200;
       } else if (lhs === "0" || rhs === "0") {
         p.x = 520 + 220 * parallel++;
         p.y = 200;
@@ -213,7 +277,7 @@ export function importSpice(raw: string, title = "Imported circuit") {
       }
       readDesign({ ...d, parts: [p] });
       d.parts.push(p);
-      [lhs, rhs].forEach((net, i) => {
+      terminals.forEach((net, i) => {
         if (!nodes.has(net)) nodes.set(net, []);
         nodes.get(net)!.push(id + "." + i);
       });

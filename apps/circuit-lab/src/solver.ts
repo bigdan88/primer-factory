@@ -1,4 +1,5 @@
-import type { Design, Part, Kind } from "./model";
+import { type Design, type Part, type Kind, isControlled, pinNames, isAmp } from "./model.ts";
+import { semiconductor, type Stamp } from "./semiconductors.ts";
 
 export type Trace = { volts: number[]; amps: number[] };
 export type Result = {
@@ -26,12 +27,20 @@ type Branch = {
 const tau = Math.PI * 2;
 const leak = 1e-9;
 
-// Positive conductances and a small leakage to the reference make the
-// reduced nodal system positive definite, including during switching.
+// Controlled sources can make the reduced matrix asymmetric.
 function solve(m: Float64Array, n: number, x: Float64Array) {
   const stride = n + 1;
   for (let i = 0; i < n; i++) {
     const pivot = i * stride + i;
+    let best = i;
+    for (let row = i + 1; row < n; row++)
+      if (Math.abs(m[row * stride + i]) > Math.abs(m[best * stride + i])) best = row;
+    if (best !== i)
+      for (let j = i; j <= n; j++) {
+        const t = m[best * stride + j];
+        m[best * stride + j] = m[i * stride + j];
+        m[i * stride + j] = t;
+      }
     for (let k = i + 1; k < n; k++) {
       const row = k * stride,
         f = m[row + i] / m[pivot];
@@ -151,7 +160,7 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   const nodes = new Map<string, number>([[ground, -1]]);
   const connected = new Set(d.wires.flat());
   const parts = d.parts.map((p) => {
-    const pins = Array.from({ length: p.k === "bridge" ? 4 : p.k === "triac" ? 3 : 2 }, (_, i) => {
+    const pins = Array.from({ length: pinNames(p.k).length }, (_, i) => {
       const key = p.id + "." + i,
         net = root(key);
       if (!connected.has(key) && !(i === 2 && p.k === "triac")) warnings.add(p.id + " has an open terminal.");
@@ -174,13 +183,16 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
       gate: p.k === "triac" && connected.has(p.id + ".2") ? pins[2] + 1 : -1,
       sign: 0,
     });
-    const branches =
-      p.k === "bridge"
+    const active = isControlled(p.k) && !p.fault;
+    const branches = active
+      ? []
+      : p.k === "bridge"
         ? [branch(0, 2, "diode"), branch(1, 2, "diode"), branch(3, 0, "diode"), branch(3, 1, "diode")]
         : [branch(0, 1)];
     if (p.k === "bridge" && p.fault === "short") branches.push(branch(2, 3, "sw"));
     const ports = pins.map((_, i) => (terminals[p.id + "." + i] = { volts: [], amps: [] } as Trace));
-    return { p, pins, branches, trace, ports };
+    const powered = !isAmp(p.k) || [1, 4].every((i) => connected.has(p.id + "." + i));
+    return { p, pins, branches, trace, ports, active, powered };
   });
   const branches = parts.flatMap((p) => p.branches);
   const n = nodes.size - 1,
@@ -188,10 +200,32 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   const m = new Float64Array(n * stride),
     x = new Float64Array(n);
   const voltage = (i: number) => (i === -1 ? 0 : x[i]);
+  const controlled = parts
+    .filter((part) => part.active)
+    .map(({ p, pins, ports, powered, trace }) => {
+      const values = pins.map(voltage),
+        currents = pins.map(() => 0);
+      const stamp: Stamp = (a, b, j, ...slopes) => {
+        for (const pin of [a, b]) {
+          const row = pins[pin] * stride;
+          if (row < 0) continue;
+          const sign = pin === a ? 1 : -1;
+          m[row + n] -= sign * j;
+          for (let i = 0; i < slopes.length; i++) if (pins[i] >= 0) m[row + pins[i]] += sign * slopes[i];
+        }
+      };
+      const read: Stamp = (a, b, j, ...slopes) => {
+        for (let i = 0; i < slopes.length; i++) j += slopes[i] * values[i];
+        currents[a] += j;
+        currents[b] -= j;
+      };
+      return { p, pins, ports, powered, trace, values, currents, stamp, read };
+    });
+  const iterations = controlled.length ? 36 : 18;
   let unsettled = 0;
   for (let s = 0; s <= warm + steps * cycles; s++) {
     for (const b of branches) prepare(b, s * dt, dt, sync, b.gate < 0 ? 0 : voltage(b.gate - 1) - voltage(b.b));
-    for (let iter = 0; iter < 18; iter++) {
+    for (let iter = 0; iter < iterations; iter++) {
       m.fill(0);
       for (let i = 0; i < n; i++) m[i * stride + i] = leak;
       for (const b of branches) {
@@ -213,8 +247,17 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
           m[z * stride + a] -= g;
         }
       }
+      for (const o of controlled) if (o.powered) semiconductor(o.p, o.values, o.stamp, iter === 0);
       solve(m, n, x);
       let changed = false;
+      for (const o of controlled) {
+        for (let i = 0; i < o.pins.length; i++) {
+          const value = voltage(o.pins[i]);
+          if (Math.abs(o.values[i] - value) > 1e-8) changed = true;
+          o.values[i] = value;
+        }
+        if (iter === 0 && isAmp(o.p.k)) changed = true;
+      }
       for (const b of branches) {
         b.v = voltage(b.a) - voltage(b.b);
         b.i = b.g * b.v + b.j;
@@ -231,11 +274,37 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
         }
       }
       if (!changed) break;
-      if (iter === 17) unsettled++;
+      if (iter === iterations - 1) unsettled++;
     }
     for (const b of branches) if (b.kind === "triac" && b.on && Math.abs(b.i) > 1e-8) b.sign = Math.sign(b.i);
     if (s < warm) continue;
-    for (const { p, branches: bs, pins, trace, ports } of parts) {
+    for (const o of controlled) {
+      o.currents.fill(0);
+      if (o.powered) semiconductor(o.p, o.values, o.read);
+      if (isAmp(o.p.k) && o.powered && o.values[4] <= o.values[1]) warnings.add(o.p.id + " needs V+ above V−.");
+      for (let i = 0; i < o.pins.length; i++) {
+        o.ports[i].volts.push(o.values[i]);
+        o.ports[i].amps.push(o.currents[i]);
+      }
+      o.trace.volts.push(o.values[0] - o.values[1]);
+      o.trace.amps.push(o.currents[0]);
+    }
+    if (
+      controlled.some(
+        (o) =>
+          o.values.some((v) => !Number.isFinite(v) || Math.abs(v) > 1e6) ||
+          o.currents.some((i) => !Number.isFinite(i) || Math.abs(i) > 1e5),
+      )
+    ) {
+      return {
+        ...result(),
+        traces: {},
+        terminals: {},
+        warnings: ["Outside model range. Check the supply rails and return paths."],
+      };
+    }
+    for (const { p, branches: bs, pins, trace, ports, active } of parts) {
+      if (active) continue;
       const v = p.k === "bridge" ? voltage(pins[2]) - voltage(pins[3]) : bs[0].v;
       const i = p.k === "bridge" ? bs[0].i + bs[1].i - (bs[4]?.i ?? 0) : bs[0].i;
       if (!Number.isFinite(v + i) || Math.abs(v) > 1e6 || Math.abs(i) > 1e5) {

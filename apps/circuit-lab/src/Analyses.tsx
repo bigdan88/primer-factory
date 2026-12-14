@@ -28,7 +28,7 @@ export function Frequency(props: ToolProps) {
   const [source, drive] = useState((sources.find((p) => p.id === d.input) ?? sources[0])?.id ?? "");
   const [plus, pos] = useState(isProbe ? probe.a : pins(output).at(output.k === "bridge" ? 2 : 0)!.key);
   const [minus, neg] = useState(
-    isProbe ? (probe.b ?? r.reference) : pins(output).at(-1 + (output.k === "triac" ? -1 : 0))!.key,
+    isProbe ? (probe.b ?? r.reference) : pins(output).at(output.k === "bridge" ? 3 : 1)!.key,
   );
   const [{ start, stop, points }, range] = useState(d.sweep ?? { start: 1, stop: 100000, points: 301 });
   const [cursor, move] = useState(Math.floor(points / 2)),
@@ -101,8 +101,8 @@ export function Frequency(props: ToolProps) {
                 />
               </label>
               <p>
-                Small signal only. Each diode and switch holds its state at this moment. Move the slider to see how
-                conduction changes the response.
+                Small signal only. The sweep uses the local slopes of transistors and amplifiers and freezes diode and
+                switch states. Move the slider to see how conduction changes the response.
               </p>
             </>
           )}
@@ -208,8 +208,8 @@ export function Faults(props: ToolProps) {
             </div>
           ))}
           <p>
-            Open models 1 GΩ and short models 1 mΩ. A bridge short spans its DC output. A failed source loses its drive.
-            No automatic damage propagation.
+            Open models 1 GΩ and short models 1 mΩ. A full-wave bridge rectifier shorts across DC. Transistors short C–E
+            or D–S and amplifiers short OUT to V−. A failed source loses its drive. No automatic damage propagation.
           </p>
         </>
       }

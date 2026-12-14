@@ -528,22 +528,6 @@
     grid-template-rows: auto auto minmax(0, 1fr);
     padding-block: 12px;
   }
-  .parts:has(.bins) p {
-    margin: 5px 0 8px;
-  }
-  .bench .bins {
-    grid-template-rows: repeat(7, minmax(0, 1fr));
-    gap: 6px;
-  }
-  .bench .bins button {
-    padding-block: 4px;
-    line-height: 1.12;
-    gap: 2px;
-  }
-  .bench .bins svg {
-    min-height: 23px;
-    flex-shrink: 1;
-  }
   .circuit .presets select {
     text-overflow: ellipsis;
   }
@@ -574,4 +558,205 @@
 }
 .circuit .part-title > div {
   min-width: 0;
+}
+.circuit .parts:has(.bins) {
+  overflow: hidden;
+  gap: 9px;
+  min-height: 0;
+}
+.part-search {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.circuit .part-search :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  border: 1px solid var(--line-2);
+  background: var(--sheet);
+  color: var(--ink);
+  font: 600 12px var(--font-body);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+.circuit .part-search input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.circuit .parts .bins {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+  overflow: auto;
+  min-height: 0;
+  padding: 2px 4px 10px 1px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line-2) transparent;
+}
+.bins section {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  align-content: start;
+  flex: none;
+}
+.circuit .bins h3 {
+  grid-column: 1/-1;
+  margin: 0;
+  font: 650 11px/1.3 var(--font-body);
+  letter-spacing: 0.02em;
+  color: var(--ink-2);
+}
+.circuit .bins section button {
+  padding: 5px 2px;
+  gap: 2px;
+  font-size: 11.5px;
+  line-height: 1.15;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: 70px;
+  justify-content: flex-start;
+  align-items: center;
+  position: relative;
+  margin: 0;
+  width: auto;
+  height: auto;
+}
+.circuit .bins small {
+  font-size: 10px;
+  color: var(--accent);
+}
+.circuit .bins section svg {
+  height: 39px;
+  max-width: 78px;
+  flex: none;
+}
+.circuit .bins .emptyParts {
+  padding: 12px 4px;
+  cursor: pointer;
+}
+.circuit .part-title h2 {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+.circuit .pin-guide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 9px;
+}
+.pin-guide span {
+  display: inline-flex;
+  gap: 4px;
+  border-radius: 5px;
+  padding: 3px 6px;
+  background: var(--sheet);
+  color: var(--ink-2);
+  font: 600 11px var(--technical);
+}
+.pin-guide b {
+  color: var(--accent);
+}
+@media (max-width: 1050px) {
+  .circuit .parts:has(.bins) {
+    display: grid;
+    grid-template-columns: 145px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    gap: 5px 12px;
+    padding: 8px;
+  }
+  .parts:has(.bins) .palette-tabs {
+    flex-direction: row;
+  }
+  .circuit .parts .bins {
+    grid-column: 2;
+    grid-row: 1/3;
+    flex-direction: row;
+    padding: 0 2px 6px;
+  }
+  .circuit .bins section {
+    grid-template-columns: none;
+    grid-auto-flow: column;
+    grid-auto-columns: 86px;
+    grid-template-rows: auto 1fr;
+    gap: 5px;
+  }
+  .circuit .bins section h3 {
+    grid-column: 1 / span var(--items);
+    grid-row: 1;
+  }
+  .circuit .bins section button {
+    grid-row: 2;
+    font-size: 11px;
+    min-height: 60px;
+  }
+  .circuit .bins section svg {
+    height: 31px;
+  }
+}
+@media (max-width: 650px) {
+  .circuit .parts:has(.bins) {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .circuit .part-search {
+    grid-template-columns: 1fr 1fr;
+  }
+  .circuit .parts .bins {
+    grid-area: auto;
+    max-width: 100%;
+  }
+  .circuit .bins section {
+    grid-auto-columns: 81px;
+  }
+}
+.circuit .swap {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--ink-2);
+  margin: 9px 0;
+  white-space: nowrap;
+}
+.circuit .swap select {
+  flex: 1;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 8px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--sheet);
+  font: 600 12px var(--font-body);
+  color: var(--ink);
+}
+.circuit .inspector:has(.swap) .part-title {
+  margin-bottom: 6px;
+}
+.circuit .inspector:has(.swap) .condition {
+  margin-block: 6px;
+}
+.circuit .inspector:has(.swap) .pin-guide {
+  margin-top: 4px;
+}
+.circuit .inspector:has(.swap) > p {
+  font-size: 12px;
+}
+.circuit .flip-diode {
+  padding: 3px 6px;
+  color: var(--accent);
+  font-size: 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 6px;
+}
+.circuit .flip-diode:hover {
+  background: var(--wash);
+}
+@media (max-width: 1050px) {
+  .circuit .bins section button {
+    touch-action: pan-x;
+  }
 }

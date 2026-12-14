@@ -1,4 +1,4 @@
-import { type Part } from "../../circuit-lab/src/model";
+import { isAmp, isTransistor, isSpecialDiode, type Part } from "../../circuit-lab/src/model";
 export function PackageArt({ p }: { p: Part }) {
   const k = p.k;
   const lead = <path d="M-5 0H5" stroke="#b0c9d5" strokeWidth=".62" />;
@@ -14,14 +14,24 @@ export function PackageArt({ p }: { p: Part }) {
     "#777",
     "#fff",
   ];
-  if (k === "r" || k === "diode") {
+  if (isAmp(k))
+    return (
+      <>
+        <rect x="-4.4" y="-3.65" width="8.8" height="7.3" rx=".6" fill="url(#black)" />
+        <circle cx="-2.8" cy="-1.9" r=".4" fill="#eee" />
+        <text y=".55" fill="white" fontSize="1.6" textAnchor="middle">
+          {k === "opamp" ? "AMP" : "CMP"}
+        </text>
+      </>
+    );
+  if (k === "r" || k === "diode" || isSpecialDiode(k)) {
     const exp = Math.floor(Math.log10(p.v)) - 1,
       digits = Math.round(p.v / 10 ** exp);
     return (
       <>
         {lead}
         <rect x="-3.6" y="-1.5" width="7.2" height="3" rx=".72" fill={k === "r" ? "url(#resin)" : "url(#black)"} />
-        {k === "diode" ? (
+        {k !== "r" ? (
           <path d="M2.15 -1.5V1.5" stroke="#e4d9b7" strokeWidth=".8" />
         ) : (
           [Math.floor(digits / 10), digits % 10, exp, 10].map((x, i) => (
@@ -116,9 +126,9 @@ export function PackageArt({ p }: { p: Part }) {
         textAnchor="middle"
         fill="#f7efe2"
         y=".04"
-        transform={k === "triac" ? "translate(0 2)" : ""}
+        transform={k === "triac" || isTransistor(k) ? "translate(0 2)" : ""}
       >
-        {k === "pwm" ? "PWM" : k === "sw" ? "SW" : k === "triac" ? "TRIAC" : "IC"}
+        {k === "pwm" ? "PWM" : k === "sw" ? "SW" : k === "triac" ? "TRIAC" : k.toUpperCase()}
       </text>
     </>
   );

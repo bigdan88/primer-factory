@@ -121,7 +121,7 @@ function check(d) {
     );
   }
 }
-test("All 28 starter SchDocs preserve every terminal and electrical net", () => {
+test("All starter SchDocs preserve every terminal and electrical net", () => {
   for (const d of library.filter((d) => d.parts.length)) check(d);
 });
 test("Negative coordinates, rotation, pin polarity and sheet sizing survive a long crossing", () => {

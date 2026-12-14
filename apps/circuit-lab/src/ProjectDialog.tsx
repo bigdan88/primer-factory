@@ -188,8 +188,9 @@ export function Projects({ d, load }: { d: Design; load: (d: Design) => void }) 
         ) : (
           <>
             <p>
-              Paste a netlist or open a file. Supports R, L, C, fixed-drop D, DC current, DC / AC / SIN / PULSE voltage,
-              literal .param and .ac. Use 0 for ground and * for titles. M means milli, Meg means mega.
+              Paste a netlist or open a file. Supports R, L, C, D, Q, J, M with bulk tied to source, DC current, DC / AC
+              / SIN / PULSE voltage, literal .param and .ac. Use 0 for ground and * for titles. M means milli, Meg means
+              mega.
             </p>
             <div className="row">
               <label className="upload">

@@ -4,9 +4,12 @@ import { useState, useRef, useEffect, useMemo, type PointerEvent, type ReactNode
 import { Icon } from "@primer/kit";
 import { FlowTime, FreezeTime } from "./Timeline";
 import { useViewport, type View } from "./viewport";
+import { Palette } from "./Palette";
 import { Blocks } from "./Blocks";
 import { assign, channels, measure, probeName, side } from "./probes";
 import {
+  isAmp,
+  isTransistor,
   type Block,
   type Channel,
   type Probe,
@@ -24,7 +27,7 @@ import {
   type Point,
   type Design,
 } from "./model";
-import { SymbolBody, PartArt } from "./Symbols";
+import { SymbolBody } from "./Symbols";
 import { watts, type Result } from "./solver";
 
 type Pin = ReturnType<typeof pins>[number];
@@ -300,25 +303,11 @@ export function Bench({ camera, d, selected, select, change, result, children }:
             Blocks
           </button>
         </div>
-        <p>Drag or click to add</p>
+        {blocksOpen && <p>Drag or click to add</p>}
         {blocksOpen ? (
           <Blocks d={d} drop={addBlock} />
         ) : (
-          <div className="bins">
-            {(Object.keys(devices) as Kind[]).map((k) => (
-              <button
-                key={k}
-                onPointerDown={(e) => start(e, makePart(k, d))}
-                onClick={(e) => {
-                  if (!e.detail) place(makePart(k, d));
-                }}
-                title={"Add " + devices[k][0]}
-              >
-                <PartArt kind={k} />
-                {devices[k][0]}
-              </button>
-            ))}
-          </div>
+          <Palette start={(e, k) => start(e, makePart(k, d))} place={(k) => place(makePart(k, d))} drop={addBlock} />
         )}
       </aside>
       <section className="drawing box">
@@ -484,7 +473,8 @@ export function Bench({ camera, d, selected, select, change, result, children }:
               />
             )}
             {drawing.map((p) => {
-              const vertical = p.rot % 2 === 1,
+              const multi = isAmp(p.k) || isTransistor(p.k),
+                vertical = p.rot % 2 === 1 && !multi,
                 bridge = p.k === "bridge";
               const stacked =
                 vertical &&
@@ -493,13 +483,25 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                 drawing.some(
                   (o) => o.id !== p.id && o.rot % 2 === 1 && Math.abs(o.x - p.x) < 202 && Math.abs(o.y - p.y) < 85,
                 );
-              const tx = vertical && !stacked ? (p.x > 600 ? -39 : 39) : 0,
-                ty = stacked ? -78 : vertical ? -4 : bridge ? -68 : -52;
+              const tx = isAmp(p.k) ? (p.rot % 2 ? 0 : 35) : vertical && !stacked ? (p.x > 600 ? -39 : 39) : 0,
+                ty = stacked
+                  ? -78
+                  : vertical
+                    ? -4
+                    : bridge
+                      ? -68
+                      : multi
+                        ? isAmp(p.k)
+                          ? p.rot % 2
+                            ? -79
+                            : -38
+                          : -61
+                        : -52;
               const trace = result.traces[p.id],
                 active = selected === p.id;
               const marked =
                 !d.probes?.output && p.id === d.output ? "B" : !d.probes?.input && source?.id === p.id ? "A" : "";
-              const box = bridge ? 57 : vertical ? 33 : 34;
+              const box = multi ? 46 : bridge ? 57 : vertical ? 33 : 34;
               return (
                 <g key={p.id} transform={`translate(${p.x} ${p.y})`}>
                   <g
@@ -546,8 +548,24 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                         {p.fault && <tspan style={{ fill: "var(--signal)" }}> · {p.fault.toUpperCase()}</tspan>}
                       </text>
                       <text
-                        x={tx}
-                        y={stacked ? 87 : vertical ? ty + 20 : bridge ? 78 : p.k === "triac" ? 64 : 51}
+                        x={isAmp(p.k) && !(p.rot % 2) ? 17 : tx}
+                        y={
+                          stacked
+                            ? 87
+                            : vertical
+                              ? ty + 20
+                              : bridge
+                                ? 78
+                                : multi
+                                  ? isAmp(p.k)
+                                    ? p.rot % 2
+                                      ? 82
+                                      : 47
+                                    : 69
+                                  : p.k === "triac"
+                                    ? 64
+                                    : 51
+                        }
                         className="value"
                       >
                         {caption(p)}
@@ -560,7 +578,7 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                     </g>
                     {marked && (
                       <g
-                        transform={`translate(${vertical ? (p.x > 600 ? 48 : -48) : -38} ${vertical ? 0 : bridge ? -73 : -57})`}
+                        transform={`translate(${vertical ? (p.x > 600 ? 48 : -48) : -38} ${vertical ? 0 : bridge || multi ? -73 : -57})`}
                       >
                         <rect
                           x="-12"

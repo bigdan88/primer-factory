@@ -46,9 +46,8 @@ export function temperatures(d: Design, result: Result, ambient: number, seconds
       if (!t) return;
       const { theta, capacity, limit, lossR } = thermalDefaults(p);
       let loss = 0;
-      if (p.k === "bridge") {
-        // The output power is delivered to the circuit. Actual dissipation
-        // is the sum of power entering all four terminals.
+      if (pinKeys(p).length > 2) {
+        // Include every terminal, including base and supply currents.
         loss = pinKeys(p).reduce((total, key) => total + watts(result.terminals[key]), 0);
       } else if (p.fault) loss = watts(t);
       else if (voltageSource(p)) loss = 0.05 * rms(t.amps) ** 2;

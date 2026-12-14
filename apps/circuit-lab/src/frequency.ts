@@ -1,4 +1,5 @@
-import type { Design, Part } from "./model.ts";
+import { semiconductor } from "./semiconductors.ts";
+import { isControlled, type Design, type Part } from "./model.ts";
 import { network, pinKeys, voltageSource } from "./network.ts";
 import type { Result } from "./solver.ts";
 
@@ -49,7 +50,7 @@ function solve(re: Float64Array, im: Float64Array, n: number) {
     }
   }
 }
-export const nonlinear = (p: Part) => ["diode", "led", "bridge", "pwm", "triac"].includes(p.k);
+export const nonlinear = (p: Part) => isControlled(p.k) || ["diode", "led", "bridge", "pwm", "triac"].includes(p.k);
 export function bode(
   d: Design,
   r: Result,
@@ -115,7 +116,15 @@ export function bode(
         }
         stamp(net[2], net[3], 1000);
       }
-      if (voltageSource(p)) {
+      if (isControlled(p.k)) {
+        semiconductor(p, bias, (a, b, _, ...g) => {
+          for (let j = 0; j < g.length; j++) {
+            if (net[j] < 0) continue;
+            if (net[a] >= 0) re[net[a] * s + net[j]] += g[j];
+            if (net[b] >= 0) re[net[b] * s + net[j]] -= g[j];
+          }
+        });
+      } else if (voltageSource(p)) {
         stamp(a, b, 20);
         if (p.id === source) {
           if (a >= 0) re[a * s + n] += 20;

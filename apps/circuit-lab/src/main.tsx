@@ -1,7 +1,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GalleryMark, ThemeButton, useGalleryTheme, HUB_URL, Icon } from "@primer/kit";
-import { groups, library, examples, devices, type Design, type Part } from "./model";
+import {
+  groups,
+  library,
+  examples,
+  devices,
+  reverseDiode,
+  isAmp,
+  isBjt,
+  isFet,
+  isJfet,
+  pinNames,
+  isDiode,
+  type Design,
+  type Part,
+} from "./model";
 import { logStops, nearestStop } from "./scale";
 import { simulate } from "./solver";
 import { PartArt } from "./Symbols";
@@ -146,21 +160,35 @@ function Inspector({
   const external = p?.k === "triac" && d.wires.flat().includes(p.id + ".2");
   const [name, , unit, , min, max, step, info] = devices[p?.k ?? "r"];
   const label = p
-    ? ((
-        {
-          current: "Current",
-          c: "Capacitance",
-          l: "Inductance",
-          pwm: "Duty cycle",
-          triac: "Firing angle",
-          r: "Resistance",
-          lamp: "Resistance",
-          led: "Forward drop",
-          bridge: "Diode drop",
-          diode: "Forward drop",
-        } as Partial<Record<Part["k"], string>>
-      )[p.k] ?? "Voltage")
+    ? isBjt(p.k)
+      ? "Current gain"
+      : isJfet(p.k)
+        ? "Gate cutoff VGS"
+        : isFet(p.k)
+          ? "Gate threshold VGS"
+          : ((
+              {
+                current: "Current",
+                c: "Capacitance",
+                l: "Inductance",
+                pwm: "Duty cycle",
+                triac: "Firing angle",
+                r: "Resistance",
+                lamp: "Resistance",
+                led: "Forward drop",
+                bridge: "Diode drop",
+                diode: "Forward drop",
+                opamp: "Open-loop gain",
+                comparator: "Input offset",
+                zener: "Zener voltage",
+                schottky: "Forward drop",
+                signal: "Forward drop",
+                tvs: "Breakdown voltage",
+                photo: "Photocurrent",
+              } as Partial<Record<Part["k"], string>>
+            )[p.k] ?? "Voltage")
     : "";
+  const family = p && (isAmp(p.k) ? isAmp : isBjt(p.k) ? isBjt : isFet(p.k) ? isFet : isDiode(p.k) ? isDiode : null);
   return (
     <aside className="inspector box">
       {p ? (
@@ -172,6 +200,26 @@ function Inspector({
               <h2>{name}</h2>
             </div>
           </div>
+          {family && (
+            <label className="swap">
+              Swap type
+              <select
+                aria-label="Swap type"
+                title="Keep wiring and use the new part's default value"
+                value={p.k}
+                onChange={(e) => {
+                  const k = e.target.value as Part["k"];
+                  update({ k, v: devices[k][3] });
+                }}
+              >
+                {(Object.keys(devices) as Part["k"][]).filter(family).map((k) => (
+                  <option key={k} value={k}>
+                    {devices[k][0]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           {p.k === "sw" ? (
             <button className="action" onClick={() => update({ v: 1 - p.v })}>
               {p.v ? "Open switch" : "Close switch"}
@@ -228,6 +276,27 @@ function Inspector({
               </svg>
             </button>
           </div>
+          {(pinNames(p.k).length > 2 || isDiode(p.k)) && (
+            <div className="pin-guide">
+              {pinNames(p.k).map((t, i) => (
+                <span key={t}>
+                  <b>
+                    {p.id}.{i}
+                  </b>{" "}
+                  {t}
+                </span>
+              ))}
+              {isDiode(p.k) && p.k !== "tvs" && (
+                <button
+                  className="flip-diode"
+                  title="Reverse electrical polarity and keep wires in place"
+                  onClick={() => change(reverseDiode(d, p.id))}
+                >
+                  Reverse polarity
+                </button>
+              )}
+            </div>
+          )}
           <div className="condition">
             {p.k !== "sw" && <span>±{tolerance(p)}% tolerance</span>}
             {p.fault && <button onClick={() => update({ fault: undefined })}>{p.fault.toUpperCase()} · Restore</button>}
@@ -238,6 +307,13 @@ function Inspector({
                 p.pulseShape.low +
                 " V. Changing frequency preserves duty and relative edge times."
               : info}
+            {isAmp(p.k)
+              ? " Plot B measures OUT relative to V−."
+              : isBjt(p.k)
+                ? " Plot B reads VCE and collector current."
+                : isFet(p.k)
+                  ? " Plot B reads VDS and drain current."
+                  : ""}
             {p.offset !== undefined ? " Offset " + p.offset + " V · Phase " + (p.phase ?? 0) + "°." : ""}
           </p>
         </>
@@ -463,7 +539,7 @@ function App() {
       )}
       {mode === "Schematic" ? (
         <Bench key={session} camera={camera} d={d} selected={selected} select={select} change={change} result={result}>
-          <Inspector key={p?.id} p={p} d={d} change={change} remove={remove} rotate={rotate} />
+          <Inspector key={p?.id + "-" + p?.k} p={p} d={d} change={change} remove={remove} rotate={rotate} />
           <Plot
             d={d}
             r={result}
@@ -529,8 +605,8 @@ function App() {
           Save your own sheet as a reusable block in this browser.
         </p>
         <p>
-          Channels measure across a part, from its first terminal (left before rotation) to its second. A bridge reports
-          its DC output. Positive current flows into the first terminal, except for a bridge, which reports delivered
+          Channels use the first two pins. BJTs report VCE, FETs report VDS and amplifiers report OUT relative to V−.
+          Current enters the first terminal. A full-wave bridge rectifier reports its DC output voltage and delivered
           current. Power is the average of voltage times current. Hover to measure. Hold B saves a dashed trace at the
           same time scale.
         </p>
@@ -552,8 +628,10 @@ function App() {
         <p>
           For teaching only. This fixed-step nodal model uses ideal storage, piecewise-linear diodes, 0.05 Ω source
           resistance, simplified switches and a resistive lamp. The TRIAC uses synchronized triggering or a
-          high-impedance gate above ±0.9 V. The electrical solver ignores thermal feedback, breakdown, parasitics and
-          real minimum holding currents. Do not use these plots to validate physical hardware.
+          high-impedance gate above ±0.9 V. BJTs use a base junction and gain with saturation. FETs use a square-law
+          channel. Op-amps and comparators clip at their supply rails with no bandwidth or slew-rate limit. Only Zener
+          and TVS models have reverse breakdown. The solver ignores thermal feedback, parasitics and real minimum
+          holding currents. Do not use these plots to validate physical hardware.
         </p>
       </dialog>
     </main>

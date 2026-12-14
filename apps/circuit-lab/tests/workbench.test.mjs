@@ -11,7 +11,7 @@ function checkPins(d) {
   assert.equal(new Set(d.parts.map((p) => p.id)).size, d.parts.length);
 }
 test("All starters solve without warnings or missing connections", () => {
-  assert.equal(library.length, 29);
+  assert.equal(library.length, 46);
   for (const d of library.filter((d) => d.parts.length)) {
     checkPins(d);
     const r = simulate(d);

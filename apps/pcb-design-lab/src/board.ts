@@ -1,3 +1,4 @@
+import { isAmp } from "../../circuit-lab/src/model.ts";
 import { type Design, type Part, library, part, pinNames } from "../../circuit-lab/src/model.ts";
 import { network } from "../../circuit-lab/src/network.ts";
 import { footprint, layout, type Layout, type Pad } from "../../circuit-lab/src/pcb.ts";
@@ -149,7 +150,7 @@ export function gap(a: XY, b: XY, c: XY, d: XY) {
   return Math.min(pointGap(a, c, d), pointGap(b, c, d), pointGap(c, a, b), pointGap(d, a, b));
 }
 const body = (p: Part): XY =>
-  p.k === "bridge" ? [6, 5] : ["lamp", "c", "led", "l"].includes(p.k) ? [5.7, 4] : [6.3, 3.2];
+  isAmp(p.k) || p.k === "bridge" ? [6, 5] : ["lamp", "c", "led", "l"].includes(p.k) ? [5.7, 4] : [6.3, 3.2];
 export function check(b: Board, g = geometry(b)) {
   const all = shapes(b, g),
     issues: Issue[] = [],

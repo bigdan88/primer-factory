@@ -1,5 +1,18 @@
 import * as CFB from "cfb";
-import { caption, devices, pins, point, type Point, type Part, type Design } from "./model.ts";
+import {
+  isAmp,
+  isTransistor,
+  isP,
+  isBjt,
+  isJfet,
+  caption,
+  devices,
+  pins,
+  point,
+  type Point,
+  type Part,
+  type Design,
+} from "./model.ts";
 import { obstacle, routePoints, type Segment } from "./routing.ts";
 
 const header = "Protel for Windows - Schematic Capture Binary File Version 5.0";
@@ -160,7 +173,22 @@ function symbol(
   const names = k === "diode" || k === "led" ? ["A", "K"] : k === "dc" || k === "pulse" ? ["+", "-"] : undefined;
   pins(p).forEach((t, i) => {
     const orient =
-      ((i === 2 && k === "triac" ? 3 : k === "bridge" ? (i < 2 ? 2 : 0) : i === 0 ? 2 : 0) - p.rot + 4) % 4;
+      ((isAmp(k)
+        ? [0, 3, 2, 2, 1][i]
+        : isTransistor(k)
+          ? [0, 0, 2][i]
+          : i === 2 && k === "triac"
+            ? 3
+            : k === "bridge"
+              ? i < 2
+                ? 2
+                : 0
+              : i === 0
+                ? 2
+                : 0) -
+        p.rot +
+        4) %
+      4;
     const len = k === "bridge" ? 20 : k === "triac" && i === 2 ? 10 : 30;
     const dir = [
       [1, 0],
@@ -200,12 +228,79 @@ function symbol(
           ]),
         );
       break;
+    case "opamp":
+    case "comparator":
+      line([-30, -36], [-30, 36], [30, 0], [-30, -36]);
+      line([0, -30], [0, -18]);
+      line([0, 30], [0, 18]);
+      line([-25, -20], [-15, -20]);
+      line([-20, -25], [-20, -15]);
+      line([-25, 20], [-15, 20]);
+      if (k === "comparator") line([-10, 5], [0, 5], [0, -5], [10, -5]);
+      break;
+    case "npn":
+    case "pnp":
+    case "dnpn":
+    case "dpnp":
+    case "nmos":
+    case "pmos":
+    case "ndmos":
+    case "pdmos":
+    case "njfet":
+    case "pjfet": {
+      const ptype = isP(k),
+        bjt = isBjt(k),
+        jf = isJfet(k);
+      const gate = bjt ? -8 : jf ? 0 : -10;
+      line([-30, 0], [gate, 0]);
+      line([gate, -19], [gate, 19]);
+      for (const sign of [-1, 1]) {
+        line([30, 40 * sign], [20, 40 * sign], [20, (bjt ? 27 : 17) * sign], [bjt ? -8 : 0, (bjt ? 8 : 17) * sign]);
+      }
+      if (bjt) {
+        const tip = ptype ? [2, 15] : [16, 24];
+        if (ptype) line([7, 23], tip, [12, 16]);
+        else line([6, 23], tip, [11, 15]);
+        if (k === "dnpn" || k === "dpnp") line([-16, -12], [-16, 12]);
+      } else {
+        if (!jf) {
+          line([0, 0], [20, 0], [20, 17]);
+          if (k === "nmos" || k === "pmos") {
+            for (const y of [-15, 0, 15]) line([0, y - 4], [0, y + 4]);
+          } else line([0, -19], [0, 19]);
+        }
+        const x = jf ? -10 : 10,
+          dx = jf === ptype ? -5 : 5;
+        line([x - dx, -5], [x + dx, 0], [x - dx, 5]);
+      }
+      break;
+    }
+    case "tvs":
+      for (const x of [-16, 16]) {
+        line([(x * 30) / 16, 0], [x, 0]);
+        line([x, -13], [x, 13], [0, 0], [x, -13]);
+      }
+      line([-6, -16], [0, -16], [0, 16], [6, 16]);
+      break;
+    case "photo":
+    case "signal":
+    case "schottky":
+    case "zener":
     case "diode":
     case "led":
       line([-30, 0], [-12, 0]);
       line([-12, -14], [-12, 14], [12, 0], [-12, -14]);
       line([12, -14], [12, 14]);
       line([12, 0], [30, 0]);
+      if (k === "zener" || k === "schottky") {
+        line([6, -14], [12, -14]);
+        line([12, 14], [18, 14]);
+        if (k === "schottky") {
+          line([6, -14], [6, -9]);
+          line([18, 14], [18, 9]);
+        }
+      }
+      if (k === "photo") for (const x of [-8, 3]) line([x, -21], [x, -16], [x + 11, -27], [x, -16], [x + 5, -16]);
       if (k === "led")
         for (const x of [-5, 7]) {
           line([x, -14], [x + 10, -24], [x + 10, -19]);
@@ -295,10 +390,10 @@ function symbol(
       break;
   }
   const vertical = p.rot % 2 === 1,
-    bridge = k === "bridge";
+    bridge = k === "bridge" || isAmp(k) || isTransistor(k);
   function parameter(name: string, text: string, offset: number, hidden = false) {
     const x = vertical && !bridge ? 32 : -16;
-    const y = vertical && !bridge ? offset - 7 : offset - (bridge ? 78 : k === "led" ? 50 : 45);
+    const y = vertical && !bridge ? offset - 7 : offset - (bridge ? 94 : k === "led" ? 50 : 45);
     put(name === "Designator" ? 34 : 41, {
       OwnerIndex: owner,
       IndexInSheet: -1,

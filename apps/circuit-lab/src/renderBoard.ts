@@ -1,3 +1,4 @@
+import { isSpecialDiode, isAmp } from "./model";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
@@ -80,7 +81,14 @@ function mask(board: Layout, layer: number, style: Style) {
       c.rotate((p.rot * Math.PI) / 2);
       c.beginPath();
       if (["c", "lamp", "led", "l"].includes(p.k)) c.arc(0, 0, 4.2, 0, tau);
-      else c.roundRect(-6.4, p.k === "bridge" ? -4.6 : -3, 12.8, p.k === "bridge" ? 9.2 : 6, 1);
+      else
+        c.roundRect(
+          -6.4,
+          isAmp(p.k) || p.k === "bridge" ? -4.6 : -3,
+          12.8,
+          isAmp(p.k) || p.k === "bridge" ? 9.2 : 6,
+          1,
+        );
       c.stroke();
       c.fillRect(-6.9, -0.7, 0.29, 1.4);
       c.restore();
@@ -158,7 +166,7 @@ function component(site: Site) {
     cyl(0.63, 0.19, lead, a, 0.09, z);
     cyl(0.56, 0.2, lead, a, -1.47, z);
     cyl(0.24, 2.1, lead, a, -0.83, z);
-    if (["diode", "r"].includes(p.k))
+    if (["diode", "r"].includes(p.k) || isSpecialDiode(p.k))
       wire([
         [a, 0, 0],
         [a, 1.45, 0],
@@ -176,8 +184,8 @@ function component(site: Site) {
       ]);
     else cyl(0.26, 3, lead, a, 1.45, z);
   }
-  if (p.k === "r" || p.k === "diode") {
-    const diode = p.k === "diode",
+  if (p.k === "r" || p.k === "diode" || isSpecialDiode(p.k)) {
+    const diode = p.k !== "r",
       body = diode ? black : material("#6fbbd6");
     const band = (x: number, r: number, length: number, m: T.Material) => {
       cyl(r, length, m, x, 2.2, 0).rotation.z = Math.PI / 2;
@@ -242,6 +250,10 @@ function component(site: Site) {
     box(11, 3, 5, black, 0, 2, 0);
     box(7, 0.45, 3, lead, 0, 3.54, 0);
     box(2.7, 2.4, 2.2, material("#fca446"), p.v ? 2 : -2, 4.7, 0);
+  } else if (isAmp(p.k)) {
+    box(8.4, 3.4, 7.5, black, 0, 3, 0);
+    cyl(0.6, 0.08, ivory, -2.8, 4.7, -2.4);
+    for (const i of [-1, 0, 1]) box(3.2, 0.08, 0.24, ivory, 0, 4.7, i);
   } else if (p.k === "bridge") {
     box(10.2, 4.3, 8.6, black, 0, 3.22, 0);
     cyl(1.32, 0.14, lead, 0, 5.39, 0);

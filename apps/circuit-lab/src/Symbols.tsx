@@ -1,10 +1,116 @@
-import { type Kind, type Part } from "./model";
+import { type Kind, type Part, isFet, isAmp, isBjt, isP, isTransistor, isSpecialDiode, isDiode, isJfet } from "./model";
 const ink = "#19283b",
   coral = "#ff7241",
   cream = "#fff1ce",
   mint = "#63c7b8",
   slate = "#516380";
 
+function ChipArt({ k }: { k: Kind }) {
+  const label = isAmp(k) ? (k === "opamp" ? "AMP" : "CMP") : k.toUpperCase();
+  if (isAmp(k))
+    return (
+      <g transform="translate(45,28) rotate(-13)">
+        {[-1, 1].map((s) =>
+          [-19, -6, 7, 20].map((x) => (
+            <path key={x} d={`M${x} ${s * 8}v${s * 12}l-3 3h6l3-3v${-s * 12}Z`} fill="#c4d8e5" />
+          )),
+        )}
+        <rect x="-28" y="-11" width="57" height="28" fill="#263b51" rx="4" />
+        <rect x="-28" y="-15" width="57" height="27" fill="#4d607a" rx="4" />
+        <circle cx="-22" cy="6" r="2" fill={cream} stroke="none" />
+        <text textAnchor="middle" y="3" fontSize="13" fill={cream} stroke="none">
+          {label}
+        </text>
+      </g>
+    );
+  return (
+    <g transform="translate(45 24) rotate(9)">
+      {[-12, 0, 12].map((x) => (
+        <g key={x}>
+          <path d={`M${x} 6v15l-4 6`} strokeWidth={5} />
+          <path d={`M${x} 6v15l-4 6`} stroke="#ccdbe4" strokeWidth="2" />
+        </g>
+      ))}
+      {isFet(k) && !isJfet(k) && (
+        <>
+          <rect x="-15" y="-21" width="30" height="20" rx="2" fill="#cedde5" />
+          <circle cy="-16" r="3" fill="#eef2d1" />
+        </>
+      )}
+      <path d="M-22-10l6-4h36l6 5v18l-5 6h-43Z" fill="#607b92" />
+      <rect x="-22" y="-10" width="43" height="25" rx="3" fill="#25394f" />
+      <path d="M-17 9h32" stroke={isP(k) ? coral : mint} strokeWidth="3" />
+      <text x="0" y="3" textAnchor="middle" stroke="none" fill={cream} fontSize="11">
+        {label}
+      </text>
+    </g>
+  );
+}
+function ActiveSymbol({ k, rot }: { k: Kind; rot: number }) {
+  const isB = isBjt(k),
+    p = isP(k),
+    j = isJfet(k);
+  const label = (x: number, y: number, t: string, outer = false) => (
+    <text
+      transform={`translate(${x} ${y}) rotate(${-rot * 90})`}
+      textAnchor="middle"
+      dominantBaseline="central"
+      stroke="none"
+      fill={outer ? "var(--ink)" : ink}
+      fontSize="12"
+      fontWeight="bold"
+    >
+      {t}
+    </text>
+  );
+  return (
+    <g stroke={ink} fill="none" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+      {isAmp(k) ? (
+        <>
+          <path d="M-60-20H-34M-60 20H-34M34 0H60M0-60V-20M0 20V60" stroke="var(--ink)" />
+          <path d="M-34-42V42L38 0Z" fill={k === "opamp" ? "#bbe9d9" : "#ffdf9d"} strokeWidth="2.25" />
+          <path d="M-28-20h11m-5.5-5v10M-28 20h11" strokeWidth="2.6" />
+          {k === "comparator" && <path d="M-12 6h9V-6H7" strokeWidth="2" />}
+          {label(-14, -48, "V+", true)}
+          {label(-14, 48, "V−", true)}
+        </>
+      ) : (
+        <>
+          <path d="M-60 0H-30M60-40H20V-24M60 40H20V24" stroke="var(--ink)" />
+          <circle r="33" fill={isB ? (p ? "#ffcfb2" : "#b7dfef") : p ? "#edd0ee" : "#b6edda"} strokeWidth="2" />
+          {isB ? (
+            <>
+              <path d="M-33 0H-9M-9-19V19M-9-8L20-28M-9 8L20 28" />
+              <path
+                d="M-7-5L7 0L-7 5Z"
+                fill={ink}
+                transform={`translate(9 20) rotate(${p ? 214 : 34})`}
+                strokeWidth="1.5"
+              />
+              {(k === "dnpn" || k === "dpnp") && <path d="M-18-12V12M-18-6l9-7M-18 6l9 7" strokeWidth="2" />}
+            </>
+          ) : (
+            <>
+              <path d={j ? "M-33 0H0" : "M-33 0H-10M-10-16V16"} />
+              <path d="M0-18H20V-29M0 18H20V29" />
+              <path d="M0-20V20" strokeDasharray={k === "nmos" || k === "pmos" ? "9 6" : undefined} strokeWidth="3.8" />
+              {!j && <path d="M0 0H20V18" strokeWidth="2" />}
+              <path
+                d="M-6-4L6 0L-6 4Z"
+                strokeWidth="1.5"
+                fill={ink}
+                transform={`translate(${j ? -9 : 10} 0) rotate(${j === p ? 180 : 0})`}
+              />
+            </>
+          )}
+          {label(-45, -13, isB ? "B" : "G", true)}
+          {label(43, -25, isB ? "C" : "D", true)}
+          {label(43, 25, isB ? "E" : "S", true)}
+        </>
+      )}
+    </g>
+  );
+}
 function Package({ kind }: { kind: "bridge" | "triac" | "pwm" }) {
   // Leads start behind the moulding. Their shoulders follow its bottom edge.
   const xs = kind === "triac" ? [11, 23, 35] : [6, 17, 28, 39];
@@ -49,7 +155,9 @@ export function PartArt({ kind: k }: { kind: Kind }) {
       aria-hidden
     >
       <ellipse cx="45" cy="46" rx="29" ry="4" opacity=".13" fill={ink} stroke="none" />
-      {k === "bridge" || k === "triac" || k === "pwm" ? (
+      {isTransistor(k) || isAmp(k) ? (
+        <ChipArt k={k} />
+      ) : k === "bridge" || k === "triac" || k === "pwm" ? (
         <Package kind={k} />
       ) : k === "c" ? (
         <g>
@@ -60,7 +168,7 @@ export function PartArt({ kind: k }: { kind: Kind }) {
           <ellipse cx="45" cy="11" rx="19" ry="8" fill="#dce1d7" />
           <path d="M37 8l15 6m-14 0 14-6" strokeWidth="1.3" />
         </g>
-      ) : k === "r" || k === "diode" || k === "l" ? (
+      ) : k === "r" || (isDiode(k) && k !== "led") || k === "l" ? (
         <g transform="translate(45 27) rotate(-18)">
           <path d="M-40 0h80" strokeWidth="4" />
           <path d="M-40-1h80" stroke="#b2bec6" strokeWidth="1.5" />
@@ -68,9 +176,31 @@ export function PartArt({ kind: k }: { kind: Kind }) {
             Array.from({ length: 7 }, (_, i) => <ellipse key={i} cx={i * 7 - 20} rx="6" ry="14" fill="#ef8753" />)
           ) : (
             <>
-              <rect x="-25" y="-11" width="50" height="22" rx="9" fill={k === "r" ? "#ffd089" : "#36485b"} />
-              {(k === "r" ? ["#a94c20", "#232842", coral, "#c19622"] : ["#eee3c9"]).map((c, i) => (
-                <path key={i} d={`M${k === "r" ? -15 + 10 * i : 14} -9v18`} stroke={c} strokeWidth="5" />
+              <rect
+                x="-25"
+                y="-11"
+                width="50"
+                height="22"
+                rx="9"
+                fill={
+                  k === "r"
+                    ? "#ffd089"
+                    : k === "signal" || k === "zener"
+                      ? "#e47d40"
+                      : k === "photo"
+                        ? "#467b95"
+                        : "#36485b"
+                }
+              />
+              {(k === "r"
+                ? ["#a94c20", "#232842", coral, "#c19622"]
+                : k === "tvs"
+                  ? ["#c0a2e4", "#c0a2e4"]
+                  : k === "schottky"
+                    ? [mint]
+                    : ["#eee3c9"]
+              ).map((c, i) => (
+                <path key={i} d={`M${k === "r" ? -15 + 10 * i : 14 - i * 28} -9v18`} stroke={c} strokeWidth="5" />
               ))}
               <path d="M-20-5h35" stroke="white" opacity=".55" />
             </>
@@ -127,22 +257,26 @@ export function PartArt({ kind: k }: { kind: Kind }) {
 
 export function SymbolBody({ p, lit, closed }: { p: Part; lit: boolean; closed?: boolean }) {
   const k = p.k;
-  const tone = {
-    c: "#b5e1fc",
-    r: "#ffdf9d",
-    l: "#ffd2ac",
-    sw: "#c9d5f5",
-    pwm: "#c9d5f5",
-    diode: "#a8e5d9",
-    led: "#ffe6a3",
-    triac: "#ffcca9",
-    lamp: "#ffedb2",
-    current: "#bfdafa",
-    ac: "#b1e7df",
-    dc: "#b1e7df",
-    pulse: "#c2d5fc",
-    bridge: "#fbdfb8",
-  }[k];
+  if (isAmp(k) || isTransistor(k)) return <ActiveSymbol k={k} rot={p.rot} />;
+  const tone =
+    (
+      {
+        c: "#b5e1fc",
+        r: "#ffdf9d",
+        l: "#ffd2ac",
+        sw: "#c9d5f5",
+        pwm: "#c9d5f5",
+        diode: "#a8e5d9",
+        led: "#ffe6a3",
+        triac: "#ffcca9",
+        lamp: "#ffedb2",
+        current: "#bfdafa",
+        ac: "#b1e7df",
+        dc: "#b1e7df",
+        pulse: "#c2d5fc",
+        bridge: "#fbdfb8",
+      } as Partial<Record<Kind, string>>
+    )[k] ?? (isSpecialDiode(k) ? "#c2e8db" : cream);
   return (
     <g stroke={ink} strokeWidth="3" fill="none" strokeLinecap="round" strokeLinejoin="round">
       {k !== "bridge" && <path d="M-60 0H-23M23 0H60" stroke="var(--ink)" />}
@@ -224,9 +358,13 @@ export function SymbolBody({ p, lit, closed }: { p: Part; lit: boolean; closed?:
           <path d="M-18 6H18M-18 11H18" strokeWidth={2} />
         </>
       )}
-      {(k === "diode" || k === "led") && (
-        <path d="M-23 0h10m26 0h10M-13-15v30L13 0Z M13-16v32" fill={lit ? coral : mint} />
+      {isDiode(k) && k !== "tvs" && <path d="M-23 0h10m26 0h10M-13-15v30L13 0Z M13-16v32" fill={lit ? coral : mint} />}
+      {k === "tvs" && (
+        <path d="M-24 0H-17M17 0H24M-17-13V13L0 0ZM17-13V13L0 0ZM-6-17H0V17H6" fill={coral} strokeWidth="2.3" />
       )}
+      {k === "zener" && <path d="M13-16H6M13 16h7" />}
+      {k === "schottky" && <path d="M13-16h-8v5M13 16h8v-5" strokeWidth="2.5" />}
+      {k === "photo" && <path d="M-2-29l-10 10h5m-5 0v-5M10-29L0-19h5m-5 0v-5" strokeWidth="2" />}
       {k === "led" && <path d="M-6-19l10-10h-5m5 0v5m2 10 10-10h-5m5 0v5" strokeWidth="2" />}
       {k === "triac" && (
         <>

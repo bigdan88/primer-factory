@@ -1,3 +1,4 @@
+import { isAmp } from "../../circuit-lab/src/model";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { type Pad } from "../../circuit-lab/src/pcb";
 import {
@@ -473,9 +474,9 @@ export function Editor({ b, g, report, sel, select, commit, hint }: Props) {
                 <g transform={`rotate(${p.rot * 90})`}>
                   <rect
                     x="-6.65"
-                    y={p.k === "bridge" ? -4.83 : -4.1}
+                    y={isAmp(p.k) || p.k === "bridge" ? -4.83 : -4.1}
                     width="13.3"
-                    height={p.k === "bridge" ? 9.66 : 8.2}
+                    height={isAmp(p.k) || p.k === "bridge" ? 9.66 : 8.2}
                     rx="1.1"
                     fill={on ? "#f5db7826" : "transparent"}
                     stroke={on ? "#ffe58e" : "#d8fbe7a3"}
@@ -486,7 +487,7 @@ export function Editor({ b, g, report, sel, select, commit, hint }: Props) {
                 </g>
                 <text
                   x="0"
-                  y={p.rot % 2 ? -7.3 : p.k === "bridge" ? -5.52 : -4.82}
+                  y={p.rot % 2 ? -7.3 : isAmp(p.k) || p.k === "bridge" ? -5.52 : -4.82}
                   textAnchor="middle"
                   stroke="#123e3d"
                   strokeWidth=".43"

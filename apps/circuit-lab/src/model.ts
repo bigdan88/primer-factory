@@ -4,9 +4,179 @@ export const devices = {
   r: ["Resistor", "R", "Ω", 100, 1, 100000, 1, "A higher resistance draws less current at the same voltage."],
   c: ["Capacitor", "C", "µF", 470, 0.1, 10000, 0.1, "Stores charge. More capacitance slows changes in voltage."],
   l: ["Inductor", "L", "mH", 10, 0.1, 500, 0.1, "Stores magnetic energy and opposes changes in current."],
-  diode: ["Diode", "D", "V", 0.7, 0.1, 2, 0.05, "Conducts toward the bar when the forward drop is reached."],
+  opamp: [
+    "Op-amp",
+    "U",
+    "V/V",
+    10000,
+    10,
+    100000,
+    10,
+    "Wire V+ and V− to the supply rails. Negative feedback from OUT to IN− sets closed-loop gain. The output clips at the rails.",
+  ],
+  comparator: [
+    "Comparator",
+    "U",
+    "mV",
+    0,
+    -100,
+    100,
+    1,
+    "Drive OUT high when IN+ exceeds IN− plus the offset. V+ and V− power the push-pull output.",
+  ],
+  npn: [
+    "NPN BJT",
+    "Q",
+    "β",
+    100,
+    5,
+    500,
+    1,
+    "Current into B controls current from C to E. Add a base resistor. In saturation the load limits collector current.",
+  ],
+  pnp: [
+    "PNP BJT",
+    "Q",
+    "β",
+    100,
+    5,
+    500,
+    1,
+    "Connect E to the positive rail. Drawing current out of B turns on the path from E to C.",
+  ],
+  dnpn: [
+    "NPN Darlington",
+    "Q",
+    "β",
+    1000,
+    100,
+    5000,
+    10,
+    "Two NPN stages give high gain. The base needs about 1.3 V above the emitter.",
+  ],
+  dpnp: [
+    "PNP Darlington",
+    "Q",
+    "β",
+    1000,
+    100,
+    5000,
+    10,
+    "A high-side pair with high gain. Pull the base about 1.3 V below the emitter to turn it on.",
+  ],
+  nmos: [
+    "N-MOSFET",
+    "M",
+    "V",
+    2,
+    0.2,
+    8,
+    0.1,
+    "Raise gate voltage above source by more than the threshold to start conduction. The body diode conducts from S to D.",
+  ],
+  pmos: [
+    "P-MOSFET",
+    "M",
+    "V",
+    -2,
+    -8,
+    -0.2,
+    0.1,
+    "Pull the gate below the source. Conduction starts when VGS is more negative than the threshold. Body diode runs D to S.",
+  ],
+  ndmos: [
+    "N depletion MOSFET",
+    "M",
+    "V",
+    -2,
+    -8,
+    -0.2,
+    0.1,
+    "Normally on. Pull the gate below the source to pinch off the N channel. The gate is insulated.",
+  ],
+  pdmos: [
+    "P depletion MOSFET",
+    "M",
+    "V",
+    2,
+    0.2,
+    8,
+    0.1,
+    "Normally on. Raise the gate above the source to pinch off the P channel. The gate is insulated.",
+  ],
+  njfet: [
+    "N-JFET",
+    "J",
+    "V",
+    -3,
+    -10,
+    -0.5,
+    0.1,
+    "Conducts at zero gate bias. Reverse-bias the gate below the source to reduce drain current toward cutoff.",
+  ],
+  pjfet: [
+    "P-JFET",
+    "J",
+    "V",
+    3,
+    0.5,
+    10,
+    0.1,
+    "Conducts at zero gate bias. Raise the gate above the source to reduce channel current toward cutoff.",
+  ],
+  schottky: [
+    "Schottky diode",
+    "D",
+    "V",
+    0.3,
+    0.1,
+    1,
+    0.05,
+    "A low forward drop leaves more voltage for the load. Compare with the silicon rectifier at the same current.",
+  ],
+  signal: [
+    "Signal diode",
+    "D",
+    "V",
+    0.65,
+    0.1,
+    1.5,
+    0.05,
+    "A small-signal silicon diode for clippers and detectors. The model uses a 2 Ω series resistance.",
+  ],
+  zener: [
+    "Zener diode",
+    "D",
+    "V",
+    5.1,
+    1.8,
+    36,
+    0.1,
+    "Connect K to the positive side through a resistor. Reverse breakdown holds the node near the Zener voltage.",
+  ],
+  tvs: [
+    "Bidirectional TVS",
+    "D",
+    "V",
+    6,
+    1,
+    48,
+    0.5,
+    "Clamps excursions of either polarity above the breakdown magnitude. This model omits surge ratings and thermal failure.",
+  ],
+  photo: [
+    "Photodiode",
+    "D",
+    "µA",
+    50,
+    0,
+    1000,
+    1,
+    "Light produces current from K to A. Raise the photocurrent to simulate brighter light. A load resistor turns it into voltage.",
+  ],
+  diode: ["Silicon diode", "D", "V", 0.7, 0.1, 2, 0.05, "Conducts toward the bar when the forward drop is reached."],
   bridge: [
-    "Bridge",
+    "Full-wave bridge rectifier",
     "B",
     "V",
     0.7,
@@ -115,27 +285,64 @@ export type Design = {
 };
 export type Point = { x: number; y: number };
 export const point = (x: number, y: number) => ({ x, y });
+export const isAmp = (k: Kind) => k === "opamp" || k === "comparator";
+export const isBjt = (k: Kind) => k === "npn" || k === "pnp" || k === "dnpn" || k === "dpnp";
+export const isJfet = (k: Kind) => k === "njfet" || k === "pjfet";
+export const isFet = (k: Kind) => isJfet(k) || k === "nmos" || k === "pmos" || k === "ndmos" || k === "pdmos";
+export const isTransistor = (k: Kind) => isBjt(k) || isFet(k);
+export const isP = (k: Kind) => k === "pnp" || k === "dpnp" || k === "pmos" || k === "pdmos" || k === "pjfet";
+export const isSpecialDiode = (k: Kind) =>
+  k === "schottky" || k === "signal" || k === "zener" || k === "tvs" || k === "photo";
+export const isDiode = (k: Kind) => isSpecialDiode(k) || k === "diode" || k === "led";
+export const isControlled = (k: Kind) => isTransistor(k) || isAmp(k) || isSpecialDiode(k);
 export const pinNames = (k: Kind) =>
-  k === "bridge" ? ["AC1", "AC2", "+", "−"] : k === "triac" ? ["MT2", "MT1", "G"] : ["1", "2"];
+  isBjt(k)
+    ? ["C", "E", "B"]
+    : isFet(k)
+      ? ["D", "S", "G"]
+      : isAmp(k)
+        ? ["OUT", "V−", "IN+", "IN−", "V+"]
+        : k === "bridge"
+          ? ["AC1", "AC2", "+", "−"]
+          : k === "triac"
+            ? ["MT2", "MT1", "G"]
+            : k === "tvs"
+              ? ["1", "2"]
+              : isDiode(k)
+                ? ["A", "K"]
+                : ["1", "2"];
 export function pins(p: Part) {
-  const local =
-    p.k === "bridge"
+  const local = isTransistor(p.k)
+    ? [
+        [60, -40],
+        [60, 40],
+        [-60, 0],
+      ]
+    : isAmp(p.k)
       ? [
-          [-60, -40],
-          [-60, 40],
-          [60, -40],
-          [60, 40],
+          [60, 0],
+          [0, 60],
+          [-60, -20],
+          [-60, 20],
+          [0, -60],
         ]
-      : p.k === "triac"
+      : p.k === "bridge"
         ? [
-            [-60, 0],
-            [60, 0],
-            [20, 40],
+            [-60, -40],
+            [-60, 40],
+            [60, -40],
+            [60, 40],
           ]
-        : [
-            [-60, 0],
-            [60, 0],
-          ];
+        : p.k === "triac"
+          ? [
+              [-60, 0],
+              [60, 0],
+              [20, 40],
+            ]
+          : [
+              [-60, 0],
+              [60, 0],
+            ];
   return local.map(([x, y], i) => {
     for (let j = 0; j < p.rot; j++) [x, y] = [-y, x];
     return { x: p.x + x, y: p.y + y, key: p.id + "." + i, name: pinNames(p.k)[i] };
@@ -344,10 +551,143 @@ const gate: Design = {
   focus: "V2",
   hint: "V2 drives the gate. Compare its pulses with the lamp waveform, then change V2 from 100 to 50 Hz.",
 };
+// The same load and drive make complementary devices easy to compare.
+function switchDemo(k: Kind, name: string, hint: string): Design {
+  const high = isP(k),
+    depletion = isJfet(k) || k === "ndmos" || k === "pdmos";
+  const gate = part("pulse", "V1", high ? 720 : 80, 240, 1, high ? (depletion ? 16 : 12) : depletion ? 0 : 5, 100);
+  if (depletion) gate.pulseShape = { low: high ? 12 : -4, delay: 0, rise: 0, fall: 0, width: 0.005 };
+  const id = devices[k][1] + "1";
+  const driver = part(k, id, high ? 400 : 380, 180, high ? 2 : 0);
+  const supply = part("dc", "V2", high ? 80 : 720, 200, 1, 12);
+  const resistor = part("r", "R1", high ? 580 : 220, 180, high ? 2 : 0, isBjt(k) ? 2200 : 1000);
+  const drain = part("r", "R2", high ? 200 : 560, high ? 220 : 140, 2, isJfet(k) ? 1000 : 100);
+  return {
+    name,
+    hint,
+    input: "V1",
+    output: "R2",
+    focus: id,
+    ground: "V1.1",
+    parts: [gate, resistor, driver, drain, supply],
+    wires: [
+      ["V1.0", "R1.0"],
+      ["R1.1", id + ".2"],
+      ["V1.1", high ? "V2.1" : id + ".1"],
+      ...((high
+        ? [
+            [id + ".1", "V2.0"],
+            [id + ".0", "R2.0"],
+            ["R2.1", "V2.1"],
+          ]
+        : [
+            [id + ".1", "V2.1"],
+            [id + ".0", "R2.1"],
+            ["R2.0", "V2.0"],
+          ]) as Wire[]),
+    ],
+  };
+}
+function amplifier(kind: "gain" | "buffer" | "compare"): Design {
+  const compare = kind === "compare";
+  const input = { ...part("ac", "V1", 80, 200, 1, 1, 100), offset: 2 };
+  const rail = part("dc", "V2", 720, 160, 1, 12);
+  const u = part(compare ? "comparator" : "opamp", "U1", 380, 160);
+  const parts = [input, u, rail];
+  const wires: Wire[] = [
+    ["V1.0", "U1.2"],
+    ["U1.4", "V2.0"],
+    ["U1.1", "V2.1"],
+    ["V1.1", "U1.1"],
+  ];
+  if (compare) {
+    parts.push(part("dc", "V3", 220, 240, 1, 2), part("r", "R1", 540, 220, 1, 10000));
+    wires.push(["V3.0", "U1.3"], ["V3.1", "V1.1"], ["U1.0", "R1.0"], ["R1.1", "V2.1"]);
+  } else if (kind === "gain") {
+    parts.push(part("r", "R1", 540, 280, 0, 10000), part("r", "R2", 260, 280, 0, 10000));
+    wires.push(["U1.0", "R1.1"], ["U1.3", "R2.1"], ["R1.0", "R2.1"], ["R2.0", "V1.1"]);
+  } else wires.push(["U1.0", "U1.3"]);
+  return {
+    name: compare ? "Comparator threshold" : kind === "gain" ? "Non-inverting op-amp" : "Op-amp voltage follower",
+    parts,
+    wires,
+    input: "V1",
+    output: "U1",
+    focus: compare ? "V3" : kind === "gain" ? "R1" : "U1",
+    ground: "V1.1",
+    hint: compare
+      ? "Channel B goes high when the sine wave crosses the V3 reference. Move V3 and watch the duty cycle change."
+      : kind === "gain"
+        ? "Gain is about 1 + R1 / R2. Increase R1 from 10 kΩ to 30 kΩ and watch the top of the wave clip at the 12 V rail."
+        : "OUT feeds IN− directly. Increase the input until the output runs out of supply voltage.",
+  };
+}
+function clampDemo(k: Kind, name: string, hint: string): Design {
+  const z = k === "zener",
+    sensor = k === "photo",
+    flipped = z || sensor;
+  const source = part(z || sensor ? "dc" : "ac", "V1", 100, 180, 1, sensor ? 5 : 12);
+  return {
+    name,
+    hint,
+    parts: [
+      source,
+      part("r", "R1", 300, 120, 0, sensor ? 47000 : 1000),
+      part(k, "D1", 540, 180, flipped ? 3 : 1),
+      part("r", "R2", 720, 180, 1, sensor ? 100000 : 10000),
+    ],
+    wires: [
+      ["V1.0", "R1.0"],
+      ["R1.1", "D1." + (flipped ? 1 : 0)],
+      ["D1." + (flipped ? 1 : 0), "R2.0"],
+      ["V1.1", "D1." + (flipped ? 0 : 1)],
+      ["D1." + (flipped ? 0 : 1), "R2.1"],
+    ],
+    input: "V1",
+    output: "R2",
+    focus: "D1",
+  };
+}
 export const groups: Record<string, Design[]> = {
   "Power conversion": [
     examples[0],
     examples[3],
+    {
+      name: "Full-wave bridge rectifier",
+      parts: [ac, part("bridge", "B1", 360, 180), load],
+      wires: [
+        ["V1.0", "B1.0"],
+        ["V1.1", "B1.1"],
+        ["B1.2", "R1.0"],
+        ["B1.3", "R1.1"],
+      ],
+      input: "V1",
+      output: "R1",
+      focus: "B1",
+      hint: "Two diodes conduct each half-cycle. Compare the 100 Hz output with the half-wave rectifier at the same 50 Hz input.",
+    },
+    {
+      name: "Center-tapped full-wave rectifier",
+      parts: [
+        { ...ac, x: 100 },
+        { ...ac, x: 700, id: "V2", phase: 180 },
+        part("diode", "D1", 260, 120),
+        part("diode", "D2", 540, 120, 2),
+        { ...load, x: 400 },
+      ],
+      wires: [
+        ["V1.0", "D1.0"],
+        ["D1.1", "R1.0"],
+        ["V2.0", "D2.0"],
+        ["D2.1", "R1.0"],
+        ["V1.1", "R1.1"],
+        ["V2.1", "R1.1"],
+      ],
+      input: "V1",
+      output: "R1",
+      focus: "D2",
+      hint: "V1 and V2 stand in for two 12 V windings 180° apart with a shared center tap. Probe D1 and D2 current. Only one diode conducts per half-cycle.",
+    },
     examples[2],
     boost,
     double,
@@ -362,6 +702,73 @@ export const groups: Record<string, Design[]> = {
       ac,
       [diode, shunt(C, 220), { ...R, v: 22 }, shunt({ ...C, id: "C2" }, 220), shunt(R2, 220)],
       "Compare C1 and C2. More series resistance cuts ripple but sacrifices output voltage.",
+    ),
+  ],
+  "Op-amps & comparators": [amplifier("gain"), amplifier("buffer"), amplifier("compare")],
+  Transistors: [
+    switchDemo(
+      "npn",
+      "NPN low-side switch",
+      "Probe base and collector current. Raise R1 to see the BJT leave saturation as the drive gets weaker.",
+    ),
+    switchDemo(
+      "pnp",
+      "PNP high-side switch",
+      "The PNP turns on when the drive goes low. Follow current from the emitter to the load.",
+    ),
+    switchDemo(
+      "nmos",
+      "N-MOSFET gate drive",
+      "Raise the gate threshold past the 5 V pulse level. The load loses power as the available overdrive shrinks.",
+    ),
+    switchDemo(
+      "pmos",
+      "P-MOSFET high-side switch",
+      "Compare the gate voltage with the 12 V source. The P-channel device supplies the load when the gate goes low.",
+    ),
+    switchDemo(
+      "njfet",
+      "N-JFET cutoff",
+      "A 0 V gate leaves this channel on. The −4 V pulse cuts it off. Lower the cutoff setting to −6 V and compare.",
+    ),
+    switchDemo(
+      "pjfet",
+      "P-JFET cutoff",
+      "The source sits at 12 V. At 16 V the gate is 4 V above it, pinching the channel off.",
+    ),
+    switchDemo(
+      "ndmos",
+      "Depletion MOSFET",
+      "Compare the N depletion device with the enhancement MOSFET. At zero gate bias this channel already conducts.",
+    ),
+  ],
+  "Diode types": [
+    clampDemo(
+      "zener",
+      "Zener regulator",
+      "The cathode is positive. Lower V1 below the Zener voltage to see regulation stop. Probe D1 current.",
+    ),
+    clampDemo(
+      "signal",
+      "Signal diode limiter",
+      "A forward-biased signal diode clips one side of the sine wave. Use Reverse polarity to clip the opposite side.",
+    ),
+    clampDemo(
+      "tvs",
+      "Bidirectional TVS clamp",
+      "Both polarities are limited. Change the breakdown voltage and compare the clipped peaks.",
+    ),
+    clampDemo(
+      "photo",
+      "Photodiode sensor",
+      "Increase the photocurrent. Light draws current through R1 and lowers the output at the cathode.",
+    ),
+    two(
+      "Schottky rectifier",
+      ac,
+      part("schottky", "D1", 0, 0),
+      load,
+      "Compare the peak with the silicon half-wave rectifier. The smaller forward drop preserves more voltage.",
     ),
   ],
   "DC essentials": [
@@ -487,7 +894,14 @@ function section(name: string, base: string, ids: string[], hint: string): Block
   };
 }
 export const blocks: Block[] = [
-  section("Bridge + reservoir", "Full-wave power supply", ["B1", "C1"], "AC to left pins · DC across C"),
+  section("Full-wave + reservoir", "Full-wave power supply", ["B1", "C1"], "AC to left pins · DC across C"),
+  section("Half-wave rectifier", "Half-wave rectifier", ["D1", "R1"], "One silicon diode + load · AC at A and return"),
+  section("Full-wave rectifier", "Full-wave bridge rectifier", ["B1", "R1"], "Four diodes + load · both halves"),
+  section("Center-tapped rectifier", "Center-tapped full-wave rectifier", ["D1", "D2", "R1"], "Opposite AC phases · tap at load return"),
+  section("NPN driver", "NPN low-side switch", ["R1", "Q1", "R2"], "Base resistor, transistor and load"),
+  section("MOSFET driver", "N-MOSFET gate drive", ["R1", "M1", "R2"], "Gate resistor, N-channel switch and load"),
+  section("Op-amp gain stage", "Non-inverting op-amp", ["U1", "R1", "R2"], "Wire IN+, both rails and R2 return"),
+  section("Zener regulator", "Zener regulator", ["R1", "D1", "R2"], "Feed R1 · output at K"),
   section("Voltage divider", "Voltage divider", ["R1", "R2"], "Input at R1 · output across R2"),
   section("RC low-pass", "RC low-pass filter", ["R1", "C1"], "Input at R · output across C"),
   section("RC high-pass", "RC high-pass filter", ["C1", "R1"], "Input at C · output across R"),
@@ -500,6 +914,28 @@ export const blocks: Block[] = [
   section("TRIAC + lamp", "TRIAC dimmer", ["Q1", "H1"], "Add an AC source across the pair"),
   section("PWM source", "PWM lamp", ["V1", "S1"], "12 V supply + clocked switch"),
 ];
+// Rotation alone moves the wires with the device. For an electrical reversal
+// keep each wire, label and probe at its existing schematic position.
+export function reverseDiode(d: Design, id: string): Design {
+  const p = d.parts.find((o) => o.id === id);
+  if (!p || !isDiode(p.k) || p.k === "tvs") return d;
+  const flip = (key: string) => (key === id + ".0" ? id + ".1" : key === id + ".1" ? id + ".0" : key);
+  const next: Design = {
+    ...d,
+    parts: d.parts.map((o) => (o === p ? { ...o, rot: (o.rot + 2) % 4 } : o)),
+    wires: d.wires.map(([a, b]) => [flip(a), flip(b)]),
+  };
+  if (d.ground) next.ground = flip(d.ground);
+  if (d.nodeLabels) next.nodeLabels = Object.fromEntries(Object.entries(d.nodeLabels).map(([k, v]) => [flip(k), v]));
+  if (d.probes) {
+    next.probes = { ...d.probes };
+    for (const channel of ["input", "output"] as const) {
+      const probe = d.probes[channel];
+      if (probe) next.probes[channel] = { ...probe, a: flip(probe.a), ...(probe.b ? { b: flip(probe.b) } : {}) };
+    }
+  }
+  return next;
+}
 export const partLimit = 48;
 export const snap = (v: number) => Math.round(v / 20) * 20;
 

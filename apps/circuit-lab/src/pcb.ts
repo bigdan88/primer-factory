@@ -1,19 +1,26 @@
-import { type Design, type Part } from "./model.ts";
+import { isTransistor, isAmp, type Design, type Part } from "./model.ts";
 import { network, pinKeys } from "./network.ts";
 
 export type Pad = { key: string; x: number; y: number; net: number };
 export type Site = { p: Part; x: number; y: number; pads: Pad[] };
 export type Track = { width?: number; net: number; layer: number; points: [number, number][] };
 export function footprint(p: Part, x: number, y: number, node: Map<string, number>): Site {
-  const offsets =
-    p.k === "bridge"
+  const offsets = isAmp(p.k)
+    ? [
+        [4, 0],
+        [4, 3],
+        [-4, -3],
+        [-4, 3],
+        [4, -3],
+      ]
+    : p.k === "bridge"
       ? [
           [-4, -3],
           [-4, 3],
           [4, -3],
           [4, 3],
         ]
-      : p.k === "triac"
+      : p.k === "triac" || isTransistor(p.k)
         ? [
             [-4, 0],
             [4, 0],
