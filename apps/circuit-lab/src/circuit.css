@@ -897,3 +897,10 @@ body:has(.circuit) {
     display: none;
   }
 }
+
+/* The presenter bar already exposes the same experiment on projectors. */
+@media (min-width: 1051px) and (max-height: 805px) {
+  [data-presenting] .inspector .try:has(.run-trial) {
+    display: none;
+  }
+}

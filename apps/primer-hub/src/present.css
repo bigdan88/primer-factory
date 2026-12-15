@@ -943,3 +943,10 @@ button.tour-btn:hover,
     margin-bottom: 12px;
   }
 }
+
+@media print {
+  html:has(.review-page) {
+    color-scheme: light !important;
+    background: white !important;
+  }
+}
