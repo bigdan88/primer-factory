@@ -13,3 +13,4 @@ export { HUB_URL, inSuite } from "./hub";
 export { TipLayer } from "./Tips";
 export { Tour, type TourStep } from "./Tour";
 export { GalleryMark, useGalleryTheme, ThemeButton } from "./Gallery";
+export { presenting, useDemoAction, useDemoReading, labStorage } from "./presentation";

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@primer/kit";
 import { Experiment, Dial, Options, Plot, usePlayhead, orange, aqua, blue } from "@primer/kit/src/Experiment";
-import { excitation, fieldAngle, operatingPoint, motorDefaults, phases, type Settings } from "./model";
+import { excitation, fieldAngle, operatingPoint, powerLoad, motorDefaults, phases, type Settings } from "./model";
 import {
   names,
   type Kind,
@@ -66,12 +66,22 @@ function DC(props: Picker) {
     [m.stall],
   );
   const stall = m.rpm < 0.01;
+  const loadTest = {
+    title: stall ? "Restore running load" : "Stall the shaft",
+    run: () =>
+      update(
+        stall
+          ? { load: Math.min(motorDefaults.load, powerLoad(s)), duty: s.duty || 80 }
+          : { load: Math.ceil(m.stall * 100) / 100 },
+      ),
+  };
   const values = brush ? brushedCycle(play.pos, m.current) : excitation(electrical, s.drive, m.current);
   const caption = (brush ? "Shaft " : "θₑ ") + Math.floor((electrical % 1) * 360 + 1e-8) + "°";
   return (
     <Experiment
       slug="motor-lab"
       title="Motor Lab"
+      demo={loadTest}
       subtitle={brush ? "Brushed DC · Split ring" : "BLDC · Three phases"}
       reset={() => {
         set(motorDefaults);
@@ -154,9 +164,16 @@ function DC(props: Picker) {
               ? "Step across 90° to see the coil reverse. Then stall the shaft and check bus current."
               : "Increase load until the shaft stalls. Watch the back EMF collapse and the winding current rise."}
           </p>
-          <button onClick={() => update({ load: stall ? 0 : Math.ceil(m.stall * 100) / 100, duty: s.duty || 80 })}>
-            {stall ? "Remove load" : "Find stall"}
-          </button>
+          <div className="xp-trials">
+            <button onClick={loadTest.run}>{stall ? "Resume" : "Find stall"}</button>
+            <button
+              disabled={!m.voltage}
+              title="Set load near half of stall torque to maximize modeled shaft power"
+              onClick={() => update({ load: powerLoad(s) })}
+            >
+              Max shaft power
+            </button>
+          </div>
         </>
       }
       graphs={
@@ -236,6 +253,10 @@ function ACDrive(props: Picker) {
     <Experiment
       slug="motor-lab"
       title="Motor Lab"
+      demo={{
+        title: s.load >= m.peak * 0.85 ? "Lighten load" : sync ? "Lose synchronism" : "Increase slip",
+        run: () => change({ load: s.load >= m.peak * 0.85 ? 0.2 : Math.round(m.peak * (sync ? 1.1 : 0.95) * 20) / 20 }),
+      }}
       subtitle={sync ? "AC synchronous · PM rotor" : "AC induction · Cage rotor"}
       reset={() => {
         set(acDefaults);
@@ -395,14 +416,22 @@ function StepDrive(props: Picker) {
     [period, s],
   );
   const torque = useMemo(() => [{ name: "Limit", color: aqua, samples: rows(201).map((j) => m.limitAt(j * 6)) }], [m]);
+  const [goal, target] = useState("90");
+  const valid = goal.trim().length > 0 && Number.isFinite(+goal) && +goal >= 0 && +goal <= 360;
+  const commands = valid ? Math.round((+goal * m.steps) / 360) : 0;
   const phase = i % period;
   const caption = "Pulse " + i + " / " + m.steps;
   return (
     <Experiment
       slug="motor-lab"
       title="Motor Lab"
+      demo={{
+        title: s.division === 8 ? "Restore full steps" : "Try eighth steps",
+        run: () => change({ division: s.division === 8 ? 1 : 8 }),
+      }}
       subtitle={hybrid ? "Hybrid stepper · 1.8°" : "PM stepper · 7.5°"}
       reset={() => {
+        target("90");
         setLeads(4);
         set(defaults);
         play.scrub(0);
@@ -440,6 +469,38 @@ function StepDrive(props: Picker) {
               ? "Each pulse shifts the magnetic field. The rotor follows. Two H-bridges can reverse the current in coils A and B independently."
               : "The fifth lead, COM, joins both center taps. To flip a pole, the driver switches which half of a coil carries current."}
           </p>
+          <details className="xp-design">
+            <summary>Move to an angle</summary>
+            <div>
+              <label>
+                Angle °
+                <input
+                  type="number"
+                  min="0"
+                  max="360"
+                  step="any"
+                  value={goal}
+                  onChange={(e) => target(e.target.value)}
+                />
+              </label>
+              <button disabled={!valid} onClick={() => play.scrub(commands / m.steps)}>
+                Send pulses
+              </button>
+            </div>
+            <p>
+              {valid
+                ? commands +
+                  " pulses from zero · " +
+                  +(m.sign * commands * m.angle).toFixed(4) +
+                  "° commanded" +
+                  (m.missed
+                    ? " · load exceeds available torque"
+                    : s.pulses
+                      ? " · " + +(commands / s.pulses).toPrecision(3) + " s at this rate"
+                      : " · manual advance")
+                : "Choose an angle between 0° and 360°."}
+            </p>
+          </details>
           <Options
             name="Microsteps per full step"
             value={s.division}

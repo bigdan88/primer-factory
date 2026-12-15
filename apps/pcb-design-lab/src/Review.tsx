@@ -2,7 +2,7 @@ import { useEffect, useRef, useMemo, useState } from "react";
 import { mountBoard, type Viewpoint } from "../../circuit-lab/src/renderBoard";
 import { caption, devices } from "../../circuit-lab/src/model";
 import { visual, check, type Board, terminal, length, resistance, move, pinLabel, type Link } from "./board";
-import { tasks, loop, outputRoute, drop, complete, routeOne, example } from "./routing";
+import { tasks, loop, originalLoop, outputRoute, drop, complete, routeOne, example } from "./routing";
 import type { Props, Selection } from "./Editor";
 
 export function Assembly({ b, g, report, sel, select }: Props) {
@@ -62,6 +62,7 @@ export const focusFor = (b: Board): Selection =>
         ? { route: outputRoute(b) }
         : {};
 export function Guide({
+  placement,
   b,
   g,
   report,
@@ -69,7 +70,7 @@ export function Guide({
   commit,
   show3d,
   editing,
-}: { show3d: (x: boolean) => void; editing: boolean } & Props) {
+}: { placement: { label: string; run: () => void }; show3d: (x: boolean) => void; editing: boolean } & Props) {
   const index = tasks.indexOf(b.task),
     area = index === 1 ? loop(g)?.area : undefined;
   const loss = drop(b);
@@ -102,7 +103,31 @@ export function Guide({
       </div>
       <h2>{b.task}</h2>
       <p>{solved ? result : intro}</p>
-      {index === 1 && <strong>{area ?? "—"} mm² · target ≤325</strong>}
+      {area !== undefined && (
+        <div className="area-meter">
+          <strong>{area} mm² · target ≤325</strong>
+          <div>
+            <i style={{ width: Math.min(area / originalLoop.area, 1) * 100 + "%" }} />
+            <b style={{ left: (325 / originalLoop.area) * 100 + "%" }} />
+          </div>
+          <small>
+            {area === originalLoop.area
+              ? "Original placement"
+              : Math.round(100 * Math.abs(1 - area / originalLoop.area)) +
+                "% " +
+                (area < originalLoop.area ? "smaller" : "larger") +
+                " than " +
+                originalLoop.area +
+                " mm²"}
+          </small>
+          <button
+            onClick={placement.run}
+            title="Move the input capacitor and auto-route open nets. Undo restores your layout."
+          >
+            {placement.label} & reroute
+          </button>
+        </div>
+      )}
       {index === 4 && !solved && !cross && report.missing.length === 0 && (
         <p>Erase the VOUT trace at R1.1 and include a via on the new route.</p>
       )}

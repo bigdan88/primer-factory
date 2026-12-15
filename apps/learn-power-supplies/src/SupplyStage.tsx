@@ -1,3 +1,4 @@
+import {PartsList} from "./PartsList"
 import { useMemo, useLayoutEffect, useEffect, useRef, useState } from "react";
 import { label, Scope, type Params, type Lesson, type PrimerStageProps } from "@primer/kit";
 import { ChargerDiagram } from "./ChargerDiagram";
@@ -16,7 +17,7 @@ const tags: Record<string, string> = {
   cmc: "L2 · Common mode",
   reservoir: "C4 · Output",
   fuse: "F1 · Fuse",
-  rectify: "Bridge",
+  rectify: "Full-wave rectifier",
   smooth: "C1 · Bulk",
   frequency: "PWM",
   gan: "Q1 · Switch",
@@ -45,7 +46,7 @@ function partNames(id: string, p: Params, params: Params) {
     ? dcTags
     : {
         ...tags,
-        rectify: setup.half ? "D1 · Half-wave" : "BR1 · Bridge",
+        rectify: setup.half ? "D1 · Half-wave" : "BR1 · Full-wave",
         meter: "RT · " + setup.dummy + (id === "fuse" ? " pulse" : " load"),
         gan: setup.gan ? "Q1 · GaN" : "Q1 · Si",
       };
@@ -71,7 +72,8 @@ export function SupplyStage(props: PrimerStageProps) {
     next = buildSteps[index + 1];
   const names = useMemo(() => partNames(id, p, params), [id, p, params]);
   const [copper, setCopper] = useState(false);
-  const setup = assembly(id, p, params);
+  const setup = useMemo(()=>assembly(id,p,params),[id,p,params]);
+  const preceding=useMemo(()=>index>0?assembly(buildSteps[index-1][0],p,{...p,n:p.n??16}):undefined,[index,p])
   const setupKey = JSON.stringify(setup);
   const [iteration, replay] = useState(0);
   const [showSpots, setShowSpots] = useState(false);
@@ -282,6 +284,10 @@ export function SupplyStage(props: PrimerStageProps) {
             ))}
           </div>
         )}
+        <PartsList title={lesson.title} setup={setup} before={preceding} select={group=>{
+          setCopper(false);setShowSpots(false);setInspect(group)
+          if(!settings.labels)props.toggleLabels()
+        }}/>
         <button className="ps-run" onClick={props.run}>
           {running ? "■ Stop" : "▶ Run"}
         </button>

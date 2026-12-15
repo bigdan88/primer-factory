@@ -1,3 +1,4 @@
+import {instrument} from "./instrument"
 import { definePrimer } from "@primer/kit";
 import "./extra.css";
 import board from "./lessons/01-meet-the-board";
@@ -46,6 +47,7 @@ const table = (rows: [string, string][]) => (
 
 export const primer = definePrimer({
   id: "learn-arduino",
+  instrument,
   title: "Learn Arduino",
   tagline: ["Explore", "Understand", "Build"],
   track: "Basics",

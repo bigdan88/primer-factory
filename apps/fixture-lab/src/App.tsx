@@ -1,3 +1,5 @@
+import {useDemoReading, useDemoAction,presenting} from "@primer/kit"
+import {closestPair,callouts} from "./probeReview"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPcbDoc, L, type Pcb, type Pt } from "../../board-lab/src/altium";
 import {
@@ -22,6 +24,7 @@ export function FixtureLab() {
   const [keys, setKeys] = useState<Key[]>([]);
   const [view, setView] = useState<View>("board");
   const [plateKey, setPlateKey] = useState<Plate["key"]>("probe");
+  const [pitch,inspectPitch]=useState(false)
   const [pick, setPick] = useState<Key | null>(null);
   const [explode, setExplode] = useState(true);
 
@@ -33,7 +36,7 @@ export function FixtureLab() {
       setPcb(p); setName(file);
       setS((o) => ({ ...o, side }));
       setKeys(detect(p, side));
-      setPick(null);
+      setPick(presenting?detect(p,side)[0]??null:null);inspectPitch(false)
     } catch (e) { setError(String((e as Error).message ?? e)); }
   };
   const openSample = async () => {
@@ -55,8 +58,8 @@ export function FixtureLab() {
 
   const fx = useMemo(() => (pcb ? buildFixture(pcb, keys, s) : null), [pcb, keys, s]);
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => setS((o) => ({ ...o, [k]: v }));
-  const setSide = (side: Side) => { if (!pcb) return; setS((o) => ({ ...o, side })); setKeys(detect(pcb, side)); setPick(null); };
-  const toggle = (k: Key) => { setKeys((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k])); setPick(k); };
+  const setSide = (side: Side) => { if (!pcb) return; setS((o) => ({ ...o, side })); setKeys(detect(pcb, side)); setPick(null);inspectPitch(false); };
+  const toggle = (k: Key) => { setKeys((ks) => (ks.includes(k) ? ks.filter((x) => x !== k) : [...ks, k])); setPick(keys.includes(k)?null:k);inspectPitch(false) };
   const keySet = useMemo(() => new Set(keys), [keys]);
   const marked = useMemo(() => (pcb ? new Set(detect(pcb, s.side)) : new Set<Key>()), [pcb, s.side]);
   const picked = keys.filter((k) => !marked.has(k)).length;
@@ -67,12 +70,27 @@ export function FixtureLab() {
     return m;
   }, [fx]);
 
+  const selected=fx?.probes.find(p=>p.key===pick)
+  const nearest=useMemo(()=>fx?closestPair(fx.probes,selected?.key):undefined,[fx,selected])
+  const minimum=useMemo(()=>fx?closestPair(fx.probes):undefined,[fx])
+  function visit(d:number){
+    if(!fx?.probes.length)return
+    const n=fx.probes.length,i=fx.probes.findIndex(p=>p.key===pick)
+    setPick(fx.probes[i===-1?(d>0?0:n-1):(i+d+n)%n].key)
+    inspectPitch(false)
+  }
+  useDemoReading("Closest pair",minimum&&fx?minimum.mm.toFixed(2)+" mm · "+fx.probes.length+" probes":"")
+  useDemoAction(view==="board"?"Lift the fixture":view==="3d"?"Inspect drill plate":"Check closest pair",()=>{
+   if(view==="board"){setView("3d");setExplode(true);setPick(selected?.key??fx?.probes[0]?.key??null)}
+   else if(view==="3d"){setView("plates");setPlateKey("probe")}
+   else{setView("board");setPick(minimum?.a.key??null);inspectPitch(true)}
+  },!!fx||!!error)
   /* 3D */
   const host = useRef<HTMLDivElement>(null);
   const stack = useRef<Stack3D | null>(null);
   useEffect(() => {
     if (view !== "3d" || !host.current) return;
-    stack.current = new Stack3D(host.current);
+    stack.current = new Stack3D(host.current,(k)=>{setPick(k);inspectPitch(false)});
     return () => { stack.current?.dispose(); stack.current = null; };
   }, [view]);
   useEffect(() => { if (fx && stack.current) { stack.current.set(fx, s, name + s.side); stack.current.highlight(pick); } }, [fx, view]);
@@ -91,7 +109,7 @@ export function FixtureLab() {
             <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{label}</button>
           ))}
         </nav>
-        {pcb && fx && view === "board" && <BoardDrawing pcb={pcb} side={s.side} keys={keySet} marked={marked} pick={pick} issues={probeIssues} tooling={fx.tooling.map((t) => t.at)} onToggle={toggle} onClear={() => setPick(null)} />}
+        {pcb && fx && view === "board" && <BoardDrawing pair={pitch?nearest:undefined} pcb={pcb} side={s.side} keys={keySet} marked={marked} pick={pick} issues={probeIssues} tooling={fx.tooling.map((t) => t.at)} onToggle={toggle} onClear={() => setPick(null)} />}
         {fx && plate && view === "plates" && (
           <>
             <div className="chips fx-plate-chips">
@@ -116,6 +134,26 @@ export function FixtureLab() {
       </div>
 
       <aside className="lab-side">
+       {fx&&fx.probes.length>0&&<section className="panel fx-inspect">
+        <div className="panel-head"><h3>Probe inspection</h3>
+         <div><button aria-label="Previous probe" onClick={()=>visit(-1)}>←</button><button aria-label="Next probe" onClick={()=>visit(1)}>→</button></div>
+        </div>
+        <div className="lab-body">
+         {selected?<><div className="fx-selected"><b>{selected.label}</b><span>{selected.net||"Unassigned"}</span><button onClick={()=>{setPick(null);inspectPitch(false)}} aria-label="Clear selection">×</button></div>
+          <dl className="lab-stats">
+           <div><dt>Board XY</dt><dd>{selected.at.map(v=>v.toFixed(2)).join(", ")} mm</dd></div>
+           <div><dt>Fixture XY</dt><dd>{selected.f.map(v=>v.toFixed(2)).join(", ")} mm</dd></div>
+           {nearest&&<div><dt>Nearest · {nearest.b.label}</dt><dd>{nearest.mm.toFixed(2)} mm</dd></div>}
+          </dl>
+          {s.side==="top"&&<p className="fx-note">Fixture X is mirrored for top probing.</p>}
+          </>:<p className="fx-note">Select a channel to locate it across the board, plate and 3D stack.</p>}
+         {minimum&&<button className="fx-closest" data-low={minimum.mm<s.pitch} aria-pressed={pitch} onClick={()=>{
+           if(pitch){inspectPitch(false);return}
+           setPick(minimum.a.key);inspectPitch(true);setView("board")
+         }}><span>{pitch?minimum.a.label+" ↔ "+minimum.b.label:"Closest pair"} <b>{minimum.mm.toFixed(2)} mm</b></span>
+           <small>{minimum.mm<s.pitch?"Below minimum":"Meets spacing"} · {s.pitch.toFixed(2)} mm required</small></button>}
+        </div></section>}
+
         <section className="panel">
           <div className="panel-head"><h3>Board</h3>
             <label className="lab-open small">Open .PcbDoc<input type="file" accept=".PcbDoc,.pcbdoc" onChange={(e) => openFile(e.target.files?.[0])} /></label>
@@ -131,11 +169,11 @@ export function FixtureLab() {
 
         {fx && (
           <section className="panel">
-            <div className="panel-head"><h3>Probes · {fx.probes.length}</h3>{pcb && <button className="lab-clear" onClick={() => setKeys(detect(pcb, s.side))}>reset</button>}</div>
+            <div className="panel-head"><h3>Probes · {fx.probes.length}</h3>{pcb && <button className="lab-clear" onClick={()=>{setKeys(detect(pcb,s.side));setPick(null);inspectPitch(false)}}>reset</button>}</div>
             <div className="lab-body">
               <ul className="fx-probes">
                 {fx.probes.map((p, i) => (
-                  <li key={p.key} className={`${pick === p.key ? "on" : ""} ${probeIssues.get(p.key) ?? ""}`} onClick={() => setPick(pick === p.key ? null : p.key)}>
+                  <li key={p.key} className={`${pick === p.key ? "on" : ""} ${probeIssues.get(p.key) ?? ""}`} tabIndex={0} onKeyDown={e=>{if(e.target===e.currentTarget&&(e.key==="Enter"||e.key===" ")){e.preventDefault();setPick(p.key);inspectPitch(false)}}} onClick={() => {setPick(pick === p.key ? null : p.key);inspectPitch(false)}}>
                     <span className="ch">{i + 1}</span>
                     <b>{p.label}</b>
                     <em>{p.net || "no net"}</em>
@@ -242,8 +280,8 @@ function Num({ label, v, on, step = 0.5 }: { label: string; v: number; on: (v: n
 
 /* ---------- the board, from above, with what a probe can reach ---------- */
 
-function BoardDrawing({ pcb, side, keys, marked, pick, issues, tooling, onToggle, onClear }: {
-  pcb: Pcb; side: Side; keys: Set<Key>; marked: Set<Key>; pick: Key | null; issues: Map<Key, string>; tooling: Pt[];
+function BoardDrawing({ pair,pcb, side, keys, marked, pick, issues, tooling, onToggle, onClear }: {
+  pair?:ReturnType<typeof closestPair>;pcb: Pcb; side: Side; keys: Set<Key>; marked: Set<Key>; pick: Key | null; issues: Map<Key, string>; tooling: Pt[];
   onToggle: (k: Key) => void; onClear: () => void;
 }) {
   const layer = side === "top" ? L.TOP : L.BOTTOM;
@@ -286,7 +324,8 @@ function BoardDrawing({ pcb, side, keys, marked, pick, issues, tooling, onToggle
       </g>
     );
   };
-  const labels = [...keys].map((k) => { const p = probeOf(pcb, k); return p && <Label key={k} at={[p.at[0] + 1.2, p.at[1] + 1.2]} size={1.8} className={`fx-plabel ${pick === k ? "pick" : ""}`}>{p.label}</Label>; });
+  const labels=callouts([...keys].flatMap(k=>{const p=probeOf(pcb,k);return p?[p]:[]}),pick)
+  const at=pick&&keys.has(pick)?probeOf(pcb,pick)?.at:undefined
 
   return (
     <Drawing min={pcb.bounds.min} max={pcb.bounds.max} fitKey={pcb.name} onBackground={onClear}>
@@ -299,7 +338,15 @@ function BoardDrawing({ pcb, side, keys, marked, pick, issues, tooling, onToggle
         return <circle key={k} cx={v.at[0]} cy={v.at[1]} r={Math.max(v.d / 2, 0.25)} className={`fx-via ${keys.has(k) ? "on" : ""} ${pick === k ? "pick" : ""}`} onClick={() => onToggle(k)}><title>via · {pcb.nets[v.net] ?? ""}</title></circle>;
       })}
       {tooling.map((t, i) => <g key={i} className="fx-tool"><circle cx={t[0]} cy={t[1]} r={2} /><path d={`M${t[0] - 3} ${t[1]}h6M${t[0]} ${t[1] - 3}v6`} /></g>)}
-      {labels}
+      <g className="fx-callouts" pointerEvents="none">
+       {pair&&<line x1={pair.a.at[0]} y1={pair.a.at[1]} x2={pair.b.at[0]} y2={pair.b.at[1]} stroke="#b72f2f" strokeWidth=".5" strokeDasharray=".65 .3"/>}
+       {at&&<circle cx={at[0]} cy={at[1]} r="1.85" fill="none" stroke="#11635f" strokeWidth=".32"/>}
+       {labels.map(l=><g key={l.key} data-selected={l.key===pick||l.key===pair?.b.key}>
+        <path d={"M"+l.from.join(" ")+"L"+l.at.join(" ")} stroke="#253f54" strokeWidth=".18" fill="none"/>
+        <rect x={l.at[0]-l.width/2} y={l.at[1]-1.57} width={l.width} height="3.14" rx=".8"/>
+        <Label at={l.at} size={1.85} anchor="middle">{l.label}</Label>
+       </g>)}
+      </g>
     </Drawing>
   );
 }

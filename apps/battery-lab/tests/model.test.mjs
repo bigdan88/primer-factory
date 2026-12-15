@@ -37,3 +37,13 @@ test("Charge stops on the first full group, including at time zero", () => {
   groups[2].soc = 100;
   near(cycle(p).wattHours, 0);
 });
+test("weak pack demo has a measurable, partial runtime recovery", () => {
+  const weak = { ...packDefaults, groups: packDefaults.groups.map((g, i) => (i === 1 ? { soc: 50, health: 75 } : g)) };
+  const equalized = cycle({ ...weak, balance: true });
+  near(cycle(packDefaults).hours * 60, 108);
+  near(cycle(weak).hours * 60, 45);
+  near(equalized.hours * 60, 73.8);
+  assert.equal(cycle(weak).limiting, 1);
+  assert.ok(equalized.wattHours > cycle(weak).wattHours);
+  assert.ok(equalized.wattHours < cycle(packDefaults).wattHours);
+});

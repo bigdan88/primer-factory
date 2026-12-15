@@ -409,7 +409,7 @@ export function makeMachine() {
     pool.scale.y = f.litres * 0.058;
     pool.position.y = 1.864 + pool.scale.y / 2;
     for (const { id, curve, ball, offset } of flowPaths) {
-      ball.visible = id === "inlet" ? f.filling : f.active[id];
+      ball.visible = id === "inlet" ? f.filling : id==="drain"?f.draining:id==="pump"?f.washing:f.active[id];
       if (!ball.visible) continue;
       ball.position.copy(offset).multiplyScalar(separation);
       for (let i = 0; i < ball.count; i++) {

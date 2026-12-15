@@ -13,6 +13,7 @@ const nearest = (points: Sample[], x: number) =>
   points.reduce((a, b) => (Math.abs(a.x - x) <= Math.abs(b.x - x) ? a : b));
 export function Analyzer({
   live,
+  follow,
   s,
   held,
   hold,
@@ -21,6 +22,7 @@ export function Analyzer({
   route,
 }: {
   live: Scan;
+  follow: (route: 0 | 1) => void;
   s: Settings;
   held?: Scan;
   hold: () => void;
@@ -104,13 +106,32 @@ export function Analyzer({
     const f = Math.max(0, Math.min(1, (((px - rect.left) * W) / rect.width - x0) / w));
     point(getX(f));
   }
-  const delta = held ? peak.value - held.peak.value : 0;
+  const same = held && nearest(held.points, m.x);
+  const comparing = same && Math.abs(same.x - m.x) < 1e-6 && (fixed || marker !== undefined);
+  const previous = comparing ? same : held?.peak;
+  const delta = previous ? (comparing ? m : peak).value - previous.value : 0;
+  const ranked = useMemo(() => [...points].sort((a, b) => b.value - a.value).slice(0, 5), [points]);
+  function nextPeak() {
+    const next = ranked[fixed ? (ranked.indexOf(m) + 1) % ranked.length : 0];
+    freeze(true);
+    point(next.x);
+    if (!near) follow(next.a >= next.b ? 0 : 1);
+  }
   return (
     <section className="receiver">
       <div className="analyzerHead">
         <h2>{time ? "Transient capture" : "Spectrum analyzer"}</h2>
         <span className="units">{unit}</span>
         <div className="actions">
+          {!time && (
+            <button
+              disabled={playhead !== undefined}
+              onClick={nextPeak}
+              title="Cycle through the five strongest harmonics and highlight the dominant path. Escape on the plot releases a pin."
+            >
+              Peak {fixed && ranked.includes(m) ? ranked.indexOf(m) + 1 + "/" + ranked.length : "scan"} ↓
+            </button>
+          )}
           <button title="Save this trace for comparison" onClick={hold}>
             {held ? "Update hold" : "Hold trace"}
           </button>
@@ -135,9 +156,20 @@ export function Analyzer({
           {fmt(m.value)} {unit}
         </strong>
         {!time && <span>H{m.n}</span>}
-        {held && (
+        {fixed && playhead === undefined && (
+          <button
+            className="unpin"
+            onClick={() => {
+              point(undefined);
+              freeze(false);
+            }}
+          >
+            Unpin ×
+          </button>
+        )}
+        {previous && (
           <span className="held">
-            Held peak {fmt(held.peak.value)} at {freq(held.peak.x)} ({delta > 0 ? "+" : ""}
+            {comparing ? "Held" : "Held peak"} {fmt(previous.value)} at {freq(previous.x)} ({delta > 0 ? "+" : ""}
             {delta.toFixed(time ? 2 : 1)} {time ? "V" : "dB"} change)
           </span>
         )}
@@ -244,7 +276,25 @@ export function Analyzer({
       <div className="readings">
         {!time && <span className="total">Total</span>}
         {([0, 1] as const).map((i) => (
-          <span key={i} className={i === (time ? 0 : route) ? "purple" : time ? "total" : "plain"}>
+          <span
+            key={i}
+            className={i === (time ? 0 : route) ? "purple" : time ? "total" : "plain"}
+            {...(!time && !near
+              ? {
+                  role: "button",
+                  tabIndex: 0,
+                  "aria-label": "Trace " + live.labels[i],
+                  "aria-pressed": i === route,
+                  onClick: () => follow(i),
+                  onKeyDown: (e: React.KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      follow(i);
+                    }
+                  },
+                }
+              : {})}
+          >
             {live.labels[i]}　{(i ? m.b : m.a).toFixed(1)}
           </span>
         ))}

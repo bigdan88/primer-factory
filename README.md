@@ -4,6 +4,20 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 
 **Every demo: https://primer-hub-wine.vercel.app**
 
+## Present the gallery
+
+Select **Present → Play design review** to run five working demos in about 80 seconds. Pause to discuss a result, click inside a lab to take control, or use the mint button for the next experiment. **Page Down** and **Page Up** change stops. The numbered menu opens the itinerary and session notes. Choose **Finish → Print / save PDF** for a handout with the readings from your session.
+
+The other routes cover power and motion, CAD through production test, and code with circuits. Use **+** on gallery cards to choose the order of your own presentation, then select **Present → Edit my tour**. Tour links contain the stops and starting position. Temporary lab changes and readings stay in the current session. Test Station runs a simulated fixture in presentations.
+
+### Offline meeting copy
+
+After installing dependencies, run `npm run offline` from the repository root. Copy the entire `dist/Primer Suite` folder. Open `Start presentation.html` in desktop Chrome or Edge for automatic playback or `index.html` for the gallery. Extract zipped copies first. The package includes the gallery, demo samples, fonts, CAD runtime and credits. Hardware connections and external links are outside the offline demo.
+
+Use `npm run build -w apps/primer-hub` for the web gallery. For local presentation testing, build the hub and then use `npm run preview -w apps/primer-hub`. Run `npm run typecheck` and `npm test --workspaces --if-present` for the model checks. With Chrome and Playwright available, run `node apps/primer-hub/tests/presentation.mjs` after an offline build to exercise every stop without network access.
+
+## Gallery
+
 | App | What it teaches | Live |
 |---|---|---|
 | [apps/learn-arduino](apps/learn-arduino) | Arduino basics in 6 lessons: the board, blink, buttons, knobs, PWM fades, Serial | https://learn-arduino-delta.vercel.app |
@@ -16,7 +30,7 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 | [apps/emi-emc-lab](apps/emi-emc-lab) | Trace conducted and radiated emissions, scan a PCB with field probes and test transient immunity | Included in the hub build |
 | [apps/pcb-design-lab](apps/pcb-design-lab) | Place parts, route copper, work through five layout exercises and inspect a 3D board | Included in the hub build |
 | [apps/circuit-lab](apps/circuit-lab) | Simulate circuits, import SPICE, run sweeps and tolerance studies, inject faults and inspect a 3D PCB | Included in the hub build |
-| [apps/dishwasher-lab](apps/dishwasher-lab) | Explore a 3D dishwasher, trace water and controller signals across seven stages, and diagnose a blocked inlet | Included in the hub build |
+| [apps/dishwasher-lab](apps/dishwasher-lab) | Explore a 3D dishwasher, trace water and controller signals across seven stages, and diagnose inlet, pump, heater and drain faults | Included in the hub build |
 | [apps/motor-lab](apps/motor-lab) | Compare brushed DC and BLDC commutation, induction slip, synchronous load angle, and PM and hybrid stepper resolution. Test four- and five-wire steppers with a virtual ohmmeter | Included in the hub build |
 | [apps/battery-lab](apps/battery-lab) | Configure a pack, weaken a group and compare charge, voltage and runtime before and after balancing | Included in the hub build |
 | [apps/power-electronics-lab](apps/power-electronics-lab) | Trace current paths, ripple, saturation and loss in buck, boost and inverting buck–boost converters | Included in the hub build |

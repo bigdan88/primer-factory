@@ -40,10 +40,32 @@ export class Stack3D {
   private framed = "";
   private lift = { board: 0, lid: 0 };
 
-  constructor(private host: HTMLElement) {
+  private mark=document.createElement("span")
+  private selected:string|null=null
+  private height=0
+  private projected(mesh:THREE.Mesh){
+    const p=new THREE.Vector3(mesh.position.x,mesh.position.y,this.height).project(this.camera)
+    return [(1+p.x)*this.host.clientWidth/2,(1-p.y)*this.host.clientHeight/2]
+  }
+  constructor(private host: HTMLElement,onPick:(key:string)=>void) {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
     host.appendChild(this.renderer.domElement);
+    this.mark.className="fx-flag";this.mark.hidden=true;host.append(this.mark)
+    const canvas=this.renderer.domElement
+    let down=[0,0]
+    canvas.addEventListener("pointerdown",e=>{down=[e.clientX,e.clientY]})
+    canvas.addEventListener("pointerup",e=>{
+     if(Math.hypot(down[0]-e.clientX,down[1]-e.clientY)>5)return
+     const rect=canvas.getBoundingClientRect()
+     let nearest="",distance=15
+     this.probeMeshes.forEach((mesh,key)=>{
+       const [x,y]=this.projected(mesh)
+       const d=Math.hypot(e.clientX-rect.left-x,e.clientY-rect.top-y)
+       if(d<distance){nearest=key;distance=d}
+     })
+     if(nearest)onPick(nearest)
+    })
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -63,13 +85,20 @@ export class Stack3D {
       this.groups.lid.position.z = this.explode * this.lift.lid;
       this.controls.update();
       this.renderer.render(this.scene, this.camera);
+      const tip=this.selected&&this.probeMeshes.get(this.selected)
+      this.mark.hidden=!tip
+      if(tip){
+       const [x,y]=this.projected(tip)
+       this.mark.style.left=x+"px";this.mark.style.top=y+"px"
+       if(this.mark.textContent!==tip.name)this.mark.textContent=tip.name
+      }
     };
     tick();
   }
 
   dispose() {
     cancelAnimationFrame(this.raf);
-    this.ro.disconnect();
+    this.ro.disconnect();this.mark.remove();this.clearMeshes()
     this.controls.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
@@ -82,9 +111,10 @@ export class Stack3D {
     this.camera.updateProjectionMatrix();
   }
 
-  setExplode(v: number) { this.target = v; }
+  setExplode(v: number) { this.target = v;if(matchMedia("(prefers-reduced-motion: reduce)").matches)this.explode=v }
 
   highlight(key: string | null) {
+    this.selected=key
     this.probeMeshes.forEach((m, k) => {
       (m.material as THREE.MeshStandardMaterial).emissive.setHex(k === key ? 0xff4f2b : 0x000000);
       m.scale.set(k === key ? 1.8 : 1, k === key ? 1.8 : 1, 1);
@@ -95,19 +125,31 @@ export class Stack3D {
   view(top: boolean) {
     const box = new THREE.Box3().setFromObject(this.root);
     const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3());
-    const d = Math.max(size.x, size.y) * 2.5;
+    const d = Math.max(size.x, size.y) * Math.max(2.25,2.28/Math.max(.25,this.camera.aspect));
     this.controls.target.copy(c);
     if (top) this.camera.position.set(c.x, c.y - 0.001, c.z + d * 1.1);
     else this.camera.position.set(c.x - d * 0.45, c.y - d * 0.85, c.z + d * 0.6);
   }
 
-  set(fx: Fixture, s: Settings, frameKey: string) {
-    for (const g of Object.values(this.groups)) {
-      g.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose(); });
-      g.clear();
+  private clearMeshes(){
+    const materials=new Set<THREE.Material>()
+    for(const g of Object.values(this.groups)){
+      g.traverse(o=>{
+        if(o instanceof THREE.Mesh||o instanceof THREE.Line){
+          o.geometry.dispose()
+          for(const m of [o.material].flat())materials.add(m)
+        }
+      })
+      g.clear()
     }
-    this.probeMeshes.clear();
+    materials.forEach(m=>m.dispose())
+    this.probeMeshes.clear()
+  }
+
+  set(fx: Fixture, s: Settings, frameKey: string) {
+    this.clearMeshes()
     const { z } = fx;
+    this.height=z.boardBottom
 
     for (const p of fx.plates) (p.key === "lid" ? this.groups.lid : this.groups.base).add(this.plate(p));
     // the nest travels with the board when exploded, so the board stays in its window
@@ -138,6 +180,7 @@ export class Stack3D {
     for (const p of fx.probes) {
       const len = z.boardBottom + 4; // receptacle tail below the plate, up to the tip
       const pin = new THREE.Mesh(new THREE.CylinderGeometry(s.hole * 0.32, s.hole * 0.32, len, 12), recMat.clone());
+      pin.name=p.label+" · "+p.net
       pin.rotation.x = Math.PI / 2;
       pin.position.set(p.f[0], p.f[1], len / 2 - 4);
       this.groups.probes.add(pin);

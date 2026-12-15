@@ -1,3 +1,5 @@
+import {presenting} from "@primer/kit"
+import {BenchDemo} from "./BenchDemo"
 import { useEffect, useMemo, useState } from "react";
 import { GalleryMark, useGalleryTheme, ThemeButton, HUB_URL, TipLayer, Tour, type TourStep } from "@primer/kit";
 import { TestStation } from "./App";
@@ -11,6 +13,12 @@ const PAGES: [View, string][] = [["project", "Project"], ["sequence", "Sequence"
 
 /** Test Station: one header, one lab. */
 export function Lab() {
+  if(presenting)return <BenchDemo/>
+  return <Workbench/>
+}
+
+function Workbench(){
+  const [preview,review]=useState(false)
   const [dark, setDark] = useGalleryTheme();
   const [view, setView] = useState<View>(() => (PAGES.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) as View : "run"));
   useEffect(() => { history.replaceState(null, "", `#${view}`); }, [view]);
@@ -18,19 +26,18 @@ export function Lab() {
   const [locked, setLocked] = useState(() => localStorage.getItem("ts.op.locked") === "1");
   useEffect(() => { localStorage.setItem("ts.op.locked", locked ? "1" : "0"); if (locked) setView("run"); }, [locked]);
   const [flow, setFlow] = useState<FlowStep[]>([]);
-  // the tour opens by itself on the first visit
-  const [tour, setTour] = useState(() => !localStorage.getItem("ts.tour.seen") && localStorage.getItem("ts.op.locked") !== "1");
+  const [tour,setTour]=useState(false)
   const closeTour = () => { setTour(false); localStorage.setItem("ts.tour.seen", "1"); };
   const steps = useMemo(() => tourSteps(setView), []);
   // "?" opens the tour from anywhere, unless you're typing
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
-      if ((e.key === "?" || (e.key === "/" && e.shiftKey)) && !e.ctrlKey && !e.metaKey && !e.altKey && !locked && !(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable)) { e.preventDefault(); setTour(true); }
+      if ((e.key === "?" || (e.key === "/" && e.shiftKey)) && !e.ctrlKey && !e.metaKey && !e.altKey && !locked && !preview && !(t instanceof HTMLInputElement || t instanceof HTMLTextAreaElement || t instanceof HTMLSelectElement || t.isContentEditable)) { e.preventDefault(); setTour(true); }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [locked]);
+  }, [locked,preview]);
 
   return (
     <div className="lab" data-demo="test-station">
@@ -53,12 +60,14 @@ export function Lab() {
             );
           })}
         </nav>}
+        {!locked&&<button className="ts-preview" onClick={()=>review(true)}>Sample run</button>}
         {!locked && <button className="ts-tourbtn" data-tour="tour" data-tip={TIP.tour} onClick={() => setTour(true)}><i aria-hidden>?</i>Tour</button>}
         {!locked && <a className="hub-link" href={HUB_URL} data-tip="Every demo in one place">All demos</a>}
         <ThemeButton dark={dark} change={setDark} />
       </header>
       <TestStation view={view} setView={setView} locked={locked} setLocked={setLocked} onFlow={setFlow} onTour={() => setTour(true)} />
       <Tour open={tour && !locked} onClose={closeTour} steps={steps} label="Tour" />
+      {preview&&!locked&&<dialog className="trial-dialog" ref={d=>{if(d&&!d.open)d.showModal()}} onClose={()=>review(false)} aria-label="Simulated sample run"><BenchDemo close={()=>review(false)}/></dialog>}
       <TipLayer />
     </div>
   );

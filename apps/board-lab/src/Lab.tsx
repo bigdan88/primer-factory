@@ -1,3 +1,4 @@
+import "@primer/kit/src/cad.css"
 import { useEffect, useState } from "react";
 import type { Layout } from "./App";
 import { GalleryMark, useGalleryTheme, ThemeButton, HUB_URL } from "@primer/kit";

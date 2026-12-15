@@ -1,10 +1,12 @@
+import { originalLoop } from "./routing";
+import { labStorage, presenting, useDemoReading, useDemoAction } from "@primer/kit";
 import { useState, useMemo, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { GalleryMark, HUB_URL, ThemeButton, useGalleryTheme, inSuite } from "@primer/kit";
 import { library } from "../../circuit-lab/src/model";
 import { decodeShare, encodeShare } from "../../circuit-lab/src/projects";
 import { base, check, geometry, type Board } from "./board";
-import { example, tasks, complete } from "./routing";
+import { example, tasks, complete, loop, placeInput } from "./routing";
 import { Editor, type Selection } from "./Editor";
 import { Guide, Inspect, Checks, Nets, Assembly, focusFor } from "./Review";
 import { isBuck, linkPCB } from "./emc";
@@ -14,13 +16,14 @@ import "./style.css";
 const shared = location.hash.startsWith("#circuit="),
   storage = "pcb-design-lab:project-v1";
 function initial() {
+  if (presenting) return { b: complete(example(tasks[1])), note: "" };
   try {
     if (shared)
       return {
         b: base(decodeShare(location.hash)),
         note: "Schematic imported. Arrange the parts, then choose Auto-route or click pads to lay copper.",
       };
-    const saved = localStorage.getItem(storage);
+    const saved = labStorage.getItem(storage);
     if (saved) return { b: openBoard(saved), note: "" };
   } catch {
     return { b: example(tasks[0]), note: "Could not read the project. Opening a practice board." };
@@ -49,7 +52,7 @@ function App() {
   useEffect(() => {
     if (!shared)
       try {
-        localStorage.setItem(storage, saveBoard(b));
+        labStorage.setItem(storage, saveBoard(b));
       } catch {
         save(false);
       }
@@ -111,6 +114,29 @@ function App() {
     show(false);
   }
   const custom = b.task === tasks[5] && b.design.name !== "Buck supply · 12 V";
+  const area = b.task === tasks[1] ? loop(g)?.area : undefined;
+  const compact = area !== undefined && area <= 325;
+  const placement = {
+    label: area === undefined ? "Compare layouts" : compact ? "Restore wide loop" : "Move C2 closer",
+    run: () => {
+      const next = area === undefined ? complete(example(tasks[1])) : placeInput(b, !compact);
+      show(false);
+      commit(next, { id: "C2" });
+      if (check(next).missing.length) hint("C2 moved. Check the remaining airwires, or undo to restore your routes.");
+    },
+  };
+  useDemoReading(
+    "Estimated loop area",
+    area === undefined
+      ? ""
+      : (area === originalLoop.area ? "" : originalLoop.area + " → ") +
+          area +
+          " mm²" +
+          (area === originalLoop.area
+            ? ""
+            : "  (" + (area > originalLoop.area ? "+" : "") + Math.round(100 * (area / originalLoop.area - 1)) + "%)"),
+  );
+  useDemoAction(placement.label, placement.run);
   const props = { b, g, report, sel, select, commit, hint };
   const pct = report.total ? Math.round((1 - report.missing.length / report.total) * 100) : 100;
   return (
@@ -171,7 +197,13 @@ function App() {
         <div className="project">
           <strong>{b.design.name}</strong>
           <small>
-            {shared ? "Imported · Use Files to save" : canSave ? "Saved on this device" : "Autosave unavailable"}
+            {presenting
+              ? "Practice board · Changes reset on exit"
+              : shared
+                ? "Imported · Use Files to save"
+                : canSave
+                  ? "Saved on this device"
+                  : "Autosave unavailable"}
           </small>
         </div>
         <div className="toggle">
@@ -217,7 +249,7 @@ function App() {
       </div>
       <div className="desk">
         <aside className="left">
-          <Guide {...props} editing={!three} show3d={show} />
+          <Guide placement={placement} {...props} editing={!three} show3d={show} />
           <Nets {...props} />
         </aside>
         <div className="middle">

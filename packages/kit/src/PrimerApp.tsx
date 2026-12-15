@@ -1,3 +1,7 @@
+import {labStorage,presenting,useDemoReading, useDemoAction} from "./presentation"
+import {Checkpoint,useChecks} from "./Review"
+import {reviews} from "./reviews"
+import "./review.css"
 import {GalleryMark, ThemeButton, prefersDark} from "./Gallery";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { HUB_URL, inSuite } from "./hub";
@@ -14,13 +18,13 @@ const initialParams = (l: Lesson) =>
 function useStored<T>(key: string, init: T) {
   const [v, setV] = useState<T>(() => {
     try {
-      const s = localStorage.getItem(key);
+      const s = labStorage.getItem(key);
       return s ? { ...init, ...(JSON.parse(s) as T) } : init;
     } catch {
       return init;
     }
   });
-  useEffect(() => localStorage.setItem(key, JSON.stringify(v)), [key, v]);
+  useEffect(() => labStorage.setItem(key, JSON.stringify(v)), [key, v]);
   return [v, setV] as const;
 }
 
@@ -48,20 +52,20 @@ export function PrimerApp({ primer }: { primer: Primer }) {
     labels: true, grid: true, turntable: false, reduceMotion: prefersReduced(), dark: prefersDark(),
   });
   const set = <K extends keyof Settings>(k: K, v: Settings[K]) => {
-    if (k === "dark") localStorage.setItem("hub-theme", v ? "dark" : "light");
+    if (k === "dark") labStorage.setItem("hub-theme", v ? "dark" : "light");
     setSettings((s) => ({ ...s, [k]: v }));
   };
   // the theme used to live on its own key
   useEffect(() => {
-    if (localStorage.getItem("hub-theme")) set("dark", prefersDark());
-    const old = localStorage.getItem(`${primer.id}:theme`);
-    if (old) { set("dark", JSON.parse(old) === "dark"); localStorage.removeItem(`${primer.id}:theme`); }
+    if (labStorage.getItem("hub-theme")) set("dark", prefersDark());
+    const old = labStorage.getItem(`${primer.id}:theme`);
+    if (old) { set("dark", JSON.parse(old) === "dark"); labStorage.removeItem(`${primer.id}:theme`); }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const [done, setDone] = useState<string[]>(() => {
-    try { return JSON.parse(localStorage.getItem(`${primer.id}:done`) ?? "[]"); } catch { return []; }
+    try { return JSON.parse(labStorage.getItem(`${primer.id}:done`) ?? "[]"); } catch { return []; }
   });
-  useEffect(() => localStorage.setItem(`${primer.id}:done`, JSON.stringify(done)), [primer.id, done]);
+  useEffect(() => labStorage.setItem(`${primer.id}:done`, JSON.stringify(done)), [primer.id, done]);
   const [justDone, setJustDone] = useState<string | null>(null);
 
   const [paramsBy, setParamsBy] = useState<Record<string, Params>>(primer.groups ?? {});
@@ -75,7 +79,14 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   const [fly, setFly] = useState<Fly>(null);
   const [flyTop, setFlyTop] = useState(80);
   const [rail, setRail] = useState(false);
-  const [loading, setLoading] = useState(0);
+  const steps=useMemo(()=>lessons.map(l=>l.id),[lessons])
+  const checks=useChecks(primer.id,steps)
+  const checkNext=useRef(false)
+  const [frozen,pause]=useState(false)
+  const [search,filter]=useState("")
+  const match=(s:string)=>s.toLowerCase().includes(search.trim().toLowerCase())
+  const glossary=primer.glossary?.filter(g=>match(g.term+" "+g.def))??[]
+  useEffect(()=>filter(""),[fly])
   const [focus, setFocus] = useState<{ at: V3; n: number; text: string } | null>(null);
   const [hot, setHot] = useState<string | undefined>();
 
@@ -84,12 +95,6 @@ export function PrimerApp({ primer }: { primer: Primer }) {
     document.documentElement.classList.toggle("reduce-motion", settings.reduceMotion);
   }, [settings.dark, settings.reduceMotion]);
 
-  // "drawing the lessons" splash: a beat per lesson, then reveal
-  useEffect(() => {
-    if (loading >= lessons.length) return;
-    const id = setTimeout(() => setLoading((n) => n + 1), 60);
-    return () => clearTimeout(id);
-  }, [loading, lessons.length]);
 
   useEffect(() => {
     const onHash = () => setIdx(indexFromHash());
@@ -102,7 +107,9 @@ export function PrimerApp({ primer }: { primer: Primer }) {
     setRunning(false);
     setT(0);
     setInputState({});
-    setTab(0);
+    setTab(checkNext.current?1:0);
+    checkNext.current=false
+    pause(false)
     setFocus(null);
     setHot(undefined);
   }, [idx]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -113,19 +120,6 @@ export function PrimerApp({ primer }: { primer: Primer }) {
     const id = setTimeout(() => setHot(undefined), 3200);
     return () => clearTimeout(id);
   }, [hot, focus?.n]);
-
-  // simulation clock
-  const raf = useRef(0);
-  useEffect(() => {
-    if (!running) return;
-    const start = performance.now() - t;
-    const tick = (now: number) => {
-      setT(now - start);
-      raf.current = requestAnimationFrame(tick);
-    };
-    raf.current = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf.current);
-  }, [running]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // keep the scene clear of the scope drawn over the stage
   const scopeRef = useRef<HTMLDivElement>(null);
@@ -164,6 +158,23 @@ export function PrimerApp({ primer }: { primer: Primer }) {
   );
   const args: SceneArgs = { params, input, t, running, sim, setInput, setParam, cycle };
   const Stage = primer.stage;
+  const commands=sim.commands
+  const instrument=primer.instrument?.(lesson.id,args)
+  const finished=!!sim.finished&&!!commands
+  useEffect(()=>{
+    if(!running||frozen||finished)return
+    const start=performance.now()-t
+    let frame=0
+    function tick(now:number){
+      setT(now-start);frame=requestAnimationFrame(tick)
+    }
+    frame=requestAnimationFrame(tick)
+    return ()=>cancelAnimationFrame(frame)
+  },[running,frozen,finished,idx])
+  const seek=(ms:number)=>{
+    if(!running&&!done.includes(lesson.id)){setDone([...done,lesson.id]);setJustDone(lesson.id)}
+    setRunning(true);pause(true);setT(Math.max(0,ms))
+  }
   const scene = Stage ? undefined : lesson.scene(args);
   const stageComponents = useMemo(
     () => primer.stageLabels?.(lesson, params, paramsBy),
@@ -175,12 +186,46 @@ export function PrimerApp({ primer }: { primer: Primer }) {
     focus={focus} hot={hot} reserve={reserve} />;
 
   const run = () => {
+    pause(false)
     if (!running) {
       setT(0);
       if (!done.includes(lesson.id)) { setDone([...done, lesson.id]); setJustDone(lesson.id); }
     }
     setRunning((r) => !r);
   };
+  const play=()=>{
+    if(!running)run()
+    else if(finished){pause(false);setT(0)}
+    else pause(!frozen)
+  }
+  const isPlaying=running&&!frozen&&!finished
+  const playLabel=!running?"Run":finished?"Replay":frozen?"Resume":"Pause"
+  const mainOptions=lesson.params?.find(p=>p.key==="main")?.options
+  const merge=lesson.id==="merge"&&commands&&mainOptions
+  const mergeCommit=merge&&params.main===merge[1]&&running
+  const power=primer.id==="learn-power-supplies"
+  const addCap=lesson.id==="rectify"
+  const pwm=primer.id==="learn-arduino"&&lesson.id==="fade"
+  const pwmStep=Number(params.step),pwmWait=Number(params.wait)
+  const high=Number(sim.b)>127
+  const demoTitle=power?(addCap?"Add reservoir C1":"Show rectifier"):
+    merge?(mergeCommit?"Try fast-forward":"Create merge commit"):
+    pwm?(isPlaying?"Freeze at 25%":running&&!high?"Compare 75% duty":"Run the fade"):
+    playLabel+(commands?" commands":" sketch")
+  useDemoReading(power?"Build stage":merge?"Branch history":instrument?.name??"Lesson",
+    power?lesson.title:merge&&running?(mergeCommit?"Two-parent merge":"Fast-forward"):
+    instrument&&running?(isPlaying?"Running · "+lesson.title:instrument.reading):lesson.title)
+  useDemoAction(demoTitle,()=>{
+    setFly(null);setRail(false)
+    if(power){go(steps.indexOf(addCap?"smooth":"rectify"));return}
+    if(merge&&commands){
+      setParam("main",merge[mergeCommit?0:1])
+      seek(commands.stepMs)
+    }else if(pwm&&running&&(isPlaying||!high)){
+      seek(Math.round(255*(isPlaying?.25:.75)/pwmStep)*pwmWait)
+    }else if(pwm&&running){setT(0);pause(false)}
+    else play()
+  })
   const runRef = useRef(run);
   runRef.current = run;
 
@@ -205,6 +250,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
 
   const tabs: Tab[] = [
     { label: "Overview", content: <Overview lesson={lesson} args={args} /> },
+    ...(reviews[lesson.id]?[{label:"Check",content:<Checkpoint id={lesson.id} idx={idx} steps={steps} checks={checks} next={i=>{checkNext.current=true;go(i)}}/>}]:[]),
     ...(lesson.tabs ?? []),
     ...(primer.tabs ?? []),
   ];
@@ -212,17 +258,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
 
   const now = useClock();
 
-  if (loading < lessons.length) {
-    return (
-      <div className="loader">
-        <div className="loader-logo">{primer.logo}</div>
-        <div className="loader-title">{primer.title}</div>
-        <div className="bar"><i style={{ width: `${(loading / lessons.length) * 100}%` }} /></div>
-        <div className="loader-sub">Drawing the lessons · {loading} / {lessons.length}</div>
-      </div>
-    );
-  }
-
+  const searchField=(name:string)=><input type="search" className="study-search" aria-label={"Search "+name} placeholder={"Search "+name+"…"} value={search} onChange={e=>filter(e.target.value)}/>
   return (
     <div className="app" data-demo={primer.id}>
       <nav className={`rail ${rail ? "open" : ""}`} aria-label="Main">
@@ -249,8 +285,10 @@ export function PrimerApp({ primer }: { primer: Primer }) {
         <div className={`flyout panel ${rail ? "wide" : ""}`} style={{ top: flyTop }} key={fly}>
           {fly === "lessons" && (
             <FlyPanel title={primer.track} meta={`${done.length} / ${lessons.length} done`}>
+              {searchField("lessons")}
+              {!lessons.some(l=>match(l.title))&&<p className="fly-empty">No matching lessons.</p>}
               <ol className="fly-list">
-                {lessons.map((l, i) => (
+                {lessons.map((l, i) => match(l.title)&&(
                   <li key={l.id}>
                     <button className={i === idx ? "on" : ""} onClick={() => { go(i); setFly(null); }}>
                       <span className="fl-thumb"><IsoView scene={l.thumb} showLabels={false} padding={6} /></span>
@@ -284,8 +322,10 @@ export function PrimerApp({ primer }: { primer: Primer }) {
           )}
           {fly === "glossary" && primer.glossary && (
             <FlyPanel title="Glossary" meta={`${primer.glossary.length} terms`}>
+              {searchField("glossary")}
+              {!glossary.length&&<p className="fly-empty">No matching terms.</p>}
               <dl className="glossary">
-                {primer.glossary.map((g) => (
+                {glossary.map((g) => (
                   <div key={g.term}><dt>{g.term}</dt><dd>{g.def}</dd></div>
                 ))}
               </dl>
@@ -306,7 +346,7 @@ export function PrimerApp({ primer }: { primer: Primer }) {
                 <div><kbd>R</kbd> run or stop</div>
                 <div><kbd>Q</kbd><kbd>E</kbd> rotate · <kbd>0</kbd> reset view</div>
               </div>
-              <button className="btn-ghost danger" onClick={() => { if (confirm("Clear your progress for every lesson?")) setDone([]); }}>Reset progress</button>
+              <button className="btn-ghost danger" onClick={() => { if (confirm("Clear your progress and all knowledge checks?")) {setDone([]);checks.reset()}; }}>Reset progress</button>
             </FlyPanel>
           )}
         </div>
@@ -345,6 +385,20 @@ export function PrimerApp({ primer }: { primer: Primer }) {
       </header>
 
       <main className="stage-wrap">
+        {(commands||instrument)&&<div className="lesson-player">
+          <button className="player-run" onClick={play} aria-label={playLabel+" lesson"}><Icon size={15} name={isPlaying?"pause":finished?"loop":"play"}/>{playLabel}</button>
+          <div className="player-reading">
+            {commands?<><small>{commands.index<0?commands.labels.length+" steps":"Step "+(commands.index+1)+" of "+commands.labels.length}</small><b>{commands.index<0?"Run or step through the commands":commands.labels[commands.index]}</b></>:instrument&&<>
+            <small>{instrument.name}</small><b>{instrument.reading}</b>
+            {instrument.level!==undefined&&<span><i style={{width:Math.min(1,Math.max(0,instrument.level))*100+"%"}}/></span>}</>}
+          </div>
+          {commands&&<div className="cmd-strip">{commands.labels.map((cmd,i)=>
+            <button key={i} aria-label={"Step "+(i+1)+", "+cmd} title={cmd} data-done={i<commands.index} aria-pressed={i===commands.index} onClick={()=>seek(i*commands.stepMs)}>{i+1}</button>)}</div>}
+          {(commands||instrument?.next!==undefined)&&<div className="player-skip">
+           <button title="Previous step" aria-label="Previous step" disabled={commands?commands.index<=0:!running||t<=0} onClick={()=>seek(commands?(commands.index-1)*commands.stepMs:instrument?.previous??0)}><Icon name="chevronL" size={14}/></button>
+           <button title="Next step" aria-label="Next step" disabled={finished} onClick={()=>seek(commands?(commands.index+1)*commands.stepMs:instrument?.next??0)}><Icon name="chevron" size={14}/></button>
+          </div>}
+        </div>}
         {Stage ? <Stage {...args} lesson={lesson} groups={paramsBy} settings={settings} focus={focus}
           go={(id)=>{const i=lessons.findIndex(l=>l.id===id);if(i!==-1)go(i)}}
           run={run} toggleScope={()=>set("scope",settings.scope===false)}
@@ -363,12 +417,12 @@ export function PrimerApp({ primer }: { primer: Primer }) {
         <section className="panel info-panel">
           <div className="tabs" role="tablist">
             {tabs.map((tb, i) => (
-              <button key={tb.label} role="tab" aria-selected={i===tab} className={i === tab ? "on" : ""} onClick={() => setTab(i)}>{tb.label}</button>
+              <button key={tb.label} role="tab" aria-selected={i===tab} data-ok={tb.label==="Check"&&checks.passed.includes(lesson.id)} className={(i===tab?"on ":"")+(tb.label==="Check"?"checkpoint-tab":"")} onClick={() => setTab(i)}>{tb.label==="Check"&&<Icon name={checks.passed.includes(lesson.id)?"check":"target"} size={14}/>}{tb.label}</button>
             ))}
           </div>
           <div className="tab-body corner" key={`${lesson.id}:${tab}`}>
             {typeof current.content === "function" ? current.content(args) : current.content}
-            {inSuite && primer.id === "learn-power-supplies" && tab === 0 && ["rectify","smooth","buck","boost","pi"].includes(lesson.id) && (
+            {inSuite && !presenting && primer.id === "learn-power-supplies" && tab === 0 && ["rectify","smooth","buck","boost","pi"].includes(lesson.id) && (
               <a className="hub-link experiment" href={`../circuit-lab/index.html#${lesson.id}`}>
                 <Icon name="wave" /> Try a related circuit →
               </a>

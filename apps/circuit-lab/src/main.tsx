@@ -1,3 +1,4 @@
+import { labStorage, useDemoAction } from "@primer/kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GalleryMark, ThemeButton, useGalleryTheme, HUB_URL, Icon } from "@primer/kit";
@@ -64,7 +65,7 @@ const storage = "circuit-lab:design-v1" + (fromLesson ? ":" + lesson : "");
 function initial(): Design {
   try {
     if (shared && !linkError) return decodeShare(location.hash);
-    const saved = localStorage.getItem(storage);
+    const saved = labStorage.getItem(storage);
     return saved ? readDesign(JSON.parse(saved)) : (starter ?? examples[0]);
   } catch {
     return starter ?? examples[0];
@@ -143,12 +144,14 @@ function Value({
   );
 }
 function Inspector({
+  trial,
   p,
   d,
   change,
   remove,
   rotate,
 }: {
+  trial?: { title: string; run: () => void };
   p?: Part;
   d: Design;
   change: (d: Design) => void;
@@ -328,7 +331,13 @@ function Inspector({
           <Icon name="bulb" size={16} />
           Try this
         </small>
-        <p>{d.hint}</p>
+        {trial ? (
+          <button className="run-trial" onClick={trial.run}>
+            {trial.title} <span>→</span>
+          </button>
+        ) : (
+          <p>{d.hint}</p>
+        )}
       </div>
     </aside>
   );
@@ -364,7 +373,7 @@ function App() {
   useEffect(() => {
     if (shared && !linkError) return;
     try {
-      localStorage.setItem(storage, JSON.stringify({ ...d, focus: selected }));
+      labStorage.setItem(storage, JSON.stringify({ ...d, focus: selected }));
     } catch {
       notify("Autosave unavailable. Download a copy in Projects.");
     }
@@ -470,6 +479,28 @@ function App() {
     seconds,
     elapsed,
   };
+  const capture = useRef<() => void>();
+  const cap = d.parts.find((o) => o.k === "c" && o.id === "C1");
+  const target = cap?.v === 1000 ? 220 : 1000;
+  const trial =
+    mode === "Schematic" && d.name === examples[0].name && cap
+      ? {
+          title: "Try C1 at " + (target === 1000 ? "1,000" : "220") + " µF",
+          run: () => {
+            capture.current?.();
+            select(cap.id);
+            change({ ...d, parts: d.parts.map((o) => (o === cap ? { ...cap, v: target } : o)) });
+          },
+        }
+      : undefined;
+  useDemoAction(
+    trial?.title ?? "Open the supply",
+    trial?.run ??
+      (() => {
+        go("Schematic");
+        load(examples[0]);
+      }),
+  );
   const original = library.find((o) => o.name === d.name);
   return (
     <main className="circuit" data-demo="circuit-lab">
@@ -539,8 +570,17 @@ function App() {
       )}
       {mode === "Schematic" ? (
         <Bench key={session} camera={camera} d={d} selected={selected} select={select} change={change} result={result}>
-          <Inspector key={p?.id + "-" + p?.k} p={p} d={d} change={change} remove={remove} rotate={rotate} />
+          <Inspector
+            trial={trial}
+            key={p?.id + "-" + p?.k}
+            p={p}
+            d={d}
+            change={change}
+            remove={remove}
+            rotate={rotate}
+          />
           <Plot
+            capture={capture}
             d={d}
             r={result}
             change={change}

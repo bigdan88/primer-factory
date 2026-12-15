@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 function near(actual, expected, tolerance = 1e-7) {
   assert.ok(Math.abs(actual - expected) < tolerance, actual + " should equal " + expected);
 }
-import { converterDefaults, converter, textbook, types } from "../src/model.ts";
+import { converterDefaults, converter, matchOutput, textbook, types } from "../src/model.ts";
 test("Output sign, ideal ratios and realistic voltage drops under continuous conduction", () => {
   for (const [type, ratio] of [
     ["Buck", 0.5],
@@ -40,4 +40,21 @@ test("A larger capacitor reduces ripple, a low knee increases peak current and a
   near(run({ C: 200 }).pp, m.pp / 2);
   assert.ok(run({ knee: 0.5 }).peak > m.peak);
   assert.equal(run({ L: 22, load: 60 }).amps[170], 0);
+});
+test("target finder selects an available duty and respects output polarity and limits", () => {
+  for (const [type, target] of [
+    ["Buck", 5],
+    ["Boost", 25],
+    ["Inverting", 9],
+    ["Buck", 100],
+  ]) {
+    const s = { ...converterDefaults, type };
+    const best = matchOutput(s, target);
+    assert.equal(best.voltage, converter({ ...s, duty: best.duty }).voltage);
+    assert.ok(best.voltage * (type === "Inverting" ? -1 : 1) > 0);
+    assert.equal(target > best.high, target === 100);
+    for (let duty = 10; duty <= 75; duty++)
+      assert.ok(best.error <= Math.abs(Math.abs(converter({ ...s, duty }).voltage) - target));
+  }
+  assert.throws(() => matchOutput(converterDefaults, NaN));
 });

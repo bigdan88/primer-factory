@@ -753,3 +753,17 @@ body {
     width: 67px;
   }
 }
+.dw .dw-actions .dw-cases{background:#116c66;border-color:transparent;color:white}
+.dw .dw-actions .dw-cases:hover{background:#163e55}
+.dw .dw-catalog{width:min(94vw,625px);padding:0;max-height:88dvh;overflow:auto}
+.dw-catalog section{padding:26px}
+.dw-catalog h2{font:700 clamp(24px,2.2vw,30px)/1.1 var(--display);margin-top:11px}
+.dw-catalog section>div{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:18px}
+.dw .dw-catalog .case-card{border:1px solid var(--line-2);padding:18px 15px;text-align:left;display:grid;gap:7px;border-radius:14px;position:relative;justify-content:start;background:var(--card);white-space:normal;height:auto}
+.dw-catalog .case-card span,.dw-catalog .case-card small{font:600 11px var(--technical);color:var(--ink-2)}
+.dw-catalog .case-card b{font:700 17px/1.14 var(--display)}
+.dw-catalog .case-card svg{position:absolute;top:13px;right:13px;color:var(--accent-2)}
+.dw .dw-catalog .case-card:hover{background:var(--wash);border-color:var(--accent)}
+.dw-catalog .case-clear{margin-top:14px;float:none}
+.dw .dw-actions .dw-cases svg{color:#90efce}
+@media(max-width:580px){.dw-catalog section>div{grid-template-columns:1fr}.dw-catalog section{padding:17px}}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { stateAt, stages, parts, duration, ports, clock } from "../src/cycle.ts";
+import { stateAt, stages, parts, cases, caseIds, duration, ports, clock } from "../src/cycle.ts";
 
 test("Each stage starts in sync with its controller state", () => {
   const states = stages.map((s) => stateAt(s.start));
@@ -71,4 +71,34 @@ test("Only wired components have board ports and seeking is deterministic", () =
   stateAt(45);
   stateAt(20, true);
   assert.deepEqual(stateAt(8.5), previous);
+});
+test("each service exercise separates actuator command from response and stops on its own timeout", () => {
+  for (const id of caseIds) {
+    const event = cases[id],
+      at = stateAt(event.at, id);
+    assert.equal(at.index, event.stage);
+    assert.equal(at.active[id], true);
+    assert.equal(at.readings[id], id === "heater" ? "0 kW" : "0 L/min");
+    assert.notEqual(at.readings[id], stateAt(event.at).readings[id]);
+    const end = stateAt(48, id);
+    assert.equal(end.t, event.stop);
+    assert.equal(end.timeout, true);
+    assert.equal(end.done, false);
+    assert.equal(end.index, event.stage);
+    for (const out of caseIds) assert.equal(end.active[out], false);
+    assert.equal(end.recirc, 0);
+    assert.equal(end.litres, id === "inlet" ? 0 : 4);
+    for (let second = 0; second < 60 * event.stop; second++) {
+      const f = stateAt(second / 60, id);
+      assert.ok(!f.heating || (f.washing && f.recirc > 0 && f.litres === 4));
+      if (id === "pump") assert.equal(f.armMinutes, 0);
+      if (id === "heater" && f.litres > 0) assert.equal(f.temp, 24);
+      if (id === "drain" && f.index === 2) assert.equal(f.draining, false);
+      if (f.index < event.stage) {
+        const healthy = stateAt(second / 60);
+        assert.deepEqual(f.active, healthy.active);
+        assert.deepEqual(f.readings, healthy.readings);
+      }
+    }
+  }
 });

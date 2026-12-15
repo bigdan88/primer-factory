@@ -920,3 +920,10 @@ body:has(.pcb) {
     max-width: calc(100% - 130px);
   }
 }
+.pcb .area-meter{display:grid;gap:6px}
+.pcb .area-meter div{height:7px;background:color-mix(in srgb,var(--ink) 12%,transparent);border-radius:6px;position:relative;margin:2px 0}
+.pcb .area-meter div i{display:block;height:100%;border-radius:6px;background:#df8947;transition:width .4s}
+.pcb .success .area-meter div i{background:#169f8d}
+.pcb .area-meter div b{position:absolute;top:-3px;bottom:-3px;border-right:2px solid var(--ink)}
+.pcb .area-meter small{font:550 11px/1.3 var(--font-mono);color:var(--ink-2)}
+.pcb .area-meter button{margin:3px 0 0;white-space:normal;line-height:1.25;height:auto;padding:7px;font-size:12px}

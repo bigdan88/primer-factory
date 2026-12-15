@@ -126,3 +126,17 @@ export function converter(s: Converter) {
     switching,
   };
 }
+
+// Evaluate the actual simulated outputs, including discontinuous current
+// and losses. Restrict the search to settings the student can dial in.
+export function matchOutput(s: Converter, magnitude: number) {
+  if (!Number.isFinite(magnitude) || magnitude <= 0) throw new Error("Choose a positive target magnitude.");
+  const runs = Array.from({ length: 66 }, (_, i) => {
+    const duty = 10 + i;
+    const voltage = converter({ ...s, duty }).voltage;
+    return { duty, voltage, error: Math.abs(Math.abs(voltage) - magnitude) };
+  });
+  const best = runs.reduce((a, b) => (a.error <= b.error ? a : b));
+  const outputs = runs.map((r) => Math.abs(r.voltage));
+  return { ...best, low: Math.min(...outputs), high: Math.max(...outputs) };
+}

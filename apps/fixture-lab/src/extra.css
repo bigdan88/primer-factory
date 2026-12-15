@@ -149,3 +149,25 @@
 .fx-export em { font-style: normal; font-size: 11.5px; color: var(--ink-3); }
 .lab-stats dt { max-width: 55%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lab-side { overflow-x: hidden; }
+.lab .fx-inspect .panel-head>div,.fx-selected,.fx-closest>span{display:flex;align-items:center;gap:6px}
+.fx-inspect button{border-radius:8px;background:var(--card);border:1px solid var(--line);padding:4px 8px;font:600 13px var(--font-body)}
+.fx-inspect button:hover{box-shadow:inset 0 0 0 1px var(--accent)}
+.fx-selected b{font:700 17px var(--display)}
+.fx-selected span{margin-right:auto;font:600 13px var(--technical);color:var(--ink-2)}
+.fx-inspect .lab-stats{padding:0}
+.fx-inspect .fx-closest{background:color-mix(in srgb,var(--accent) 11%,var(--card));text-align:left;padding:10px 13px;border:1px solid color-mix(in srgb,var(--accent) 29%,transparent)}
+.fx-closest span{justify-content:space-between}
+.fx-closest b{font:650 13px var(--technical)}
+.fx-closest small{display:block;color:var(--ink-2);font-size:11px;margin-top:3px}
+.fx-inspect .fx-closest[data-low=true]{background:color-mix(in srgb,var(--signal) 15%,var(--card))}
+.fx-callouts rect{fill:#fffdf7;stroke:#344c59;stroke-width:.16}
+.fx-callouts text{fill:#173846;font-family:var(--technical);font-weight:650}
+.fx-callouts [data-selected=true] rect{fill:#163d54;stroke:#1a716a}
+.fx-callouts [data-selected=true] text{fill:white}
+.fx-stage .fx-flag{position:absolute;pointer-events:none;font:650 12px var(--technical);white-space:nowrap;color:white;background:#173449;padding:6px 10px;border-radius:7px;transform:translate(-50%,calc(-100% - 28px));box-shadow:0 4px 14px #17344933}
+.fx-flag:before{content:"";width:2px;height:28px;position:absolute;left:50%;top:100%;background:#e5673f}
+.fx-flag:after{content:"";width:9px;height:9px;border-radius:50%;border:2px solid white;background:#e5673f;position:absolute;left:calc(50% - 5px);top:calc(100% + 22px)}
+.fx-probes li:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.fx-probes .ch,.fx-probes small,.fx-note{color:var(--ink-2)}
+.fx-stage .fx-views{max-width:calc(100% - 24px)}
+.fx-plate-chips{top:58px;max-width:calc(100% - 24px)}

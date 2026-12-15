@@ -49,3 +49,8 @@ export function excitation(turn: number, drive: Drive, amps: number) {
 export function fieldAngle(values: number[]) {
   return Math.atan2(((values[1] - values[2]) * Math.sqrt(3)) / 2, values[0] - (values[1] + values[2]) / 2);
 }
+// Shaft power = load × (stall − load) / slope. The vertex of the
+// parabola gives the best power point, rounded to one slider step.
+export function powerLoad(s: Settings) {
+  return Math.round(operatingPoint(s).stall * 50) / 100;
+}

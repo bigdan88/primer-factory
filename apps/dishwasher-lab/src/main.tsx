@@ -1,7 +1,19 @@
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
-import { GalleryMark, ThemeButton, HUB_URL, useGalleryTheme, Icon } from "@primer/kit";
-import { parts, stages, ids, stateAt, clock, duration, type Frame, type Part } from "./cycle";
+import { presenting, useDemoReading, useDemoAction, GalleryMark, ThemeButton, HUB_URL, useGalleryTheme, Icon } from "@primer/kit";
+import {
+  cases,
+  caseIds,
+  type Fault,
+  parts,
+  stages,
+  ids,
+  stateAt,
+  clock,
+  duration,
+  type Frame,
+  type Part,
+} from "./cycle";
 import { Board, Plumbing } from "./Diagrams";
 import { makeViewer } from "./viewer";
 import "./dishwasher.css";
@@ -141,21 +153,26 @@ function Inspection({
   const p = parts[part],
     sensor = part === "level" || part === "temp";
   const toBoard = p.port && view !== "Control board";
-  const why = f.timeout
-    ? "After two minutes the sump is still empty, so the controller shuts the valve and stops. Dashed lines show the normal fill."
-    : f.blocked
-      ? "The valve is commanded open. Compare the flat readings to the dashed normal fill. What happens at two minutes?"
-      : f.done
-        ? "The controller has finished the program. Trace the water usage below. Only the two fills drew fresh water."
-        : f.stage.why;
-  const label = f.timeout ? "Fill timeout" : f.blocked ? "Blocked inlet" : f.done ? "Cycle complete" : f.stage.title;
+  const showing = f.info && f.index === f.info.stage ? f.info : null;
+  const why = showing
+    ? f.timeout
+      ? showing.result
+      : showing.why
+    : f.done
+      ? "The controller has finished the program. Only the two fills drew fresh water."
+      : f.stage.why;
+  const label = showing ? (f.timeout ? showing.alarm : showing.name) : f.done ? "Cycle complete" : f.stage.title;
   return (
     <aside className="dw-aside">
-      <section className="dw-card dw-explain" data-warn={f.blocked}>
+      <section className="dw-card dw-explain" data-warn={!!showing}>
         <div className="dw-overline">
-          {f.blocked ? "Fault exercise" : f.done ? "Program complete" : "Stage 0" + (f.index + 1) + " / 07"}
+          {showing
+            ? showing.code + " · Fault exercise"
+            : f.done
+              ? "Program complete"
+              : "Stage 0" + (f.index + 1) + " / 07"}
           <span>
-            {clock(f.stage.start)} – {clock(stages[f.index + 1]?.start ?? duration)}
+            {clock(f.stage.start)} – {clock(Math.min(f.span, stages[f.index + 1]?.start ?? duration))}
           </span>
         </div>
         <h2 aria-live="polite">{label}</h2>
@@ -217,9 +234,9 @@ function Inspection({
           <Icon name="chevron" />
         </button>
       </section>
-      <button className="dw-fault dw-card" data-warn={f.blocked} onClick={block}>
-        <Icon name={f.blocked ? "loop" : "bulb"} />
-        {f.blocked ? "Clear fault & restart" : "Try a blocked inlet"}
+      <button className="dw-fault dw-card" data-warn={!!f.info} onClick={block}>
+        <Icon name={f.info ? "loop" : "bulb"} />
+        {f.info ? "Repair & compare" : "Try a blocked inlet"}
         <Icon name="chevron" />
       </button>
     </aside>
@@ -236,9 +253,9 @@ function Scope({ f, seek, select }: { f: Frame; seek: (t: number) => void; selec
   function selectMetric(key: string) {
     select(key === "litres" ? "level" : key === "temp" ? "temp" : key === "used" ? "inlet" : "pump");
   }
-  const span = f.blocked ? 2 : duration;
-  const paths = useMemo(() => {
-    const samples = Array.from({ length: 481 }, (_, i) => stateAt((i * span) / 480, f.blocked));
+  const span = f.span;
+  const makePaths = (fault: false | Fault) => {
+    const samples = Array.from({ length: 481 }, (_, i) => stateAt((i * span) / 480, fault));
     return series.map((s) => {
       let d = "",
         pen = false;
@@ -253,7 +270,9 @@ function Scope({ f, seek, select }: { f: Frame; seek: (t: number) => void; selec
       }
       return d;
     });
-  }, [f.blocked, span]);
+  };
+  const paths = useMemo(() => makePaths(f.fault ?? false), [f.fault, span]);
+  const normal = useMemo(() => (f.fault ? makePaths(false) : null), [f.fault, span]);
   const x = (f.t * 480) / span;
   return (
     <div className="dw-scope">
@@ -277,12 +296,20 @@ function Scope({ f, seek, select }: { f: Frame; seek: (t: number) => void; selec
               </b>
             </div>
             <svg viewBox="0 0 480 42" preserveAspectRatio="none">
-              {!f.blocked && stages.map((s) => (
-                <path key={s.start} d={`M${s.start * 10} 0V42`} stroke="#ffffff25" />
-              ))}
-              {f.blocked && (key === "litres" || key === "used") && (
-                <path d={`M0 37L480 ${37 - (33 * stateAt(span).used) / max}`} stroke={color} strokeWidth="1.5"
-                  strokeDasharray="4 3" vectorEffect="non-scaling-stroke" />
+              {stages
+                .filter((s) => s.start < span)
+                .map((s) => (
+                  <path key={s.start} d={"M" + (s.start * 480) / span + " 0V42"} stroke="#ffffff25" />
+                ))}
+              {normal && normal[i] !== paths[i] && (
+                <path
+                  d={normal[i]}
+                  stroke="#ffda95"
+                  fill="none"
+                  strokeWidth="1.65"
+                  strokeDasharray="4 3"
+                  vectorEffect="non-scaling-stroke"
+                />
               )}
               <path d="M0 37H480" stroke="#ffffff29" />
               <path
@@ -330,11 +357,12 @@ function App() {
     [chosen, choose] = useState<Part | null>(null);
   const [playing, run] = useState(false),
     [speed, rate] = useState(1);
-  const [t, time] = useState(9),
-    [blocked, fault] = useState(false);
-  const frame = stateAt(t, blocked),
+  const [t, time] = useState(presenting ? cases.inlet.at : 9),
+    [problem, fault] = useState<false | Fault>(false);
+  const exercises = useRef<HTMLDialogElement>(null);
+  const frame = stateAt(t, problem),
     part = chosen ?? frame.stage.key;
-  const { done, timeout, index } = frame;
+  const { done, timeout, index, span } = frame;
   const props = { frame, part, select: choose };
   useEffect(() => {
     if (!playing) return;
@@ -347,30 +375,64 @@ function App() {
     const tick = (now: number) => {
       const dt = (now - prev) / 1000;
       if (dt >= 1 / 30) {
-        time((t) => Math.min(t + Math.min(0.22, dt) * speed, blocked ? 2 : duration));
+        time((t) => Math.min(t + Math.min(0.22, dt) * speed, span));
         prev = now;
       }
       id = requestAnimationFrame(tick);
     };
     id = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(id);
-  }, [playing, speed, done, timeout, blocked]);
+  }, [playing, speed, done, timeout, span]);
   function show(next: View) {
     setView(flat && views.indexOf(next) < 2 ? "Water paths" : next);
   }
   function seek(t: number, follow = false) {
     run(false);
-    time(Math.min(blocked ? 2 : duration, Math.max(0, t)));
+    time(Math.min(span, Math.max(0, t)));
     if (follow) choose(null);
   }
-  function start(b: boolean) {
+  function start(b: false | Fault) {
     choose(null);
     time(0);
     fault(b);
+    choose(b || null);
     run(true);
   }
+  function exercise(k: Fault) {
+    exercises.current?.close();
+    fault(k);
+    choose(k);
+    time(cases[k].at);
+    run(false);
+    show("Water paths");
+  }
+  function repair() {
+    if (!problem) {
+      start("inlet");
+      return;
+    }
+    time(cases[problem].at);
+    choose(problem);
+    fault(false);
+    run(false);
+  }
+  useDemoReading(
+    problem ? cases[problem].name : "Cycle stage",
+    problem
+      ? cases[problem].code + " · " + (timeout ? "Stopped at " + clock(span) : frame.readings[problem])
+      : frame.stage.title,
+  );
+  useDemoAction(!problem ? "Block the inlet" : timeout ? "Restore water flow" : "Show timeout", () => {
+    if (!problem) exercise("inlet");
+    else if (!timeout) seek(span);
+    else {
+      repair();
+      show("Cutaway");
+      run(true);
+    }
+  });
   function play() {
-    if (done || timeout) start(blocked);
+    if (done || timeout) start(problem);
     else run(!playing);
   }
   return (
@@ -382,6 +444,17 @@ function App() {
           <p>Simulated wash cycle</p>
         </div>
         <div className="dw-actions">
+          <button
+            className="dw-cases"
+            aria-label="Fault lab"
+            onClick={() => {
+              run(false);
+              exercises.current?.showModal();
+            }}
+          >
+            <Icon name="wave" />
+            <span>Fault lab</span>
+          </button>
           <button
             onClick={() => {
               run(false);
@@ -400,25 +473,25 @@ function App() {
       </header>
       <div className="dw-grid">
         <Stage {...props} view={view} show={show} dark={dark} fallback={flat} disable3D={() => disable3D(true)} />
-        <Inspection flat={flat} {...props} view={view} show={show} block={() => start(!blocked)} />
+        <Inspection flat={flat} {...props} view={view} show={show} block={repair} />
         <section className="dw-cycle dw-card" aria-label="Cycle playback">
           <div className="dw-controls">
             <button className="dw-play" onClick={play}>
               <Icon name={playing ? "pause" : "play"} />
               {playing ? "Pause" : done || timeout ? "Replay" : "Play"}
             </button>
-            <button title="Start at the first fill" onClick={() => start(blocked)}>
+            <button title="Start at the first fill" onClick={() => start(problem)}>
               <Icon name="loop" />
               Start cycle
             </button>
             <output>
-              {clock(frame.t)} <span>/ {clock(blocked ? 2 : duration)}</span>
+              {clock(frame.t)} <span>/ {clock(span)}</span>
             </output>
             <input
               aria-label="Cycle time"
               type="range"
               min={0}
-              max={blocked ? 2 : duration}
+              max={span}
               step={0.01}
               value={frame.t}
               onChange={(e) => seek(+e.target.value)}
@@ -435,7 +508,7 @@ function App() {
             {stages.map((s, i) => (
               <button
                 key={s.start}
-                disabled={blocked && i > 0}
+                disabled={s.start >= span}
                 aria-pressed={index === i && !done}
                 data-past={index > i || done}
                 onClick={() => seek(s.start, true)}
@@ -448,6 +521,51 @@ function App() {
           <Scope f={frame} seek={seek} select={choose} />
         </section>
       </div>
+      <dialog
+        className="dw-card dw-notes dw-catalog"
+        ref={exercises}
+        aria-label="Choose a fault"
+        onClick={(e) => {
+          if (e.target === exercises.current) exercises.current?.close();
+        }}
+      >
+        <section>
+          <button onClick={() => exercises.current?.close()} aria-label="Close faults">
+            ×
+          </button>
+          <small className="dw-overline">Diagnostics · Training cycle</small>
+          <h2>Where did the cycle stop?</h2>
+          <p>
+            Match each command to its physical response. The dashed trace shows a healthy cycle. Choose Repair & compare
+            to see the same moment after recovery.
+          </p>
+          <div>
+            {caseIds.map((k) => (
+              <button key={k} className="case-card" onClick={() => exercise(k)}>
+                <span>
+                  {cases[k].code} · {parts[k].port}
+                </span>
+                <b>{cases[k].symptom}</b>
+                <small>
+                  {parts[k].name}　/　{clock(cases[k].at)}
+                </small>
+                <Icon name="chevron" size={16} />
+              </button>
+            ))}
+          </div>
+          {problem && (
+            <button
+              className="case-clear"
+              onClick={() => {
+                exercises.current?.close();
+                repair();
+              }}
+            >
+              Return to healthy cycle
+            </button>
+          )}
+        </section>
+      </dialog>
       <dialog className="dw-card dw-notes" ref={notes}>
         <button aria-label="Close notes" onClick={() => notes.current?.close()}>
           <Icon name="close" />
@@ -468,8 +586,8 @@ function App() {
           scheduled values, with no fluid or thermal solver. Water temperature is blank when the sump is empty.
         </p>
         <p>
-          Try comparing water used with spray flow. In the fault exercise the inlet is blocked for the entire fill.
-          Playback stops at the two-minute timeout.
+          Try comparing water used with spray flow. Each simulated fault has its own timeout. A command can be present
+          even when the corresponding flow or heating is absent. The timers and fault codes are specific to this lesson.
         </p>
         <h3>Further reading</h3>
         <a

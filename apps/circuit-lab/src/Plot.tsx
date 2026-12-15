@@ -1,7 +1,7 @@
 import { assign, channels, measure, probeUnit, probeName } from "./probes";
 import { FlowCursor, FreezeTime } from "./Timeline";
 import { useContext, useMemo, useEffect, useRef, useState } from "react";
-import { Icon } from "@primer/kit";
+import { Icon, useDemoReading } from "@primer/kit";
 import { mean, rms, span, watts, type Result } from "./solver";
 import type { Design } from "./model";
 
@@ -31,6 +31,7 @@ function axis(data: (number[] | undefined)[]) {
   return { y, rows: Array.from({ length: Math.round((max - min) / step) + 1 }, (_, i) => max - step * i) };
 }
 type Props = {
+  capture: React.MutableRefObject<(() => void) | undefined>;
   d: Design;
   change: (d: Design) => void;
   r: Result;
@@ -39,13 +40,13 @@ type Props = {
   startup: boolean;
   setStartup: (v: boolean) => void;
 };
-export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: Props) {
+export function Plot({ capture, d, change, r, cycles, setCycles, startup, setStartup }: Props) {
   const [what, setWhat] = useState<"volts" | "amps" | "power">("volts");
   const [cursor, setCursor] = useState<number>();
   const [fixed, pin] = useState<number>();
   const freeze = useContext(FreezeTime);
   useEffect(() => freeze(fixed), [fixed, freeze]);
-  const [ref, setRef] = useState<{ y: number[]; dt: number; unit: string }>();
+  const [ref, setRef] = useState<{ y: number[]; dt: number; unit: string; label: string }>();
   const chart = useRef<SVGSVGElement>(null);
   const signals = useMemo(
     () =>
@@ -82,6 +83,26 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
     pin(undefined);
   }, [ub, r.dt, cycles, startup]);
   const ghost = b && ref && ref.unit === ub && ref.dt === r.dt ? ref.y.slice(0, length) : undefined;
+  function hold() {
+    if (b?.length) setRef({ y: b, dt: r.dt, unit: ub, label: signals[1].label });
+  }
+  useEffect(() => {
+    capture.current = hold;
+    return () => {
+      capture.current = undefined;
+    };
+  });
+  const before = ghost?.length ? span(ghost) : 0;
+  const after = b?.length ? span(b) : 0;
+  const percentage = before > 1e-8 ? ((after - before) * 100) / before : null;
+  useDemoReading(
+    "Channel B · peak to peak",
+    b?.length
+      ? (ghost && ref ? fmt(before, ub) + " → " : "") +
+          fmt(after, ub) +
+          (percentage !== null ? "  (" + (percentage > 0 ? "+" : "") + +percentage.toFixed(1) + "%)" : "")
+      : "",
+  );
   const left = axis(mixed ? [a] : [a, b, ghost]);
   const right = mixed ? axis([b, ghost]) : left;
   const points = (arr: number[], scale: ReturnType<typeof axis>) =>
@@ -116,8 +137,15 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
     );
   }
   function csv() {
-    const lines = [["time_s", signals[0].label + "_" + ua, signals[1].label + "_" + ub].join(",")];
-    for (let i = 0; i < length; i++) lines.push([i * r.dt, a?.[i], b?.[i]].join(","));
+    const lines = [
+      [
+        "time_s",
+        signals[0].label + "_" + ua,
+        signals[1].label + "_" + ub,
+        ...(ghost ? ["held_" + ref!.label + "_" + ub] : []),
+      ].join(","),
+    ];
+    for (let i = 0; i < length; i++) lines.push([i * r.dt, a?.[i], b?.[i], ...(ghost ? [ghost[i]] : [])].join(","));
     download(lines.join("\n"), "circuit-traces.csv", "text/csv");
   }
   const signal = b ?? a;
@@ -172,7 +200,7 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
             disabled={!b && !ref}
             title="Keep a dashed copy of B for comparison at the same time scale"
             aria-pressed={!!ref}
-            onClick={() => setRef(ref ? undefined : { y: b!, dt: r.dt, unit: ub })}
+            onClick={() => (ref ? setRef(undefined) : hold())}
           >
             {ref ? "Clear hold" : "Hold B"}
           </button>
@@ -181,6 +209,22 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
           </button>
         </div>
       </div>
+      {ghost && ref && (
+        <div className="held-delta">
+          <span>Held {ref.label}</span>
+          <span>Live {signals[1].label}</span>
+          <b>Peak to peak</b>
+          <strong>
+            {fmt(before, ub)} → {fmt(after, ub)}
+          </strong>
+          {percentage !== null && (
+            <em>
+              {percentage > 0.05 ? "+" : ""}
+              {+percentage.toFixed(1)}%
+            </em>
+          )}
+        </div>
+      )}
       {length ? (
         <div className="plot-wrap">
           <div className={"plot" + (mixed ? " mixed" : "")}>
@@ -250,6 +294,7 @@ export function Plot({ d, change, r, cycles, setCycles, startup, setStartup }: P
               <strong style={{ left: Math.max(22, Math.min(78, pct! * 100)) + "%" }}>
                 {fixed !== undefined ? "◆ " : ""}
                 {time(j)} {a && <i>A {fmt(a[j], ua)}</i>} {b && <i>B {fmt(b[j], ub)}</i>}
+                {ghost && <i style={{ color: "#ded4ff" }}>Held {fmt(ghost[j], ub)}</i>}
               </strong>
             )}
           </div>

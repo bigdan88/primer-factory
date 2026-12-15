@@ -18,7 +18,7 @@ import {
   vias,
   geometry,
 } from "./board";
-import { loop } from "./routing";
+import { loop, originalLoop } from "./routing";
 import { PackageArt, Defs } from "./Parts";
 
 export type Selection = { id?: string; route?: number; net?: number };
@@ -388,6 +388,18 @@ export function Editor({ b, g, report, sel, select, commit, hint }: Props) {
           >
             PCB DESIGN LAB　·　REV 01
           </text>
+          {loopView && loopView.area !== originalLoop.area && (
+            <polygon
+              points={path(originalLoop.points)}
+              fill="#ffb19d10"
+              stroke="#ffc3ac"
+              strokeWidth=".32"
+              strokeDasharray="1.1 .8"
+              pointerEvents="none"
+            >
+              <title>Original switching loop</title>
+            </polygon>
+          )}
           {loopView && (
             <polygon
               points={path(loopView.points)}

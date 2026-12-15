@@ -206,6 +206,28 @@ function App() {
     ],
     [model, index, s.series],
   );
+  const balancedTime = useMemo(() => cycle({ ...s, balance: true }).hours, [s]);
+  const weak = group.soc === 50 && group.health === 75 && !s.charging;
+  const trial = {
+    title: !weak ? "Weaken G" + (index + 1) : !s.balance ? "Balance the pack" : "Restore the pack",
+    run: () => {
+      if (!weak) {
+        update({
+          balance: false,
+          charging: false,
+          groups: s.groups.map((g, i) => (i === index ? { soc: 50, health: 75 } : g)),
+        });
+        play.scrub(1);
+      } else if (!s.balance) {
+        update({ balance: true });
+        play.scrub(1);
+      } else {
+        set(packDefaults);
+        choose(1);
+        play.scrub(0);
+      }
+    },
+  };
   const matched = model.samples.at(-1)!.soc.filter((x) => Math.abs(x - (s.charging ? 100 : 0)) < 0.001).length;
   const endAt =
     s.series === 1
@@ -218,6 +240,7 @@ function App() {
   return (
     <Experiment
       slug="battery-lab"
+      demo={trial}
       title="Battery Lab"
       subtitle="Pack design · Charge & discharge"
       reset={() => {
@@ -232,7 +255,13 @@ function App() {
       time={Math.round(f.t * 60) + " / " + Math.round(model.hours * 60) + " min"}
       disabled={!model.hours}
       stageTitle={s.series + "S" + s.parallel + "P pack"}
-      status={play.pos === 1 || !model.hours ? "Cycle complete" : s.balance ? "Balanced start" : "Select a group"}
+      status={
+        play.pos === 1 || !model.hours
+          ? endAt + " · " + (s.charging ? "full" : "empty")
+          : s.balance
+            ? "Balanced start"
+            : "Select a group"
+      }
       stage={<Bank s={s} frame={f} index={index} setIndex={choose} />}
       readings={[
         ["Terminal voltage", f.voltage.toFixed(2) + " V"],
@@ -297,26 +326,35 @@ function App() {
           <p className="xp-detail">
             {endAt} {endAt.startsWith("G") ? "reaches" : "reach"} {s.charging ? "100%" : "0%"} first. G{index + 1} holds{" "}
             {model.caps[index].toFixed(2)} Ah when full. Pack heating is {model.heat.toFixed(2)} W.
+            {!s.balance && Math.abs(balancedTime - model.hours) > 1 / 120 && (
+              <strong className="xp-find">
+                Balanced start · {Math.round(balancedTime * 60)} min ({balancedTime > model.hours ? "+" : ""}
+                {Math.round((balancedTime - model.hours) * 60)} min)
+              </strong>
+            )}
           </p>
         </>
       }
       attempt={
         <>
           <p>
-            Lower one group’s charge, then compare runtime before and after balancing. Does balancing restore lost
-            capacity?
+            {!weak
+              ? "Compare a healthy pack with one group at 50% charge and 75% health."
+              : !s.balance
+                ? "This group ends the run early. Try redistributing the stored charge."
+                : "Balancing recovers some runtime. The weakened group still has less capacity."}
           </p>
-          <button
-            onClick={() =>
-              update({
-                balance: false,
-                charging: false,
-                groups: s.groups.map((g, i) => (i === index ? { soc: 50, health: 75 } : g)),
-              })
-            }
-          >
-            Weaken G{index + 1}
-          </button>
+          <div className="xp-trials">
+            <button onClick={trial.run}>{trial.title}</button>
+            <button
+              onClick={() => {
+                choose(model.limiting);
+                play.scrub(play.pos === 1 ? 0 : 1);
+              }}
+            >
+              {play.pos === 1 ? "Back to start" : "Find cutoff"}
+            </button>
+          </div>
         </>
       }
       graphs={

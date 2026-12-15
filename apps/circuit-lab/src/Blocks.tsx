@@ -1,10 +1,11 @@
+import {labStorage} from "@primer/kit";
 import { useRef, useState, type PointerEvent } from "react";
 import { blocks, type Block, type Design } from "./model";
 import { PartArt } from "./Symbols";
 const key = "circuit-lab:blocks-v1";
 function savedBlocks(): Block[] {
   try {
-    return JSON.parse(localStorage.getItem(key) ?? "[]");
+    return JSON.parse(labStorage.getItem(key) ?? "[]");
   } catch {
     return [];
   }
@@ -15,7 +16,7 @@ export function Blocks({ d, drop }: { d: Design; drop: (b: Block, pos?: { x: num
   const [error, report] = useState("");
   function update(items: Block[]) {
     try {
-      localStorage.setItem(key, JSON.stringify(items));
+      labStorage.setItem(key, JSON.stringify(items));
       set(items);
       report("");
       edit("");

@@ -1,3 +1,4 @@
+import {labStorage} from "@primer/kit";
 import { useState, useRef, type ChangeEvent } from "react";
 import { type Design, devices, caption } from "./model";
 import { encodeShare, readFile, saveFile } from "./projects";
@@ -7,7 +8,7 @@ import { download } from "./Plot";
 const prefix = "circuit-lab:project:";
 function saved() {
   try {
-    return Object.keys(localStorage)
+    return Array.from({length:labStorage.length},(_,i)=>labStorage.key(i)??'')
       .filter((k) => k.startsWith(prefix))
       .map((k) => k.slice(prefix.length))
       .sort();
@@ -60,7 +61,7 @@ export function Projects({ d, load }: { d: Design; load: (d: Design) => void }) 
   const save = () =>
     run(() => {
       if (names.includes(project.name) && !confirm("Replace the saved copy of " + project.name + "?")) return;
-      localStorage.setItem(prefix + project.name, saveFile(project));
+      labStorage.setItem(prefix + project.name, saveFile(project));
       list(saved());
       tell("Saved on this device as " + project.name + ".");
     });
@@ -163,7 +164,7 @@ export function Projects({ d, load }: { d: Design; load: (d: Design) => void }) 
                 <button
                   onClick={() =>
                     run(() => {
-                      load(readFile(localStorage.getItem(prefix + k) ?? ""));
+                      load(readFile(labStorage.getItem(prefix + k) ?? ""));
                       close();
                     })
                   }
@@ -174,7 +175,7 @@ export function Projects({ d, load }: { d: Design; load: (d: Design) => void }) 
                   onClick={() =>
                     run(() => {
                       if (confirm("Delete the saved copy of " + k + "?")) {
-                        localStorage.removeItem(prefix + k);
+                        labStorage.removeItem(prefix + k);
                         list(saved());
                       }
                     })

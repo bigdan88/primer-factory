@@ -3,6 +3,9 @@ import { DEMOS, type Demo } from "./demos";
 import { Scope } from "./Scope";
 import { Artwork } from "../../../packages/kit/src/Artwork";
 
+import { labStorage } from "../../../packages/kit/src/presentation";
+import { Glyph, Presentation, Picker, readShow, showHash, getPicks, savePicks } from "./Presentation";
+
 const icons = {
   tips: "M3 4h18v13H3z M12 17v3 M8 21h8 M9 8l5 2.5L9 13z",
   moon: "M21 14a9.3 9.3 0 0 1-11-11 9.3 9.3 0 1 0 11 11Z",
@@ -34,10 +37,10 @@ function Icon({ name, size = 20 }: { name: keyof typeof icons; size?: number }) 
   );
 }
 
-function Header() {
+function Header({ open, count }: { open: () => void; count: number }) {
   const tips = useRef<HTMLDialogElement>(null);
   const [dark, setDark] = useState(() => {
-    const saved = localStorage.getItem("hub-theme");
+    const saved = labStorage.getItem("hub-theme");
     return saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   });
   useEffect(() => {
@@ -82,7 +85,11 @@ function Header() {
           onClick={() => tips.current?.showModal()}
         >
           <Icon name="tips" />
-          <span>Presentation tips</span>
+          <span>Tips</span>
+        </button>
+        <button className="tour-btn" onClick={open} aria-label="Present">
+          <Glyph name="play" />
+          Present{count > 0 && <b>{count}</b>}
         </button>
         <span className="divider" />
         <button
@@ -91,7 +98,7 @@ function Header() {
           title={themeLabel}
           onClick={() => {
             setDark(!dark);
-            localStorage.setItem("hub-theme", dark ? "light" : "dark");
+            labStorage.setItem("hub-theme", dark ? "light" : "dark");
           }}
         >
           <Icon name={dark ? "sun" : "moon"} size={22} />
@@ -109,12 +116,15 @@ function Header() {
             <Icon name="close" />
           </button>
           <h2 id="help-title">Presentation tips</h2>
-          <p>Open a primer and use a presentation clicker or your keyboard to move between lessons.</p>
+          <p>
+            Select Present to run a guided review or build your own with +. Auto plays the suggested actions. Click
+            inside any lab to take control. Finish the tour to review or print the measurements.
+          </p>
           <div>
-            Next lesson <kbd>PgDn</kbd>
+            Next stop or lesson <kbd>PgDn</kbd>
           </div>
           <div>
-            Previous lesson <kbd>PgUp</kbd>
+            Previous stop or lesson <kbd>PgUp</kbd>
           </div>
           <div>
             Full screen on Windows <kbd>F11</kbd>
@@ -128,9 +138,13 @@ function Header() {
   );
 }
 
-function Card({ demo: d }: { demo: Demo }) {
+function Card({ demo: d, order, toggle }: { demo: Demo; order: number; toggle: () => void }) {
+  const name = order ? `Remove ${d.title} from presentation` : `Add ${d.title} to presentation`;
   return (
     <article data-demo={d.slug} className={d.slug}>
+      <button className="tour-pin" title={name} aria-label={name} aria-pressed={!!order} onClick={toggle}>
+        {order || <Glyph name="add" />}
+      </button>
       <div className="card-art">
         <div className="drawing" aria-hidden="true">
           <Artwork slug={d.slug} fallback={d.logo} />
@@ -174,9 +188,29 @@ function matches(d: Demo, filter: Filter) {
 }
 
 export function Hub() {
+  const modal = useRef<HTMLDialogElement>(null);
+  const [picks, setPicks] = useState(getPicks);
+  const [show, stage] = useState(readShow);
+  function update(ids: string[]) {
+    setPicks(ids);
+    savePicks(ids);
+  }
+  useEffect(() => {
+    const sync = () => stage(readShow());
+    window.addEventListener("hashchange", sync);
+    return () => window.removeEventListener("hashchange", sync);
+  }, []);
+  function start(slugs: string[], auto = false) {
+    modal.current?.close();
+    const first = { slugs, index: 0, auto };
+    history.pushState(null, "", showHash(first));
+    stage(first);
+  }
   const [filter, setFilter] = useState<Filter>("All demos");
   const [query, setQuery] = useState("");
-  const [view, setView] = useState<"grid" | "list">("grid");
+  const [view, setView] = useState<"grid" | "list">(() =>
+    labStorage.getItem("primer-view") === "list" ? "list" : "grid",
+  );
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
     function focusSearch(e: KeyboardEvent) {
@@ -204,9 +238,27 @@ export function Hub() {
       .every((term) => haystack.includes(term));
   });
   const shown = results.filter((d) => matches(d, filter));
+  if (show)
+    return (
+      <Presentation
+        key={show.slugs.join()}
+        show={show}
+        move={(index) => {
+          const next = { ...show, index };
+          history.replaceState(null, "", showHash(next));
+          stage(next);
+        }}
+        exit={() => {
+          if (document.fullscreenElement) void document.exitFullscreen();
+          history.replaceState(null, "", location.pathname + location.search);
+          stage(null);
+        }}
+      />
+    );
   return (
     <>
-      <Header />
+      <Header open={() => modal.current?.showModal()} count={picks.length} />
+      <Picker modal={modal} start={start} picks={picks} update={update} />
       <main className="frame">
         <section className="hero">
           <div className="intro">
@@ -266,7 +318,12 @@ export function Hub() {
                   title={v === "grid" ? "Grid view" : "List view"}
                   aria-label={v === "grid" ? "Grid view" : "List view"}
                   aria-pressed={view === v}
-                  onClick={() => setView(v)}
+                  onClick={() => {
+                    setView(v);
+                    try {
+                      labStorage.setItem("primer-view", v);
+                    } catch {}
+                  }}
                 >
                   <Icon name={v} size={18} />
                 </button>
@@ -278,7 +335,12 @@ export function Hub() {
           </span>
           <div className={`catalog ${view}`}>
             {shown.map((d) => (
-              <Card key={d.slug} demo={d} />
+              <Card
+                key={d.slug}
+                demo={d}
+                order={picks.indexOf(d.slug) + 1}
+                toggle={() => update(picks.includes(d.slug) ? picks.filter((p) => p !== d.slug) : [...picks, d.slug])}
+              />
             ))}
             {!shown.length && (
               <div className="empty">

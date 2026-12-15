@@ -1,3 +1,4 @@
+import {labStorage} from "./presentation";
 import { useState, useEffect, type ReactNode } from "react";
 import { Artwork } from "./Artwork";
 
@@ -10,7 +11,7 @@ export function GalleryMark({ slug, fallback }: { slug: string; fallback?: React
 }
 
 export function prefersDark() {
-  const saved = localStorage.getItem("hub-theme");
+  const saved = labStorage.getItem("hub-theme");
   return saved ? saved === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
 }
 export function useGalleryTheme() {
@@ -21,7 +22,7 @@ export function useGalleryTheme() {
   return [
     dark,
     (next: boolean) => {
-      localStorage.setItem("hub-theme", next ? "dark" : "light");
+      labStorage.setItem("hub-theme", next ? "dark" : "light");
       set(next);
     },
   ] as const;

@@ -1,3 +1,4 @@
+import { labStorage, useDemoReading, useDemoAction } from "@primer/kit";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { GalleryMark, ThemeButton, useGalleryTheme, HUB_URL, inSuite } from "@primer/kit";
@@ -18,7 +19,7 @@ const icons: Record<Mode, string> = {
 const key = "emi-lab:progress-v1";
 function progress() {
   try {
-    const ids = JSON.parse(localStorage.getItem(key) ?? "[]");
+    const ids = JSON.parse(labStorage.getItem(key) ?? "[]");
     return Array.isArray(ids) ? ids.filter((i) => Number.isInteger(i) && i >= 0 && i < 6) : [];
   } catch {
     return [];
@@ -65,7 +66,7 @@ function App() {
     const ids = [...completed, index];
     mark(ids);
     try {
-      localStorage.setItem(key, JSON.stringify(ids));
+      labStorage.setItem(key, JSON.stringify(ids));
     } catch {}
   }, [index, passed, completed]);
   useEffect(() => {
@@ -136,6 +137,33 @@ function App() {
     seek(0);
     replay((n) => n + 1);
   }
+  const step =
+    !conducted || index !== 0 || s.choke
+      ? "Reset the scan"
+      : !s.inputFilter
+        ? "Add LC filter"
+        : "Fit common-mode choke";
+  useDemoReading(
+    mode + " peak",
+    (held && held.mode === mode ? held.peak.value.toFixed(2) + " → " : "") +
+      live.peak.value.toFixed(2) +
+      " " +
+      live.unit,
+  );
+  useDemoAction(step, () => {
+    if (!conducted || index !== 0 || s.choke) {
+      start(0);
+      return;
+    }
+    if (!s.inputFilter) {
+      hold(live);
+      change({ inputFilter: true });
+      focus(1);
+    } else {
+      change({ choke: true });
+      focus(1);
+    }
+  });
   const tabs = time
     ? ["ESD", "Burst"]
     : near
@@ -271,9 +299,10 @@ function App() {
             </div>
           </section>
           <Analyzer
+            follow={focus}
             live={live}
             held={held}
-            key={mode + (time ? s.stress : near ? s.probe : "") + index}
+            key={mode + (time ? s.stress : near ? s.probe : "") + index + ":" + s.clock}
             hold={() => hold(live)}
             clear={() => hold(undefined)}
             s={s}

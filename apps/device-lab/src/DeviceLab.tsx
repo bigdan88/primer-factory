@@ -1,3 +1,4 @@
+import {useDemoReading, useDemoAction,presenting} from "@primer/kit"
 import { useEffect, useRef, useState } from "react";
 import { DeviceView, readMesh, readStep, type Part } from "./device";
 
@@ -29,6 +30,11 @@ type Mode = "assembled" | "exploded" | "section";
 export function DeviceLab() {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<DeviceView | null>(null);
+  const [query,search]=useState("")
+  const [solo,isolate]=useState(false)
+  const [spin,rotate]=useState(false)
+  const [palette,color]=useState(false)
+  const pending=useRef(0)
   const [parts, setParts] = useState<Part[]>([]);
   const [name, setName] = useState("");
   const [status, setStatus] = useState<string | null>("Opening the sample device");
@@ -46,6 +52,8 @@ export function DeviceLab() {
 
   useEffect(() => {
     const v = new DeviceView(host.current!);
+    const request=++pending.current
+    v.controls.addEventListener("start",()=>rotate(false))
     view.current = v;
     v.onPick = (i) => setFocus((f) => (f === i ? null : i));
     let down: [number, number] | null = null;
@@ -65,12 +73,14 @@ export function DeviceLab() {
     };
     window.addEventListener("keydown", key);
     fetch(SAMPLE).then((r) => { if (!r.ok) throw new Error(`Sample not found (${r.status})`); return r.arrayBuffer(); })
-      .then((b) => show(readMesh(b), true))
-      .catch((e) => { setError(String(e.message ?? e)); setStatus(null); });
-    return () => { window.removeEventListener("keydown", key); v.dispose(); };
+      .then((b) => {if(pending.current===request)show(readMesh(b), true)})
+      .catch((e) => { if(pending.current!==request)return;setError(String(e.message ?? e)); setStatus(null); });
+    return () => { ++pending.current;window.removeEventListener("keydown", key); v.dispose(); };
   }, []);
 
   function show(r: { source: string; parts: Part[] }, flipped = false) {
+    if(!r.parts.length||!r.parts.some(p=>p.geometry.getAttribute("position")?.count))throw new Error("No solids found in this file.")
+    search("");isolate(false);setMode("assembled");rotate(false);setPlaying(null)
     setParts(r.parts); setName(r.source); setFocus(null); setHidden(new Set()); setFlip(flipped);
     view.current!.load(r.parts, flipped);
     setBoom(view.current!.autoAxis());
@@ -83,22 +93,29 @@ export function DeviceLab() {
 
   async function open(f: File) {
     setError(null);
-    const buf = await f.arrayBuffer();
+    const request=++pending.current
     try {
+      const buf = await f.arrayBuffer();if(request!==pending.current)return
       if (/\.mesh$/i.test(f.name)) return show(readMesh(buf));
       setStatus(`Reading ${f.name} (${(f.size / 1e6).toFixed(1)} MB). Large assemblies take a while.`);
       const r = await readStep(buf);
-      show({ ...r, source: f.name });
-    } catch (e) { setError(e instanceof Error ? e.message : String(e)); setStatus(null); }
+      if(request===pending.current)show({ ...r, source: f.name });
+    } catch (e) { if(request!==pending.current)return;setError(e instanceof Error ? e.message : String(e)); setStatus(null); }
   }
 
   useEffect(() => {
+    if(focus===null&&solo)isolate(false)
+    const single=solo&&focus!==null
     view.current?.set({
       explode: mode === "exploded" ? explode : 0,
       section: mode === "section" ? { axis, at: cut } : null,
-      focus, hidden,
+      focus:single?null:focus,colorParts:palette,hidden:single?new Set(parts.map((_,i)=>i).filter(i=>i!==focus)):hidden,
     });
-  }, [mode, explode, axis, cut, focus, hidden, parts]);
+  }, [mode, explode, axis, cut, focus, hidden, parts,solo,palette,flip]);
+  useEffect(()=>{if(view.current)view.current.controls.autoRotate=spin},[spin])
+  useEffect(()=>{if(!playing&&parts.length)view.current?.fit(false)},[solo,solo?focus:null,hidden])
+  useEffect(()=>{if(focus!==null&&hidden.has(focus))setFocus(null)},[hidden,focus])
+
 
   // labels follow the parts whenever the device is apart
   useEffect(() => {
@@ -109,23 +126,31 @@ export function DeviceLab() {
       const title = (note?.title ?? tidy(n)) + (ix.length > 1 ? ` ×${ix.length}` : "");
       return { ix, title, detail: note?.detail };
     });
-    view.current?.setLabels(items, labels && mode === "exploded");
-  }, [parts, labels, mode]);
+    view.current?.setLabels(items, labels && !solo && mode === "exploded");
+  }, [parts, labels, mode,solo]);
 
   function play() {
     const v = view.current;
     if (!v || v.playing) return;
+    if(solo){isolate(false);setFocus(null);return}
     const apart = mode !== "exploded" || explode < 0.5;
+    if(matchMedia("(prefers-reduced-motion: reduce)").matches){
+      setMode(apart?"exploded":"assembled");setExplode(1);return
+    }
     setPlaying(apart ? "apart" : "together");
     if (apart) { setMode("exploded"); }
     v.play(apart ? 1 : -1, () => {
       setPlaying(null);
       if (apart) setExplode(1); else { setMode("assembled"); setExplode(1); }
-    });
+    },presenting?2.35:4.5);
   }
   const apart = mode === "exploded" && explode >= 0.5;
 
-  const toggle = (i: number) => { const h = new Set(hidden); h.has(i) ? h.delete(i) : h.add(i); setHidden(h); };
+  function toggle(ix:number[]){
+   const h=new Set(hidden),hide=ix.every(i=>!h.has(i))
+   for(const i of ix){if(hide)h.add(i);else h.delete(i)}
+   isolate(false);setHidden(h)
+  }
   // group identical parts (four screws) in the list
   const groups = parts.reduce<{ name: string; ix: number[] }[]>((acc, p, i) => {
     const g = acc.find((x) => x.name === p.name);
@@ -133,6 +158,25 @@ export function DeviceLab() {
     return acc;
   }, []);
 
+  const label=(name:string)=>NOTES[name]?.title??tidy(name)
+  const matches=groups.filter(g=>(g.name+" "+label(g.name)).toLowerCase().includes(query.toLowerCase().trim()))
+  function focusPart(i:number){
+    if(hidden.has(i))setHidden(new Set([...hidden].filter(k=>k!==i)))
+    setFocus(i)
+  }
+  function browse(n:number){
+    const available=matches.length?matches:groups
+    const index=available.findIndex(g=>g.ix.includes(focus??-1))
+    if(available.length)focusPart(available[(index+n+available.length)%available.length].ix[0])
+  }
+  const board=parts.findIndex(p=>p.name==="battery-charger-pcb-v4")
+  useDemoReading("Assembly view",parts.length?parts.length+" parts · "+(solo?"Isolated part":playing==="apart"||(!playing&&apart)?"Exploded":mode==="section"?"Section":"Assembled"):"")
+  useDemoAction(status?"":playing?"":solo?"Restore assembly":apart&&board>=0&&focus===null?"Isolate main board":apart?"Reassemble":"Take it apart",()=>{
+   if(solo){isolate(false);return}
+   if(apart&&board>=0&&focus===null){focusPart(board);isolate(true);return}
+   setFocus(null);play()
+  },!status)
+  const measures=view.current?.dimensions(focus)
   return (
     <div className={`lab-body-grid mode-${mode}`} onDragOver={(e) => e.preventDefault()} onDrop={(e) => {
       e.preventDefault();
@@ -141,6 +185,11 @@ export function DeviceLab() {
     }}>
       <main className="lab-stage">
         <div ref={host} className="lab-canvas" />
+        {!!parts.length&&<div className="dv-view">
+          <button aria-pressed={spin} onClick={()=>rotate(!spin)}>{spin?"Stop orbit":"Orbit 360°"}</button>
+          <button aria-pressed={palette} onClick={()=>color(!palette)}>Part colors</button>
+          <button disabled={!!playing} onClick={()=>{if(solo){isolate(false);setFocus(null)}else{browse(1);isolate(true);setMode("assembled")}}}>{solo?"Show all":"Inspect parts"}</button>
+        </div>}
         <div className="lab-tools">
           <button onClick={() => view.current?.turn(-1)} title="Rotate left 45° (Q)">⟲</button>
           <button onClick={() => view.current?.home()} title="Reset view (0)">⌂</button>
@@ -148,12 +197,16 @@ export function DeviceLab() {
           <button onClick={() => view.current?.turn(1)} title="Rotate right 45° (E)">⟳</button>
         </div>
         {status && <div className="lab-status"><span>{status}</span><i className="indeterminate" /></div>}
-        {error && <div className="lab-error">{error}</div>}
+        {error && <div className="lab-error" role="alert">{error} <button aria-label="Dismiss file error" onClick={()=>setError(null)}>×</button></div>}
         {focus != null && parts[focus] && (
           <div className="lab-pop">
             <b>{NOTES[parts[focus].name]?.title ?? tidy(parts[focus].name)}</b>
             {NOTES[parts[focus].name] && <em>{NOTES[parts[focus].name].detail}</em>}
-            <small>{(parts[focus].geometry.index!.count / 3).toLocaleString()} triangles · click empty space to clear</small>
+            <small>XYZ bounds · {measures} {name.endsWith(".mesh")?"units":"mm"}</small>
+           <div><button aria-label="Previous part" onClick={()=>browse(-1)}>←</button>
+           <button aria-pressed={solo} onClick={()=>isolate(!solo)}>{solo?"Show assembly":"Isolate"}</button>
+           <button aria-label="Next part" onClick={()=>browse(1)}>→</button>
+           <button onClick={()=>setFocus(null)}>Clear</button></div>
           </div>
         )}
       </main>
@@ -162,7 +215,7 @@ export function DeviceLab() {
         <section className="panel">
           <div className="panel-head"><h3>Device</h3>
             <label className="lab-open small">
-              <input type="file" accept=".step,.stp,.mesh" onChange={(e) => { const f = e.target.files?.[0]; if (f) open(f); }} />
+              <input type="file" accept=".step,.stp,.mesh" onChange={(e) => { const f = e.target.files?.[0]; if (f) open(f); e.currentTarget.value=""; }} />
               Open .step
             </label>
           </div>
@@ -172,7 +225,7 @@ export function DeviceLab() {
           )}
           <dl className="lab-stats">
             <div><dt>Parts</dt><dd>{parts.length}</dd></div>
-            <div><dt>Triangles</dt><dd>{parts.reduce((a, p) => a + (p.geometry.index?.count ?? 0) / 3, 0).toLocaleString()}</dd></div>
+            <div><dt>XYZ bounds</dt><dd>{view.current?.dimensions(null)} {name.endsWith(".mesh")?"units":"mm"}</dd></div>
             <div><dt>Explodes along</dt><dd>{"xyz"[boom]} axis</dd></div>
           </dl>
         </section>
@@ -181,7 +234,7 @@ export function DeviceLab() {
           <div className="panel-head"><h3>View</h3></div>
           <div className="lab-body">
             <button className="lab-play" onClick={play} disabled={!!playing || parts.length === 0}>
-              <span>{playing ? "…" : apart ? "⏮" : "▶"}</span>{playing === "apart" ? "Taking it apart" : playing === "together" ? "Putting it back" : apart ? "Reassemble" : "Take it apart"}<kbd>P</kbd>
+              <span>{playing ? "…" : apart ? "⏮" : "▶"}</span>{solo?"Show assembly":playing === "apart" ? "Taking it apart" : playing === "together" ? "Putting it back" : apart ? "Reassemble" : "Take it apart"}<kbd>P</kbd>
             </button>
             <div className="seg">
               {(["assembled", "exploded", "section"] as Mode[]).map((m) => (
@@ -216,13 +269,15 @@ export function DeviceLab() {
         <section className="panel grow">
           <div className="panel-head"><h3>Parts</h3>{focus != null && <button className="lab-clear" onClick={() => setFocus(null)}>clear</button>}</div>
           <div className="lab-body">
+            <div className="cad-search"><input type="search" placeholder="Find a part…" aria-label="Find a part" value={query} onChange={e=>search(e.target.value)}/>{hidden.size>0&&<button onClick={()=>{setHidden(new Set());isolate(false)}}>Show all</button>}</div>
+            {!matches.length&&<p>No matching parts.</p>}
             <ul className="lab-parts-list">
-              {groups.map((g) => (
+              {matches.map((g) => (
                 <li key={g.name} className={g.ix.includes(focus ?? -1) ? "on" : ""}>
-                  <button className="name" onClick={() => setFocus(g.ix.includes(focus ?? -1) ? null : g.ix[0])}>
+                  <button className="name" onClick={() => g.ix.includes(focus??-1)?setFocus(null):focusPart(g.ix[0])}>
                     {NOTES[g.name]?.title ?? tidy(g.name)}{g.ix.length > 1 && <em> ×{g.ix.length}</em>}
                   </button>
-                  <button className={`switch ${g.ix.every((i) => !hidden.has(i)) ? "on" : ""}`} onClick={() => g.ix.forEach(toggle)} title="Show / hide"><i /></button>
+                  <button className={`switch ${g.ix.every((i) => !hidden.has(i)) ? "on" : ""}`} aria-label={"Show "+label(g.name)} role="switch" aria-checked={g.ix.every(i=>!hidden.has(i))} onClick={() =>toggle(g.ix)} title="Show / hide"><i /></button>
                 </li>
               ))}
             </ul>

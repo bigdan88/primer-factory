@@ -1,0 +1,125 @@
+.ps-stage .ps-bar .ps-inventory {
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  white-space: nowrap;
+}
+.ps-stage .ps-list {
+  margin: auto;
+  padding: 0;
+  width: min(580px, 94vw);
+  max-height: 88dvh;
+  border: 1px solid var(--line);
+  box-shadow: 0 24px 80px #12243b38;
+  border-radius: 21px;
+  background: var(--sheet);
+  color: var(--ink);
+  white-space: normal;
+  overflow: auto;
+}
+.ps-list::backdrop {
+  background: #0b213f7a;
+  backdrop-filter: blur(4px);
+}
+.ps-list > section {
+  padding: 20px 24px;
+  display: grid;
+  gap: 10px;
+  font: 500 14px var(--font-body);
+}
+.ps-list section > div:not(.ps-list-scroll) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ps-list h2 {
+  font: 700 28px/1.1 var(--display);
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.ps-list p {
+  color: var(--ink-2);
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.45;
+}
+.ps-list input {
+  flex: 1;
+  min-width: 0;
+  background: var(--card);
+  border-radius: 9px;
+  padding: 9px 10px;
+  font: 500 13px var(--font-body);
+  border: 1px solid var(--line-2);
+  color: var(--ink);
+}
+.ps-list button.export {
+  background: #116d64;
+  color: white;
+  height: 36px;
+  padding: 8px 12px;
+  border-radius: 9px;
+}
+.ps-list-scroll {
+  max-height: 46dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.ps-stage .ps-list-scroll button.installed-part {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 10px 8px;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 8px;
+  white-space: normal;
+  border-bottom: 1px solid var(--line);
+}
+.ps-stage .ps-list .installed-part:hover {
+  background: var(--wash);
+}
+.installed-part strong {
+  width: 44px;
+  font: 650 14px var(--technical);
+}
+.installed-part span {
+  flex: 1;
+  min-width: 0;
+  font: 500 13px var(--font-body);
+}
+.ps-stage .ps-list small {
+  display: block;
+  font: 500 11px/1.45 var(--technical);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+.installed-part em {
+  font: 600 11px var(--technical);
+  padding: 4px 6px;
+  border-radius: 6px;
+  background: var(--wash);
+}
+@media (max-width: 1120px) {
+  .ps-inventory span {
+    display: none;
+  }
+}
+@media (max-width: 555px), (min-width: 901px) and (max-width: 1030px) {
+  .ps-stage .ps-bar .ps-views {
+    display: none;
+  }
+  .ps-list > section {
+    padding: 15px;
+  }
+  .ps-stage .ps-list-scroll button.installed-part {
+    gap: 4px;
+  }
+  .ps-stage .ps-list small {
+    font-size: 10px;
+  }
+}

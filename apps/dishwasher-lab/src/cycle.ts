@@ -120,39 +120,111 @@ export const stages = [
     why: "Moisture evaporates from the warm dishes and condenses on the cooler tub walls. Both pumps and the heater stay off.",
   },
 ] as const;
-export function stateAt(request: number, blocked = false) {
-  const t = Math.min(blocked ? 2 : duration, Math.max(0, request));
-  const index = blocked ? 0 : stages.reduce((n, s, i) => (t >= s.start ? i : n), 0);
+// Timers are part of this teaching program. The actuator command and
+// the physical response are independent so students can find a mismatch.
+export const cases = {
+  inlet: {
+    name: "Blocked inlet",
+    symptom: "The tub stays empty",
+    stage: 0,
+    stop: 2,
+    at: 1.2,
+    code: "F01",
+    why: "J1 commands the valve open. Flow is zero and the level stays flat. The dashed line shows a healthy fill.",
+    alarm: "Fill timeout",
+    result: "The sump never filled. The controller closes the valve and prevents circulation and heating.",
+  },
+  pump: {
+    name: "Stalled wash pump",
+    symptom: "No spray after filling",
+    stage: 1,
+    stop: 3.5,
+    at: 2.7,
+    code: "F02",
+    why: "J2 is on, yet the spray flow is zero. With four litres in the tub the controller still needs circulation before it can heat.",
+    alarm: "No circulation",
+    result:
+      "The wash pump did not establish flow. The program stops with the heater off and four litres still in the sump.",
+  },
+  heater: {
+    name: "Open heater",
+    symptom: "The wash stays cold",
+    stage: 1,
+    stop: 12,
+    at: 9,
+    code: "F03",
+    why: "J3 requests heat. The water is circulating but heater power stays at zero. Compare the temperature with the dashed curve.",
+    alarm: "No heat rise",
+    result:
+      "The temperature stayed at 24 °C for ten minutes of washing. The controller stops the pump and releases the heater command.",
+  },
+  drain: {
+    name: "Blocked drain",
+    symptom: "Water remains after wash",
+    stage: 2,
+    stop: 19,
+    at: 18.2,
+    code: "F04",
+    why: "J4 commands the drain pump. The level stays at four litres instead of following the dashed curve down.",
+    alarm: "Drain timeout",
+    result:
+      "The sump is still full at the end of the drain period. The controller cancels the refill and turns off the pump.",
+  },
+} as const;
+export type Fault = keyof typeof cases;
+export const caseIds = Object.keys(cases) as Fault[];
+export function stateAt(request: number, problem: boolean | Fault = false) {
+  const fault = problem === true ? "inlet" : problem || null;
+  const info = fault ? cases[fault] : undefined;
+  const span = info?.stop ?? duration;
+  const t = Math.min(span, Math.max(0, request));
+  const timeout = !!info && t >= span;
+  const index = timeout ? info!.stage : stages.reduce((n, s, i) => (t >= s.start ? i : n), 0);
   const stage = stages[index],
-    done = t === duration,
-    timeout = blocked && t >= 2;
+    done = t === duration;
   const local = t - stage.start;
-  const valve = !timeout && (index === 0 || index === 3),
-    filling = valve && !blocked,
-    washing = index === 1 || index === 4,
-    draining = index === 2 || index === 5;
-  const litres = blocked ? 0 : filling ? 2 * local : draining ? 4 - 2 * local : washing ? 4 : 0;
+  const blocked = fault === "inlet";
+  const valve = !timeout && (index === 0 || index === 3);
+  const filling = valve && !blocked;
+  const washPhase = index === 1 || index === 4,
+    drainPhase = index === 2 || index === 5;
+  const washRequest = washPhase && !timeout,
+    drainRequest = drainPhase && !timeout;
+  const washing = washRequest && fault !== "pump",
+    draining = drainRequest && fault !== "drain";
+  const litres = blocked
+    ? 0
+    : filling
+      ? 2 * local
+      : drainPhase
+        ? fault === "drain"
+          ? 4
+          : 4 - 2 * local
+        : washPhase
+          ? 4
+          : 0;
   const target = index === 1 ? 52 : index === 4 ? 64 : 0;
   const temp =
     litres === 0
       ? null
-      : washing
+      : washPhase && fault !== "heater" && fault !== "pump"
         ? Math.min(target, 24 + local * (index === 1 ? 28 / 12 : 4))
-        : draining
+        : drainPhase
           ? index === 2
             ? 52
             : 64
           : 24;
-  const heating = washing && temp !== null && temp < target;
+  const heatRequest = washing && temp !== null && temp < target;
+  const heating = heatRequest && fault !== "heater";
   const recirc = washing ? 26 : 0;
   const used = blocked ? 0 : Math.min(4, t * 2) + Math.max(0, Math.min(4, (t - 19) * 2));
   const active: Record<Part, boolean> = {
     inlet: valve,
-    pump: washing,
-    heater: heating,
-    drain: draining,
+    pump: washRequest,
+    heater: heatRequest,
+    drain: drainRequest,
     level: !timeout && !done,
-    temp: temp !== null,
+    temp: !timeout && temp !== null,
     arms: washing,
     filter: litres > 0,
   };
@@ -172,6 +244,9 @@ export function stateAt(request: number, blocked = false) {
     index,
     done,
     blocked,
+    fault,
+    info,
+    span,
     timeout,
     valve,
     filling,
@@ -186,7 +261,7 @@ export function stateAt(request: number, blocked = false) {
     active,
     readings,
     drying: index === 6 && !done,
-    armMinutes: Math.min(15, Math.max(0, t - 2)) + Math.min(12, Math.max(0, t - 21)),
+    armMinutes: fault === "pump" ? 0 : Math.min(15, Math.max(0, t - 2)) + Math.min(12, Math.max(0, t - 21)),
   };
 }
 export type Frame = ReturnType<typeof stateAt>;

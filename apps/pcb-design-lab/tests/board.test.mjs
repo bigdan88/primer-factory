@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { library } from "../../circuit-lab/src/model.ts";
 import { saveFile } from "../../circuit-lab/src/projects.ts";
 import { base, move, bend, length, geometry, resistance, check, visual, gap } from "../src/board.ts";
-import { tasks, loop, drop, complete, example, outputRoute } from "../src/routing.ts";
+import { tasks, loop, originalLoop, placeInput, drop, complete, example, outputRoute } from "../src/routing.ts";
 import { openBoard, saveBoard, artwork, partsList } from "../src/files.ts";
 
 const clean = (b) => {
@@ -131,4 +131,18 @@ test("clearance, footprint overlap and edge limits respond to geometry changes",
   b.gap = 2;
   const next = move(b, "R1", { x: 61, y: 30, rot: 1 });
   assert.ok(check(next).issues.length > 0);
+});
+
+test("the two C2 comparisons preserve the circuit and leave a completely routed board", () => {
+  const first = complete(example(tasks[1]));
+  const near = placeInput(first, true);
+  const back = placeInput(near, false);
+  assert.equal(loop(geometry(near)).area, 225.5);
+  assert.equal(loop(geometry(first)).area, originalLoop.area);
+  assert.equal(loop(geometry(back)).area, originalLoop.area);
+  for (const b of [first, near, back]) {
+    assert.equal(check(b).issues.length, 0);
+    assert.equal(check(b).missing.length, 0);
+    assert.deepEqual(b.design, first.design);
+  }
 });

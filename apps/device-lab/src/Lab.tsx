@@ -1,3 +1,4 @@
+import "@primer/kit/src/cad.css"
 import { GalleryMark, useGalleryTheme, ThemeButton, HUB_URL } from "@primer/kit";
 import { DeviceLab } from "./DeviceLab";
 

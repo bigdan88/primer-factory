@@ -802,3 +802,98 @@ body:has(.circuit) {
     font-size: 11px;
   }
 }
+.circuit .inspector .run-trial {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  padding: 6px 10px;
+  margin-top: 8px;
+  background: #136d65;
+  color: #fff;
+  border-radius: 9px;
+  font-size: 12px;
+  min-height: 30px;
+  box-shadow: none;
+}
+.circuit .inspector .run-trial:hover {
+  background: #154356;
+}
+.held-delta {
+  display: flex;
+  align-items: center;
+  gap: 7px 15px;
+  flex-wrap: wrap;
+  font: 550 12px/1.4 var(--technical);
+  color: #e5eefe;
+  background: #0c1b2b99;
+  padding: 5px 14px;
+  margin: 0 14px 3px;
+  border-radius: 7px;
+}
+.held-delta span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: #e1dcfb;
+  max-width: 18ch;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.held-delta span:before {
+  content: "";
+  width: 20px;
+  border-top: 2px dashed currentColor;
+  flex: none;
+}
+.held-delta span + span {
+  color: #62eed1;
+}
+.held-delta span + span:before {
+  border-top-style: solid;
+}
+.held-delta b {
+  margin-left: auto;
+  font: 500 12px var(--font-body);
+  color: #adc6d7;
+}
+.held-delta em {
+  font: 700 13px var(--technical);
+  color: #ffcf98;
+}
+@media (max-width: 760px) {
+  .held-delta {
+    font-size: 11px;
+    gap: 3px 9px;
+  }
+  .held-delta b {
+    margin-left: 0;
+  }
+}
+/* On a phone, put the experiment and its scope before the full catalogue. */
+@media (max-width: 810px) {
+  [data-presenting] .circuit {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+  [data-presenting] .circuit .lab-nav {
+    order: 3;
+  }
+  [data-presenting] .bench .parts {
+    order: 6;
+  }
+  [data-presenting] .bench .drawing {
+    height: clamp(220px, 32dvh, 315px);
+  }
+  [data-presenting] .bench .scope-box {
+    order: 1;
+    min-height: 305px;
+  }
+  [data-presenting] .bench .inspector {
+    order: 2;
+  }
+  [data-presenting] .circuit .presets {
+    display: none;
+  }
+}

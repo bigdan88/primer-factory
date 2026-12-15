@@ -4,7 +4,7 @@ import type { Params } from "@primer/kit";
 export const buildSteps = [
   ["input", "AC inlet", "Start with AC"],
   ["fuse", "Fuse F1", "Add fuse"],
-  ["rectify", "Bridge BR1", "Add bridge"],
+  ["rectify", "Full-wave bridge BR1", "Add rectifier"],
   ["smooth", "Bulk capacitor C1", "Add C1"],
   ["switch", "PWM + Q1", "Add switch"],
   ["flyback", "T1 + D5 + C4", "Add flyback"],

@@ -484,3 +484,5 @@ button.gallery-theme:hover {
   margin-top: 15px;
   background: var(--wash);
 }
+/* The presentation host provides its own navigation and theme. */
+html[data-presenting] .hub-link,html[data-presenting] .gallery-theme {display:none!important}

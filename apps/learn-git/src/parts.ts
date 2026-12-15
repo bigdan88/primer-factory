@@ -265,6 +265,7 @@ export function play<S>(init: S, steps: Step<S>[], t: number, running: boolean) 
   const console = shown.flatMap((s) => (s.cmd ? [`$ ${s.cmd}`, ...s.out] : s.out));
   const done = k === steps.length - 1;
   return {
+    commands:{labels:steps.map(s=>s.cmd??"No change to this branch"),stepMs:STEP_MS,index:k},
     state: k >= 0 ? steps[k].state : init,
     console,
     activeLine: k >= 0 ? steps[k].line : undefined,

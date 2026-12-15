@@ -150,3 +150,22 @@
 .lab-stack li.can:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .lab-stack li.off { opacity: 0.4; text-decoration: line-through; }
 .lab-stack .eye { display: inline-block; width: 14px; font-style: normal; color: var(--accent); }
+.lab[data-demo="device-lab"] .lab-stage{background-image:radial-gradient(ellipse at 43% 40%,var(--card),transparent 73%),radial-gradient(#51718129 1px,transparent 1px);background-size:auto,18px 18px}
+.dv-view,.lab[data-demo="device-lab"] .lab-pop>div{display:flex;align-items:center;gap:4px}
+.dv-view{position:absolute;top:12px;left:12px;padding:4px;border:1px solid var(--line);border-radius:13px;background:var(--card);box-shadow:var(--lift)}
+.lab[data-demo="device-lab"] :is(.dv-view,.lab-pop) button{font:650 12px var(--font-body);border-radius:8px;min-height:29px;padding:5px 10px}
+.lab[data-demo="device-lab"] :is(.dv-view,.lab-pop) button:hover{background:var(--wash)}
+.lab[data-demo="device-lab"] :is(.dv-view,.lab-pop) button[aria-pressed=true]{color:white;background:#186762}
+.lab[data-demo="device-lab"] .lab-pop{top:62px;z-index:3;max-width:min(320px,calc(100% - 24px));background:var(--card);border-radius:14px;border-color:var(--line);padding:14px;box-shadow:0 5px 14px #1b354514}
+.lab[data-demo="device-lab"] .lab-pop small{color:var(--ink-2);margin:4px 0 7px}
+.lab[data-demo="device-lab"] .lab-pop button{background:var(--sheet);border:1px solid var(--line)}
+.lab[data-demo="device-lab"] .lab-canvas canvas{filter:drop-shadow(6px 14px 12px #1727362b)}
+@media(max-width:490px){.lab[data-demo=device-lab] .dv-view button{font-size:11px;padding-inline:7px}.lab[data-demo=device-lab] .lab-pop{padding:9px}.dv-view{inset:8px auto auto 8px}.lab[data-demo=device-lab] .lab-pop em{display:none}}
+@media(max-width:760px){
+ .lab[data-demo=device-lab] .lab-tag small{display:none}
+ .lab[data-demo=device-lab] .lab-tag{max-width:28vw;padding:4px 6px}
+ .lab[data-demo=device-lab] .lab-tag b{font-size:10px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+}
+.dv-view{z-index:2}
+.lab[data-demo=device-lab] .lab-error{z-index:6;max-width:min(92%,52ch);border:1px solid #efac84;background:#fff1df;color:#77330e;border-radius:12px;display:flex;align-items:center;gap:10px;pointer-events:auto}
+.lab-error button{font:700 20px var(--font-body);cursor:pointer;padding:5px}

@@ -8,7 +8,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { sectionCaps } from "./step";
 
 export interface Part { name: string; geometry: THREE.BufferGeometry }
-export interface DeviceOpts { explode: number; section: { axis: 0 | 1 | 2; at: number } | null; focus: number | null; hidden: Set<number> }
+export interface DeviceOpts { explode: number; section: { axis: 0 | 1 | 2; at: number } | null; focus: number | null; hidden: Set<number>; colorParts:boolean }
 
 /* ---------- loading ---------- */
 
@@ -44,7 +44,8 @@ interface OcctMesh { color?: number[]; brep_faces?: { first: number; last: numbe
 export function readStep(bytes: ArrayBuffer): Promise<{ source: string; parts: Part[] }> {
   const base = import.meta.env.BASE_URL;
   return new Promise((resolve, reject) => {
-    const w = new Worker(`${base}occt/occt-import-js-worker.js`);
+    const builtIn = (window as Window & { primerStepWorker?: () => Worker }).primerStepWorker
+    const w = builtIn ? builtIn() : new Worker(`${base}occt/occt-import-js-worker.js`);
     w.onerror = (e) => { w.terminate(); reject(new Error(e.message || "STEP reader failed")); };
     w.onmessage = (ev: MessageEvent<{ success: boolean; root: OcctNode; meshes: OcctMesh[] }>) => {
       w.terminate();
@@ -75,7 +76,13 @@ export function readStep(bytes: ArrayBuffer): Promise<{ source: string; parts: P
         g.setIndex(idx);
         return { name: (n.name || "Part").replace(/\s+v\d+$/i, "").trim(), geometry: g };
       });
-      resolve({ source: "STEP", parts });
+      // Multi-file STEP assemblies may contain only external references.
+      // Do not replace a valid scene with empty meshes or an empty box.
+      const solids = parts.filter(p => p.geometry.index?.count)
+      if (!solids.length) {
+        return reject(new Error("No geometry in this file. If the assembly references separate parts, export it as one STEP file with the parts embedded."))
+      }
+      resolve({ source: "STEP", parts: solids });
     };
     w.postMessage({ format: "step", buffer: new Uint8Array(bytes), params: { linearUnit: "millimeter", linearDeflectionType: "bounding_box_ratio", linearDeflection: 0.003, angularDeflection: 0.4 } });
   });
@@ -97,7 +104,14 @@ export class DeviceView {
   private mats = { normal: new THREE.MeshStandardMaterial(), hot: new THREE.MeshStandardMaterial(), ghost: new THREE.MeshStandardMaterial() };
   private yaw = Math.PI / 4;
   private raf = 0;
-  private opts: DeviceOpts = { explode: 0, section: null, focus: null, hidden: new Set() };
+  private opts: DeviceOpts = { explode: 0, section: null, focus: null, hidden: new Set(),colorParts:false };
+  private observer:ResizeObserver
+  private byPart:THREE.MeshStandardMaterial[]=[]
+  private palette=["#478798","#e8a14b","#1c9892","#50647e","#bd9565","#5668a1","#de7552","#238580","#91b878"].map(color=>{
+   const material=new THREE.MeshStandardMaterial({color,roughness:.48,metalness:.14,side:THREE.DoubleSide})
+   sectionCaps(material)
+   return material
+  })
   axisName = "z";
   /** disassembly order per part: 0 comes off first; the case (anchor) is -1 */
   private order: number[] = [];
@@ -126,6 +140,11 @@ export class DeviceView {
     const sun = new THREE.DirectionalLight(0xffffff, 1.7);
     sun.position.set(-1, -1.4, 2).multiplyScalar(300);
     this.scene.add(sun);
+    const rim=new THREE.DirectionalLight(0xc1e8ff,1.35)
+    rim.position.set(2,1.5,1.1);this.scene.add(rim)
+    const soft=new THREE.DirectionalLight(0xffe1bd,.55)
+    soft.position.set(-2,-1,-1);this.scene.add(soft)
+    this.controls.autoRotateSpeed=.95
     const common = { vertexColors: true, roughness: 0.5, metalness: 0.1, side: THREE.DoubleSide } as const;
     this.mats.normal = new THREE.MeshStandardMaterial(common);
     this.mats.hot = new THREE.MeshStandardMaterial({ ...common, emissive: new THREE.Color("#ff4f2b"), emissiveIntensity: 0.35 });
@@ -139,17 +158,22 @@ export class DeviceView {
     this.svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
     this.overlay.append(this.svg);
     host.append(this.overlay);
-    new ResizeObserver(() => this.resize()).observe(host);
+    this.observer=new ResizeObserver(()=>{this.resize();if(this.meshes.length)this.fit(true)});this.observer.observe(host);
+    let last=performance.now()
     const loop = (now: number) => {
       this.raf = requestAnimationFrame(loop);
       this.tick(now);
-      this.controls.update();
+      this.controls.update(Math.min(.06,(now-last)/1000));last=now
       this.renderer.render(this.scene, this.camera);
       this.drawLabels();
     };
     this.raf = requestAnimationFrame(loop);
   }
-  dispose() { cancelAnimationFrame(this.raf); this.renderer.dispose(); this.renderer.domElement.remove(); this.overlay.remove(); }
+  dispose() { cancelAnimationFrame(this.raf);this.observer.disconnect();this.controls.dispose()
+    this.infos.forEach(x=>x.p.geometry.dispose())
+    this.cut.geometry.dispose()
+    ;[...Object.values(this.mats),...this.palette].forEach(m=>m.dispose())
+    this.renderer.dispose(); this.renderer.domElement.remove(); this.overlay.remove(); }
 
   private resize() {
     const w = this.host.clientWidth, h = this.host.clientHeight;
@@ -181,7 +205,11 @@ export class DeviceView {
   private infos: { p: Part; center: THREE.Vector3; vol: number; size: number }[] = [];
 
   load(parts: Part[], flip = false) {
+    if(this.infos[0]?.p!==parts[0])this.infos.forEach(x=>x.p.geometry.dispose())
+    this.seq=null
     this.root.clear();
+    const names=[...new Set(parts.map(p=>p.name))]
+    this.byPart=parts.map(p=>this.palette[names.indexOf(p.name)%this.palette.length])
     this.meshes = [];
     this.box.makeEmpty();
     this.root.rotation.set(flip ? Math.PI : 0, 0, 0);
@@ -303,7 +331,8 @@ export class DeviceView {
     }
     const el = this.host, a = el.clientWidth / Math.max(1, el.clientHeight);
     // room for the labels either side when they're on
-    const view = Math.max(h, (w * (this.labelsOn ? 1.9 : 1)) / a) * 1.12;
+    const padding = this.labelsOn && el.clientWidth < 620 ? 1.4 : 1.12;
+    const view = Math.max(h, (w * (this.labelsOn ? 1.9 : 1)) / a) * padding;
     if (instant) {
       const d = c.clone().sub(this.controls.target);
       this.controls.target.add(d); this.camera.position.add(d);
@@ -440,11 +469,11 @@ export class DeviceView {
     for (const left of [true, false]) {
       const col = rows.filter((r) => r.left === left).sort((a, b) => a.y - b.y || a.i - b.i);
       // push apart, then pull the column back on screen
-      const gap = 34;
+      const gap = W < 620 ? 27 : 43;
       col.forEach((r, k) => { if (k) r.y = Math.max(r.y, col[k - 1].y + gap); });
-      const over = col.length ? col[col.length - 1].y - (H - 24) : 0;
+      const over = col.length ? col[col.length - 1].y - (H - 66) : 0;
       if (over > 0) col.forEach((r) => (r.y -= over));
-      col.forEach((r, k) => { if (k === 0) r.y = Math.max(r.y, 20); else r.y = Math.max(r.y, col[k - 1].y + gap); });
+      col.forEach((r, k) => { if (k === 0) r.y = Math.max(r.y, 72); else r.y = Math.max(r.y, col[k - 1].y + gap); });
       for (const r of col) {
         const tag = this.tags[r.i], a = slots[r.i]!;
         const w = tag.offsetWidth || 120;
@@ -463,6 +492,11 @@ export class DeviceView {
     this.svg.innerHTML = lines.join("");
   }
 
+  // Dimensions use the source mesh in the assembled model frame.
+  dimensions(part:number|null){
+    const box=part===null?this.box:this.infos[part]?.p.geometry.boundingBox
+    return box&&!box.isEmpty()?box.getSize(new THREE.Vector3()).toArray().map(x=>+x.toFixed(2)).join(" × "):"—"
+  }
   private view = 60;
 
   set(next: Partial<DeviceOpts>) {
@@ -478,7 +512,7 @@ export class DeviceView {
     if (!keepPositions && !this.seq) this.applyPositions(explode, false); // dir holds the full-explode offset in mm
     this.meshes.forEach((m, i) => {
       m.mesh.visible = !hidden.has(i);
-      m.mesh.material = focus == null ? this.mats.normal : focus === i ? this.mats.hot : this.mats.ghost;
+      m.mesh.material = focus == null ? (this.opts.colorParts?this.byPart[i]:this.mats.normal) : focus === i ? this.mats.hot : this.mats.ghost;
     });
     if (section) {
       const lo = this.box.min.getComponent(section.axis), hi = this.box.max.getComponent(section.axis);

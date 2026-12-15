@@ -836,3 +836,8 @@ body:has(.emi) {
     font-size: 17px !important;
   }
 }
+.emi .readings span[role=button]{cursor:pointer;outline-offset:3px;border-radius:4px}
+.emi .readings span[role=button]:hover{text-decoration:underline;text-underline-offset:4px;color:white}
+.emi .values button.unpin{font:inherit;font-size:11px;min-height:0;padding:3px 6px;color:#c6e9ff;border:1px solid #547089;background:#183951;border-radius:5px}
+.emi .values button.unpin:hover{background:#215372}
+@media(max-width:620px){.emi .analyzerHead{flex-wrap:wrap;row-gap:5px}.emi .analyzerHead .actions{gap:4px}.emi .analyzerHead .actions button{font-size:11px;padding:6px}.emi .receiver{grid-template-rows:auto auto minmax(150px,1fr) auto}}

@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import "@primer/kit";
 import { Experiment, Dial, Options, Plot, usePlayhead, aqua, orange } from "@primer/kit/src/Experiment";
-import { types, count, converter, textbook, converterDefaults, type Converter } from "./model";
+import { types, count, converter, matchOutput, textbook, converterDefaults, type Converter } from "./model";
 
 const ink = "#1a2b40",
   paper = "#fff5dd",
@@ -176,7 +176,19 @@ function Stage({
 
 function App() {
   const [s, set] = useState(converterDefaults);
-  const update = (p: Partial<Converter>) => set({ ...s, ...p });
+  const [goal, target] = useState("5");
+  const [fit, result] = useState<ReturnType<typeof matchOutput>>();
+  const valid = Number.isFinite(+goal) && +goal > 0;
+  const update = (p: Partial<Converter>) => {
+    set({ ...s, ...p });
+    result(undefined);
+  };
+  function tune() {
+    if (!valid) return;
+    const next = matchOutput(s, +goal);
+    result(next);
+    set({ ...s, duty: next.duty });
+  }
   const m = useMemo(() => converter(s), [s]);
   const play = usePlayhead(0.3);
   const pos = play.pos;
@@ -195,13 +207,25 @@ function App() {
   const status = on ? "Store energy" : free ? "Release energy" : "Zero current";
   const rough = m.pp > Math.abs(m.voltage) * 0.1;
   const [view, setView] = useState("Waveforms");
+  const light = s.load === 60;
+  const trial = {
+    title: light ? "Restore 8 Ω load" : "Try 60 Ω load",
+    run: () => {
+      update({ load: light ? 8 : 60 });
+      setView("Waveforms");
+      play.scrub(0.85);
+    },
+  };
   return (
     <Experiment
+      demo={trial}
       slug="power-electronics-lab"
       title="Power Electronics Lab"
       subtitle="Switching converters · DC to DC"
       reset={() => {
         set(converterDefaults);
+        result(undefined);
+        target("5");
         play.seek(0);
         setView("Waveforms");
       }}
@@ -231,6 +255,39 @@ function App() {
             }}
           />
           <Dial name="Input voltage" min={5} max={30} unit="V" value={s.vin} set={(vin) => update({ vin })} />
+          <details className="xp-design">
+            <summary>Find duty for a target voltage</summary>
+            <div>
+              <label>
+                Target |V|
+                <input
+                  type="number"
+                  value={goal}
+                  min="0.01"
+                  step="any"
+                  onChange={(e) => {
+                    target(e.target.value);
+                    result(undefined);
+                  }}
+                />
+              </label>
+              <button disabled={!valid} onClick={tune}>
+                Find duty
+              </button>
+            </div>
+            <p role="status">
+              {!valid ? (
+                "Enter a positive output magnitude."
+              ) : fit ? (
+                <>
+                  {+goal < fit.low || +goal > fit.high ? "Outside this duty range. " : ""}Closest setting · {fit.duty}%
+                  gives {fit.voltage.toFixed(2)} V. Error {+fit.error.toPrecision(3)} V.
+                </>
+              ) : (
+                "Compare all 66 duty settings at the current load."
+              )}
+            </p>
+          </details>
           <Dial name="Duty cycle" min={10} max={75} unit="%" value={s.duty} set={(duty) => update({ duty })} />
           <Dial
             name="Switching frequency"
@@ -268,15 +325,22 @@ function App() {
             Ideal CCM gives {textbook(s).toFixed(2)} V. Raise the load resistance to see whether current reaches zero
             before the next pulse.
           </p>
-          <button
-            onClick={() => {
-              set({ ...converterDefaults, L: 22, load: 60 });
-              setView("Waveforms");
-              play.scrub(0.85);
-            }}
-          >
-            Show discontinuous mode
-          </button>
+          {idle > 0 && idle < 1 && (
+            <strong className="xp-find">Zero current for {+((1 - idle) * 100).toFixed(1)}% of the period</strong>
+          )}
+          <div className="xp-trials">
+            <button onClick={trial.run}>{trial.title}</button>
+            <button
+              onClick={() => {
+                set({ ...converterDefaults, L: 22, load: 60 });
+                result(undefined);
+                setView("Waveforms");
+                play.scrub(0.85);
+              }}
+            >
+              Show DCM
+            </button>
+          </div>
         </>
       }
       graphs={

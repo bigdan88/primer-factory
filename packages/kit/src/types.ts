@@ -34,6 +34,7 @@ export interface SimArgs {
 }
 
 export interface SimResult {
+  commands?:{labels:string[];stepMs:number;index:number};
   /** lines shown in the console under the code, newest last */
   console?: string[];
   /** a one-line live readout, e.g. "pin 13 → HIGH" */
@@ -95,6 +96,7 @@ export interface PrimerStageProps extends SceneArgs {
 }
 
 export interface Primer {
+  instrument?:(lesson:string,args:SceneArgs)=>{name:string;reading:string;next?:number;previous?:number;level?:number};
   stage?: ComponentType<PrimerStageProps>;
   stageLabels?: (lesson:Lesson<any>,params:Params,groups:Record<string,Params>)=>import("./iso").Label[];
   groups?: Record<string,Params>;

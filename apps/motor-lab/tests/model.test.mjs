@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 function near(actual, expected, tolerance = 1e-7) {
   assert.ok(Math.abs(actual - expected) < tolerance, actual + " should equal " + expected);
 }
-import { motorDefaults, operatingPoint, excitation, friction } from "../src/model.ts";
+import { motorDefaults, operatingPoint, powerLoad, excitation, friction } from "../src/model.ts";
 test("Electrical input is accounted for at speed and at stall", () => {
   for (const load of [0, 0.18, 0.5, 1.1]) {
     const m = operatingPoint({ ...motorDefaults, load });
@@ -119,4 +119,11 @@ test("Holding, tracking and overload are separate stepper states", () => {
   assert.ok(!hold.missed);
   assert.ok(stepPoint({ ...stepDefaults, load: 0.6 }, true).missed);
   assert.ok(stepPoint({ ...stepDefaults, load: 0.12, pulses: 960 }, false).missed);
+});
+test("maximum shaft power is the best selectable load for each drive", () => {
+  for (const duty of [0, 25, 42, 80, 100]) {
+    const s = { ...motorDefaults, duty };
+    const best = operatingPoint({ ...s, load: powerLoad(s) });
+    for (let i = 0; i <= 140; i++) assert.ok(best.shaft >= operatingPoint({ ...s, load: i / 100 }).shaft - 1e-9);
+  }
 });

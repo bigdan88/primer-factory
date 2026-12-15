@@ -1,3 +1,5 @@
+import {NetExplorer} from "./NetExplorer"
+import {useDemoReading, useDemoAction} from "@primer/kit"
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readPcbDoc, type Pcb } from "./altium";
 import { BoardView, DIFF, type DiffView } from "./viewer";
@@ -344,9 +346,11 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
   const netName = pcb && net != null ? pcb.nets[net] : null;
   useEffect(() => {
     if (!netName || !sheets.length || comp != null) return;
-    if (sheets[sheetIxRef.current]?.nets.some((n) => n.name === netName)) return;
-    const ix = sheets.findIndex((s) => s.nets.some((n) => n.name === netName));
-    if (ix >= 0) { setSheetIx(ix); setSchFocus(null); }
+    const current=sheetIxRef.current
+    const hits=sheets.map((s,i)=>({i,boxes:s.nets.filter(n=>n.name===netName).map(n=>n.box),parts:boxesOn(i,new Set(netInfo?.comps??[]))}))
+    const matches=hits.filter(h=>h.boxes.length).sort((a,b)=>b.parts.length-a.parts.length)
+    const target=matches.find(m=>m.i===current)??matches[0]??hits.filter(h=>h.parts.length).sort((a,b)=>b.parts.length-a.parts.length)[0]
+    if(target){setSheetIx(target.i);setSchFocus({boxes:[...target.boxes,...target.parts],key:"net:"+netName+":"+target.i+":"+Date.now()})}
   }, [netName, sheets]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (sheetComps.length) view.current?.frame(sheetComps, 0.3); }, [sheetComps]);
@@ -363,6 +367,19 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
     setStop(null); setSheetLit(false); setComp(null);
     setNet(i >= 0 ? i : null);
   };
+  const rail=useRef<HTMLElement>(null)
+  function inspectNet(i:number|null) {
+    setStop(null);setEcho([]);setNet(i);setSheetLit(false);setComp(null);setTrace(true)
+    setSchFocus(null);setMode("assembled");setHidden([])
+    setShow({top:true,bottom:true,copper:true,mask:true})
+    if(i===null)reset.current()
+    if(i===net&&netInfo)view.current?.frame(netInfo.reach.map(r=>r.ci))
+    rail.current?.scrollTo(0,0)
+  }
+  const paths=["MIDI RX","ADC_SCLK","CODEC_MCLK"].filter(n=>pcb?.nets.includes(n))
+  const nextPath=paths[paths.indexOf(netName??"")+1]
+  useDemoReading(netInfo?"Selected signal":"Board overview",netInfo?netInfo.pads+" pads · "+netInfo.length.toFixed(1)+" mm of track":pcb?pcb.nets.filter(Boolean).length+" named nets":"")
+  useDemoAction(nextPath?"Trace "+nextPath:"Show board",()=>inspectNet(nextPath&&pcb?pcb.nets.indexOf(nextPath):null),!status)
   const picked = useMemo(() => new Set(comp != null && pcb ? [pcb.components[comp]?.designator] : []), [comp, pcb]);
   const group = useMemo(() => {
     if (stopDesigs.size) return stopDesigs;
@@ -439,7 +456,8 @@ export function BoardLab({ dark, layout }: { dark: boolean; layout: Layout }) {
         </section>
       )}
 
-      <aside className="lab-side">
+      <aside className="lab-side" ref={rail}>
+        {pcb&&stop===null&&<NetExplorer board={pcb} index={net} focus={comp} onNet={inspectNet} onPart={i=>{setComp(i);view.current?.frame([i],0,pcb.components[i].bottom)}}/>}
         <section className="panel">
           <div className="panel-head"><h3>Board</h3>
             <label className="lab-open small">

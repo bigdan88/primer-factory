@@ -182,3 +182,10 @@ export function drop(b: Board, current = 2) {
   const r = b.routes[outputRoute(b)];
   return r ? current * 1000 * resistance(length(r), r.width, b.foil) : Infinity;
 }
+
+// Pad-centre area stays a geometry exercise even when the student reroutes
+// copper. Both alternatives use the student's stack, clearances and traces.
+export const originalLoop = loop(geometry(example(tasks[1])))!;
+export function placeInput(b: Board, compact: boolean) {
+  return complete(move(b, "C2", compact ? { x: 28, y: 23, rot: 1 } : { x: 20, y: 37, rot: 1 }));
+}
