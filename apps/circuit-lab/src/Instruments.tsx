@@ -1,3 +1,4 @@
+import { defaults } from "./parameters";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type Design, type Part, devices, caption } from "./model";
 import { type Result } from "./solver";
@@ -51,7 +52,27 @@ export type ToolProps = {
   elapsed: (t: number) => void;
 };
 export function patch({ d, change }: ToolProps, id: string, update: Partial<Part>) {
-  change({ ...d, parts: d.parts.map((p) => (p.id === id ? { ...p, ...update } : p)) });
+  change({
+    ...d,
+    parts: d.parts.map((p) => {
+      if (p.id !== id) return p;
+      if (p.advanced?.enabled) {
+        const { lossR, tolerance, ...rest } = update;
+        const other: Partial<Part> = rest;
+        const values = { ...p.advanced.values };
+        if ("lossR" in update && (p.k === "c" || p.k === "l")) {
+          // Package reset should preserve electrical settings.
+          if (lossR !== undefined) values.series = lossR;
+        } else if ("lossR" in update) other.lossR = lossR;
+        if (tolerance !== undefined) {
+          if (defaults[p.k].spread !== undefined) values.spread = tolerance;
+          else other.tolerance = tolerance;
+        }
+        return { ...p, ...other, advanced: { ...p.advanced, values } };
+      }
+      return { ...p, ...update };
+    }),
+  });
 }
 export function Pick({
   label,

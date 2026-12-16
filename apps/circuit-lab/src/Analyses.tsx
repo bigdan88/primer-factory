@@ -317,7 +317,7 @@ export function Thermal(props: ToolProps) {
             />
             {["l", "c"].includes(p.k) && (
               <Num
-                label="Loss R · Ω"
+                label={p.advanced?.enabled ? (p.k === "c" ? "ESR · Ω" : "Winding DCR · Ω") : "Loss R · Ω"}
                 min={0}
                 max={1e4}
                 v={params.lossR}
@@ -333,11 +333,15 @@ export function Thermal(props: ToolProps) {
             Restore package defaults
           </button>
           <p>
-            Each part heats independently with τ = θ × capacity. Average losses come from the scope window. Storage
-            parts use I²R with the loss resistance above, voltage sources use 0.05 Ω, and ideal current sources generate
-            no heat.
+            Each part heats independently with τ = θ × capacity. Average losses use the scope window. Basic storage
+            models estimate I²R from Loss R. Basic voltage sources use 0.05 Ω.
           </p>
-          <p>Illustrative defaults. Temperature and loss R do not feed back into the electrical solver.</p>
+          <p>
+            {p.advanced?.enabled
+              ? "Additional parameters are on. Electrical losses include the configured resistances. ESR and DCR edits here also change the circuit."
+              : "Loss R affects only this estimate. Enable Additional parameters on the schematic to simulate electrical losses."}{" "}
+            Temperature predictions do not feed back into the circuit.
+          </p>
           <button className="run" onClick={() => go("3D PCB")}>
             Show board temperatures
           </button>

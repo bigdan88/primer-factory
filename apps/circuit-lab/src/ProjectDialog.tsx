@@ -1,4 +1,4 @@
-import {labStorage} from "@primer/kit";
+import { labStorage } from "@primer/kit";
 import { useState, useRef, type ChangeEvent } from "react";
 import { type Design, devices, caption } from "./model";
 import { encodeShare, readFile, saveFile } from "./projects";
@@ -8,7 +8,7 @@ import { download } from "./Plot";
 const prefix = "circuit-lab:project:";
 function saved() {
   try {
-    return Array.from({length:labStorage.length},(_,i)=>labStorage.key(i)??'')
+    return Array.from({ length: labStorage.length }, (_, i) => labStorage.key(i) ?? "")
       .filter((k) => k.startsWith(prefix))
       .map((k) => k.slice(prefix.length))
       .sort();
@@ -16,7 +16,7 @@ function saved() {
     return [];
   }
 }
-export function Projects({ d, load }: { d: Design; load: (d: Design) => void }) {
+export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Design; load: (d: Design) => void }) {
   const modal = useRef<HTMLDialogElement>(null);
   const [mode, show] = useState<"Projects" | "Import SPICE">("Projects"),
     [msg, tell] = useState(""),
@@ -84,6 +84,7 @@ export function Projects({ d, load }: { d: Design; load: (d: Design) => void }) 
     });
   return (
     <div className="project-actions">
+      {extra}
       {(["Import SPICE", "Projects"] as const).map((x) => (
         <button
           key={x}
@@ -154,7 +155,7 @@ export function Projects({ d, load }: { d: Design; load: (d: Design) => void }) 
             </div>
             {link && <input readOnly aria-label="Share link" onFocus={(e) => e.target.select()} value={link} />}
             <p role="status">
-              {msg || "Links include the circuit, probes, tolerances and faults. No account required."}
+              {msg || "Links include the circuit, models, probes, tolerances and faults. No account required."}
             </p>
             <h3>Saved on this device</h3>
             {!names.length && <p>Your active circuit autosaves. Save named copies here to revisit them.</p>}

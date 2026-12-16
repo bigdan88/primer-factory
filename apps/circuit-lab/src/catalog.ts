@@ -1,0 +1,1092 @@
+import type { Kind, Part } from "./model.ts";
+import { keys, initialModel, resolve, type Values, type Field } from "./parameters.ts";
+
+const sources = {
+  indB: "https://www.coilcraft.com/getmedia/aee5a84a-474c-4ccb-9d99-e17757a0098a/rfb.pdf",
+  indC: "https://www.bourns.com/docs/Product-Datasheets/rlb.pdf",
+  powerR2: "https://yageogroup.com/content/datasheet/asset/file/yageo-sqp_nsp_datasheet",
+  R2K2alt: "https://yageogroup.com/component-documentation/download/specsheet/RC1206FR-072K2L",
+  R4K7: "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-074K7L",
+  R470R: "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07470RL",
+  R220R: "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07220RL",
+  R100K: "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100KL",
+  C47: "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E470B",
+  FC3: "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFC1H3R3",
+  RC1: "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100RL",
+  RC2: "https://yageogroup.com/component-documentation/download/specsheet/RC1206FR-071KL",
+  FR1B: "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E221B",
+  FR2B: "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E102B",
+  mlcc: "https://www.digikey.com/en/products/detail/murata-electronics/GRM188R71H104KA93D/587854",
+  L: "https://www.coilcraft.com/getmedia/febefb9b-60f9-4a2c-8525-9c396f34e363/mss1260.pdf",
+  AC: "https://www.hammfg.com/electronics/transformers/power/166.pdf",
+  DC2: "https://data.energizer.com/pdfs/522.pdf",
+  E91: "https://data.energizer.com/pdfs/E91NA0426.pdf",
+  lamp: "https://www.osram.com/ecat/Lamps%20with%20glass%20wedge%20bases-Signal%20lamps-Car%20lighting-Automotive/com/en/GPS01_1057061/ZMP_1285773/",
+  lamp2:
+    "https://www.osram.com/ecat/ORIGINAL%20-%20METAL%20BASE-Signal%20lamps-Motorcycle%20lighting-Automotive/in/en/GPS01_1057148/ZMP_1285824/",
+  sw: "https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+  sw2: "https://omronfs.omron.com/en_US/ecb/products/pdf/en-ss.pdf",
+  LM334: "https://www.ti.com/lit/ds/symlink/lm334.pdf",
+  LM317L: "https://www.ti.com/lit/ds/symlink/lm317l.pdf",
+  NE555: "https://www.ti.com/lit/ds/symlink/ne555.pdf",
+  TLC555: "https://www.ti.com/lit/ds/symlink/tlc555.pdf",
+  LM358: "https://www.ti.com/lit/ds/symlink/lm358.pdf",
+  UA741: "https://www.ti.com/lit/ds/symlink/ua741.pdf",
+  LM393: "https://www.ti.com/lit/ds/symlink/lm393.pdf",
+  TLV3201: "https://www.ti.com/lit/ds/symlink/tlv3201.pdf",
+  npn: "https://www.onsemi.com/download/data-sheet/pdf/2n3904-d.pdf",
+  bc1: "https://www.onsemi.com/download/data-sheet/pdf/bc550-d.pdf",
+  pnp: "https://www.onsemi.com/pdf/datasheet/2n3906-d.pdf",
+  bc2: "https://www.onsemi.com/pdf/datasheet/bc556b-d.pdf",
+  tip: "https://www.onsemi.com/pdf/datasheet/tip120-d.pdf",
+  nmos1: "https://www.onsemi.com/download/data-sheet/pdf/2n7000ta-d.pdf",
+  nmos3: "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf",
+  pmos1: "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf",
+  pm3: "https://www.aosmd.com/sites/default/files/res/datasheets/AO3401A.pdf",
+  nd1: "https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/LND150-LND250-N-Channel-Depletion-Mode-DMOS-FETs-Data-Sheet-20005454A.pdf",
+  nd2: "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/DN2540-Vertical-DMOS-FET-Data-Sheet-DS20006717.pdf",
+  jfn: "https://www.onsemi.com/download/data-sheet/pdf/j111-d.pdf",
+  jfp2: "https://www.nxp.com/docs/en/data-sheet/J174_175_176_177_CNV.pdf",
+  diode: "https://www.vishay.com/docs/88503/1n4001.pdf",
+  diode2: "https://www.vishay.com/docs/88516/1n5400.pdf",
+  signal: "https://www.vishay.com/docs/81857/1n4148.pdf",
+  signal3: "https://www.onsemi.com/download/data-sheet/pdf/1n914-d.pdf",
+  schottky: "https://www.vishay.com/docs/88525/1n5817.pdf",
+  zener: "https://www.vishay.com/docs/85604/bzx55.pdf",
+  z3: "https://www.onsemi.com/pdf/datasheet/1n4736at-d.pdf",
+  tvs: "https://www.littelfuse.com/assetdocs/tvs-diodes-smbj-series-datasheet?assetguid=ba555e99-a12d-4f72-a0b6-86b06c67171e",
+  photo: "https://www.vishay.com/docs/81521/bpw34.pdf",
+  led1: "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf",
+  led2: "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113SGD.pdf",
+  bridge: "https://www.vishay.com/docs/88571/dfm.pdf",
+  bridge2: "https://www.vishay.com/docs/98730/kbl10.pdf",
+  triac: "https://www.st.com/resource/en/datasheet/t1610.pdf",
+  triac3: "https://www.st.com/resource/en/datasheet/bta08.pdf",
+  RC3: "https://yageogroup.com/component-documentation/download/specsheet/RC0603FR-0710KL",
+  RC4: "https://yageogroup.com/component-documentation/download/specsheet/RC1206FR-07100RL",
+  rc5: "https://yageogroup.com/component-documentation/download/specsheet/RC0603FR-07330RL",
+  FR3: "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E471B",
+  FR4: "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFM1E471",
+  photo2: "https://www.vishay.com/docs/84679/temd5010.pdf",
+  led3: "https://www.kingbrightusa.com/images/catalog/spec/wp7113qbc-d.pdf",
+  smd: "https://www.vishay.com/docs/88751/ss32.pdf",
+} as const;
+
+// Numeric fields use editor units. Each reference distinguishes published
+// quantities from the additional assumptions in a teaching model.
+export type Profile = {
+  id: string;
+  maker: string;
+  housing: string;
+  source: string;
+  summary: string;
+  value?: number;
+  values: Values;
+  stated: Field[];
+  note: string;
+  mode: "part" | "equivalent" | "mirror";
+};
+const ti = "Texas Instruments",
+  on = "onsemi",
+  vs = "Vishay";
+function ref(
+  id: string,
+  maker: string,
+  housing: string,
+  doc: keyof typeof sources,
+  summary: string,
+  value: number | undefined,
+  values: Values,
+  stated: Field[],
+  note: string,
+  mode: Profile["mode"] = "part",
+): Profile {
+  return { id, maker, housing, source: sources[doc], summary, value, values, stated, note, mode };
+}
+function resistor(
+  id: string,
+  doc: keyof typeof sources,
+  ohms: number,
+  size: string,
+  volt: number,
+  power: number,
+  L: number,
+  C: number,
+) {
+  return ref(
+    id,
+    "Yageo",
+    size,
+    doc,
+    (ohms >= 1000 ? ohms / 1000 + " kΩ" : ohms + " Ω") + " · ±1% · " + power * 1000 + " mW",
+    ohms,
+    { tcr: 100, leadL: L, strayC: C, spread: 1, volt, power },
+    ["tcr", "spread", "volt", "power"],
+    "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+  );
+}
+function electrolytic(
+  id: string,
+  doc: keyof typeof sources,
+  uf: number,
+  impedance: number,
+  amp: number,
+  leak: number,
+  volt = 25,
+) {
+  return ref(
+    id,
+    "Panasonic",
+    "Radial",
+    doc,
+    uf + " µF · " + volt + " V · " + impedance + " mΩ max |Z|",
+    uf,
+    { series: impedance / 1000, leadL: 12, shunt: +(volt / leak).toPrecision(4), polar: 1, spread: 20, volt, amp },
+    ["polar", "spread", "volt", "amp"],
+    "Uses maximum impedance at 100 kHz as an ESR estimate. The ripple rating also applies at 100 kHz. Leakage resistance comes from " +
+      leak +
+      " µA max at " +
+      volt +
+      " V. ESL is estimated.",
+  );
+}
+function coil(id: string, uh: number, spread: number, dcr: number, sat: number, amp: number, srf: number) {
+  return ref(
+    id,
+    "Coilcraft",
+    "MSS1260",
+    "L",
+    uh + " µH · " + dcr + " mΩ · " + sat + " A sat",
+    uh * 1e-3,
+    { series: dcr * 1e-3, sat, strayC: +(1e6 / (4 * Math.PI ** 2 * srf * srf * uh)).toPrecision(3), spread, amp },
+    ["series", "sat", "satDrop", "spread", "amp"],
+    "Typical winding resistance. Saturation uses a 20% inductance drop and RMS current uses a 20 °C rise. Parallel C is fitted from " +
+      srf +
+      " MHz self-resonance.",
+  );
+}
+const secondary =
+  "Two-terminal secondary equivalent. Winding resistance is estimated. Keeps your circuit frequency and omits the primary, core and center tap. The reference is rated at 60 Hz.";
+const contact =
+  "One contact path only. Uses initial contact resistance and minimum insulation resistance. Capacitance is estimated. Bounce and arcing are omitted.";
+const timer =
+  "Equivalent clock with a fixed voltage swing and estimated output resistance. Keeps your set frequency. Timing components and supply pins are omitted.";
+const battery = "A fixed source plus resistance. Charge state, temperature and recovery are omitted.";
+const regulator =
+  "A two-terminal current equivalent with estimated output resistance. The compliance check only flags excess voltage. Dropout and current limiting are omitted.";
+const radialNote =
+  "Maximum DCR and 10% inductance drop. RMS current is specified for a 20 °C rise. Parallel capacitance is fitted from typical self-resonance.";
+const passive = {
+  r: [
+    resistor("RC0805FR-07100RL", "RC1", 100, "0805", 150, 0.125, 1, 0.15),
+    resistor("RC1206FR-07100RL", "RC4", 100, "1206", 200, 0.25, 1.5, 0.2),
+    ref(
+      "SQP500JB-100R",
+      "Yageo",
+      "Cement",
+      "powerR2",
+      "100 Ω · ±5% · 5 W",
+      100,
+      { tcr: 300, leadL: 300, strayC: 2, spread: 5, volt: 350, power: 5 },
+      ["spread", "volt", "power"],
+      "A 5 W series option for higher dissipation. Uses a positive 300 ppm/°C coefficient and assumed wirewound parasitics. Check derating and the actual construction.",
+    ),
+    resistor("RC0805FR-07220RL", "R220R", 220, "0805", 150, 0.125, 1, 0.15),
+    resistor("RC0805FR-07470RL", "R470R", 470, "0805", 150, 0.125, 1, 0.15),
+    resistor("RC1206FR-072K2L", "R2K2alt", 2200, "1206", 200, 0.25, 1.5, 0.2),
+    resistor("RC0805FR-074K7L", "R4K7", 4700, "0805", 150, 0.125, 1, 0.15),
+    resistor("RC0805FR-07100KL", "R100K", 100000, "0805", 150, 0.125, 1, 0.15),
+    resistor("RC0603FR-07330RL", "rc5", 330, "0603", 75, 0.1, 0.7, 0.1),
+    resistor("RC1206FR-071KL", "RC2", 1000, "1206", 200, 0.25, 1.5, 0.2),
+    resistor("RC0603FR-0710KL", "RC3", 10000, "0603", 75, 0.1, 0.7, 0.1),
+  ],
+  c: [
+    electrolytic("EEUFR1E471B", "FR3", 470, 43, 1.29, 117.5),
+    electrolytic("EEUFM1E471", "FR4", 470, 26, 1.79, 117.5),
+    electrolytic("EEUFR1E221B", "FR1B", 220, 56, 0.95, 55),
+    electrolytic("EEUFR1E102B", "FR2B", 1000, 20, 2.18, 250),
+    electrolytic("EEUFR1E470B", "C47", 47, 30, 0.28, 11.7),
+    electrolytic("EEUFC1H3R3", "FC3", 3.3, 1300, 0.065, 3, 50),
+    ref(
+      "GRM188R71H104KA93D",
+      "Murata",
+      "0603",
+      "mlcc",
+      "100 nF · 50 V · X7R",
+      0.1,
+      { polar: 0, series: 0.025, leadL: 0.7, shunt: 1000, spread: 10, volt: 50, amp: 0 },
+      ["spread", "volt", "polar"],
+      "Legacy ceramic listed by DigiKey. Loss, ESL and leakage are estimates. This model keeps capacitance fixed under DC bias.",
+    ),
+  ],
+  l: [
+    ref(
+      "RFB0807-103L",
+      "Coilcraft",
+      "Radial",
+      "indB",
+      "10 mH · 34 Ω · 100 mA sat",
+      10,
+      { series: 34, sat: 0.1, satDrop: 10, strayC: 5.17, amp: 0.1, spread: 10 },
+      ["series", "sat", "satDrop", "amp", "spread"],
+      radialNote,
+    ),
+    ref(
+      "RFB0810-103L",
+      "Coilcraft",
+      "Radial",
+      "indB",
+      "10 mH · 21 Ω · 130 mA sat",
+      10,
+      { series: 21, sat: 0.13, satDrop: 10, strayC: 7.04, amp: 0.12, spread: 10 },
+      ["series", "sat", "satDrop", "amp", "spread"],
+      radialNote,
+    ),
+    ref(
+      "RLB0812-473KL",
+      "Bourns",
+      "Radial",
+      "indC",
+      "47 mH · 162 Ω · 16 mA DC",
+      47,
+      { series: 162, sat: 0, strayC: 53.9, amp: 0.016, spread: 10 },
+      ["series", "spread"],
+      "Maximum DCR and a capacitance estimate from the 100 kHz minimum self-resonance. Saturation is disabled. The RMS check uses the DC rating as an approximate guide.",
+    ),
+    coil("MSS1260-104MLD", 100, 20, 139, 2.16, 1.5, 7.8),
+    coil("MSS1260-154KLD", 150, 10, 209, 1.8, 1.2, 6.4),
+    coil("MSS1260-105KLD", 1000, 10, 1295, 0.69, 0.48, 2.4),
+  ],
+  ac: [
+    ref(
+      "166F12",
+      "Hammond",
+      "Center tap",
+      "AC",
+      "12.6 V RMS · 300 mA",
+      12.6,
+      { series: 4.2, amp: 0.3 },
+      ["amp"],
+      secondary,
+      "equivalent",
+    ),
+    ref(
+      "166G6",
+      "Hammond",
+      "Center tap",
+      "AC",
+      "6.3 V RMS · 600 mA",
+      6.3,
+      { series: 1.05, amp: 0.6 },
+      ["amp"],
+      secondary,
+      "equivalent",
+    ),
+  ],
+  dc: [
+    ref(
+      "E91",
+      "Energizer",
+      "AA",
+      "E91",
+      "1.5 V · 150–300 mΩ fresh",
+      1.5,
+      { series: 0.225, amp: 0 },
+      [],
+      battery + " Uses the midpoint of the fresh resistance range.",
+    ),
+    ref(
+      "522",
+      "Energizer",
+      "9 V",
+      "DC2",
+      "9 V · alkaline",
+      9,
+      { series: 1.7, amp: 0 },
+      [],
+      battery + " The 1.7 Ω value is a modeling assumption.",
+    ),
+  ],
+  current: [
+    ref(
+      "LM334",
+      ti,
+      "Set resistor",
+      "LM334",
+      "1 mA setup · 1–40 V",
+      1,
+      { shunt: 10, tcr: 3300, volt: 40, amp: 0.01 },
+      ["volt", "amp", "tcr"],
+      regulator + " Single resistor configuration, +0.33%/°C.",
+      "equivalent",
+    ),
+    ref(
+      "LM317L",
+      ti,
+      "Set resistor",
+      "LM317L",
+      "20 mA setup · 100 mA max",
+      20,
+      { shunt: 0.3, tcr: 100, volt: 37, amp: 0.1 },
+      ["volt", "amp"],
+      regulator + " Uses the 37 V version and an illustrative temperature coefficient.",
+      "equivalent",
+    ),
+  ],
+  pulse: [
+    ref(
+      "NE555",
+      ti,
+      "Bipolar timer",
+      "NE555",
+      "5 V setup · 100 ns edges",
+      3.5,
+      { low: 0.1, series: 15, duty: 55, delay: 0, rise: 0.1, fall: 0.1, amp: 0.2 },
+      ["amp"],
+      timer + " The ramps approximate typical 20–80% times with a 15 pF load.",
+      "equivalent",
+    ),
+    ref(
+      "TLC555",
+      ti,
+      "CMOS timer",
+      "TLC555",
+      "5 V setup · CMOS output",
+      5,
+      { low: 0, series: 70, duty: 55, delay: 0, rise: 0.02, fall: 0.02, amp: 0.01 },
+      [],
+      timer + " Assumed edge times. The check uses typical 10 mA sourcing for either direction. Sinking is stronger.",
+      "equivalent",
+    ),
+  ],
+  lamp: [
+    ref(
+      "2825",
+      "OSRAM",
+      "W5W",
+      "lamp",
+      "12 V · 5 W",
+      28.8,
+      { cold: 10, tau: 35, lampW: 5, volt: 12 },
+      ["lampW", "volt"],
+      "Hot resistance from rated V²/P. Cold resistance and heating time are estimates. Choose Startup for inrush.",
+    ),
+    ref(
+      "7506",
+      "OSRAM",
+      "P21W",
+      "lamp2",
+      "12 V · 21 W",
+      6.857,
+      { cold: 8, tau: 55, lampW: 21, volt: 12 },
+      ["lampW", "volt"],
+      "Hot resistance from rated V²/P. Cold resistance and heating time are estimates. Choose Startup for inrush.",
+    ),
+  ],
+  sw: [
+    ref(
+      "B3F-1000",
+      "Omron",
+      "Tactile",
+      "sw",
+      "24 V DC · 50 mA · 100 mΩ",
+      undefined,
+      { series: 0.1, shunt: 100, strayC: 2, volt: 24, amp: 0.05 },
+      ["series", "shunt", "volt", "amp"],
+      contact,
+    ),
+    ref(
+      "SS-5GL",
+      "Omron",
+      "Lever",
+      "sw2",
+      "5 A class · COM to NO",
+      undefined,
+      { series: 0.05, shunt: 100, strayC: 5, volt: 0, amp: 5 },
+      ["series", "shunt"],
+      contact + " The current check is illustrative. Contact ratings depend on voltage and load type.",
+    ),
+  ],
+};
+const opNote =
+  "Single-channel, dominant-pole approximation. Headroom and output resistance are estimates. Input common-mode limits, compensation networks and output current limiting are omitted.";
+const small =
+  "Fixed β and a two-region saturation fit. The base and saturation resistances are estimates. Capacitance is held constant.";
+function pair(id: string, volt: number, pnp = false) {
+  return ref(
+    id,
+    on,
+    "TO-220",
+    "tip",
+    volt + " V · 5 A · Darlington",
+    2500,
+    { vbe: 1.22, rb: 150, vsat: 0.8, series: 0.36, cin: 500, cfb: pnp ? 300 : 200, volt, amp: 5, power: 2 },
+    ["cfb", "volt", "amp", "power"],
+    "Typical β at 4 A, maximum output capacitance and 25 °C ambient power. The two junctions share a fitted knee. The internal bleeder network is omitted.",
+  );
+}
+const fetNote =
+  "The channel fit uses maximum on-resistance and a representative threshold. Capacitances are frozen at one bias, with Cgd = Crss, Cgs = Ciss − Crss and Cds = Coss − Crss. Body diode parameters are estimates.";
+const powerFet: Field[] = ["series", "drive", "cfb", "volt", "amp", "gateMax"];
+const depNote =
+  "Typical on-resistance at zero gate bias, midpoint cutoff and fixed capacitances. Fits low-current resistance. Accuracy drops in saturation. Current check uses the TO-92 DC value.";
+const low: Values = {
+  series: 850,
+  drive: 0,
+  bodyV: 0.8,
+  bodyR: 10,
+  cin: 7,
+  cfb: 0.5,
+  strayC: 1.5,
+  volt: 500,
+  amp: 0.03,
+  gateMax: 20,
+};
+const high: Values = {
+  series: 17,
+  drive: 0,
+  bodyV: 0.8,
+  bodyR: 0.9,
+  cin: 199,
+  cfb: 1,
+  strayC: 11,
+  volt: 400,
+  amp: 0.12,
+  gateMax: 20,
+};
+const jfNote =
+  "The square law uses one cutoff and one IDSS from a broad production range. Gate junction resistance is estimated and capacitances are held constant.";
+const pwmNote =
+  "Two-terminal equivalent with ideal gate timing. Uses maximum on-resistance at 10 V gate drive and typical output capacitance. The body diode and off resistance are estimated. Duty and frequency are unchanged.";
+const semis = {
+  opamp: [
+    ref(
+      "LM358",
+      ti,
+      "Dual",
+      "LM358",
+      "0.7 MHz · 3–30 V",
+      100000,
+      { gbw: 0.7, slew: 0.3, vos: 2, series: 15, hi: 1.5, lo: 0.02, iq: 0.35, bias: -20, minSupply: 3, volt: 30 },
+      ["gbw", "iq", "bias", "minSupply", "volt"],
+      opNote + " Uses a typical-scale offset and an illustrative open-loop gain.",
+    ),
+    ref(
+      "LM358B",
+      ti,
+      "Dual",
+      "LM358",
+      "1.2 MHz · 0.5 V/µs · 3–36 V",
+      100000,
+      { gbw: 1.2, slew: 0.5, vos: 0.3, series: 12, hi: 1.4, lo: 0.02, iq: 0.3, bias: -10, minSupply: 3, volt: 36 },
+      ["gbw", "slew", "iq", "bias", "minSupply", "volt"],
+      opNote,
+    ),
+    ref(
+      "UA741",
+      ti,
+      "Single",
+      "UA741",
+      "0.5 V/µs · ±5 to ±15 V",
+      100000,
+      { gbw: 1, slew: 0.5, vos: 0.3, series: 25, hi: 2, lo: 2, iq: 0.13, bias: 0.01, minSupply: 10, volt: 30 },
+      ["slew", "vos", "iq", "bias", "minSupply", "volt"],
+      opNote + " Supply limits are the full span. Use split supplies for a bipolar signal.",
+    ),
+  ],
+  comparator: [
+    ref(
+      "LM393",
+      ti,
+      "Open collector",
+      "LM393",
+      "1.3 µs · 2–30 V",
+      2,
+      { oc: 1, series: 30, lo: 0.08, hi: 0, hyst: 0, delayNs: 1300, iq: 0.5, bias: -25, volt: 30, minSupply: 2 },
+      ["oc", "delayNs", "bias", "volt", "minSupply"],
+      "Add a pull-up resistor from OUT to a positive supply. High is an open output. Typical response time is used as a fixed delay. Low-state resistance, bias split and offset are approximate.",
+    ),
+    ref(
+      "TLV3201",
+      ti,
+      "Push-pull",
+      "TLV3201",
+      "40 ns · 2.7–5.5 V",
+      1,
+      { oc: 0, series: 30, lo: 0.055, hi: 0, hyst: 1.2, delayNs: 40, iq: 0.04, bias: 0.001, volt: 5.5, minSupply: 2.7 },
+      ["oc", "hyst", "delayNs", "iq", "bias", "volt", "minSupply"],
+      "Drives both high and low. The output fit approximates the voltage drop at 4 mA. Hysteresis is centered on the offset. The delay is fixed.",
+    ),
+  ],
+  npn: [
+    ref(
+      "2N3904",
+      on,
+      "TO-92",
+      "npn",
+      "40 V · 200 mA · general purpose",
+      200,
+      { vbe: 0.67, rb: 45, vsat: 0.08, series: 1.5, cin: 8, cfb: 4, volt: 40, amp: 0.2, power: 0.625 },
+      ["cin", "cfb", "volt", "amp", "power"],
+      "Midpoint of β = 100–300 at 10 mA. " + small,
+    ),
+    ref(
+      "BC547B",
+      on,
+      "TO-92",
+      "bc1",
+      "45 V · 100 mA · gain group B",
+      300,
+      { vbe: 0.66, rb: 55, vsat: 0.075, series: 1.25, cin: 9, cfb: 3.5, volt: 45, amp: 0.1, power: 0.5 },
+      ["cin", "cfb", "volt", "amp", "power"],
+      "Representative β in the 200–450 range at 2 mA. " + small,
+    ),
+  ],
+  pnp: [
+    ref(
+      "2N3906",
+      on,
+      "TO-92",
+      "pnp",
+      "40 V · 200 mA · general purpose",
+      200,
+      { vbe: 0.66, rb: 50, vsat: 0.12, series: 2.5, cin: 10, cfb: 4.5, volt: 40, amp: 0.2, power: 0.625 },
+      ["cin", "cfb", "volt", "amp", "power"],
+      "Midpoint of β = 100–300 at 10 mA. " + small,
+    ),
+    ref(
+      "BC557B",
+      on,
+      "TO-92",
+      "bc2",
+      "45 V · 100 mA · gain group B",
+      300,
+      { vbe: 0.65, rb: 60, vsat: 0.08, series: 1.8, cin: 10, cfb: 3, volt: 45, amp: 0.1, power: 0.625 },
+      ["cfb", "volt", "amp", "power"],
+      small + " Input capacitance is estimated.",
+    ),
+  ],
+  dnpn: [pair("TIP120", 60), pair("TIP122", 100)],
+  dpnp: [pair("TIP125", 60, true), pair("TIP127", 100, true)],
+  nmos: [
+    ref(
+      "2N7000TA",
+      on,
+      "TO-92",
+      "nmos1",
+      "60 V · 5 Ω at 10 V",
+      1.7,
+      { series: 5, drive: 10, bodyV: 0.75, bodyR: 1.3, cin: 27, cfb: 3, strayC: 9, volt: 60, amp: 0.2, gateMax: 30 },
+      powerFet,
+      fetNote,
+    ),
+    ref(
+      "IRLZ44N",
+      "Infineon",
+      "TO-220",
+      "nmos3",
+      "55 V · 22 mΩ at 10 V",
+      1.5,
+      {
+        series: 0.022,
+        drive: 10,
+        bodyV: 0.7,
+        bodyR: 0.02,
+        cin: 1550,
+        cfb: 150,
+        strayC: 250,
+        volt: 55,
+        amp: 47,
+        gateMax: 16,
+      },
+      powerFet,
+      fetNote + " The 47 A limit assumes a 25 °C case.",
+    ),
+  ],
+  pmos: [
+    ref(
+      "IRF9540N",
+      "Infineon",
+      "TO-220",
+      "pmos1",
+      "−100 V · 117 mΩ at −10 V",
+      -3,
+      {
+        series: 0.117,
+        drive: 10,
+        bodyV: 0.7,
+        bodyR: 0.05,
+        cin: 1060,
+        cfb: 240,
+        strayC: 160,
+        volt: 100,
+        amp: 23,
+        gateMax: 20,
+      },
+      powerFet,
+      fetNote + " The 23 A limit assumes a 25 °C case.",
+    ),
+    ref(
+      "AO3401A",
+      "AOS",
+      "SOT-23",
+      "pm3",
+      "−30 V · 60 mΩ at −4.5 V",
+      -0.9,
+      {
+        series: 0.06,
+        drive: 4.5,
+        bodyV: 0.68,
+        bodyR: 0.08,
+        cin: 590,
+        cfb: 55,
+        strayC: 25,
+        volt: 30,
+        amp: 4,
+        gateMax: 12,
+      },
+      powerFet,
+      fetNote + " The 4 A reference is for −10 V drive.",
+    ),
+  ],
+  ndmos: [
+    ref("LND150", "Microchip", "TO-92", "nd1", "500 V · 850 Ω at 0 V", -2, low, powerFet, depNote),
+    ref("DN2540", "Microchip", "TO-92", "nd2", "400 V · 17 Ω at 0 V", -2.5, high, powerFet, depNote),
+  ],
+  pdmos: [
+    ref(
+      "P mirror · signal",
+      "Teaching model",
+      "Illustration",
+      "nd1",
+      "500 V · high resistance",
+      2,
+      low,
+      [],
+      "Polarity-reversed LND150 model. The linked reference is N-channel. This is a hypothetical P-channel device with no orderable part number.",
+      "mirror",
+    ),
+    ref(
+      "P mirror · power",
+      "Teaching model",
+      "Illustration",
+      "nd2",
+      "400 V · low resistance",
+      2.5,
+      high,
+      [],
+      "Polarity-reversed DN2540 model. The linked reference is N-channel. This is a hypothetical P-channel device with no orderable part number.",
+      "mirror",
+    ),
+  ],
+  njfet: [
+    ref(
+      "J111",
+      on,
+      "TO-92",
+      "jfn",
+      "−3 to −10 V cutoff",
+      -6,
+      { idss: 40, cin: 5, cfb: 5, forward: 0.68, rb: 15, volt: 0, gateMax: 35, power: 0.35 },
+      ["cin", "cfb", "gateMax", "power"],
+      "IDSS is at least 20 mA. " + jfNote,
+    ),
+    ref(
+      "J112",
+      on,
+      "TO-92",
+      "jfn",
+      "−1 to −5 V cutoff",
+      -3,
+      { idss: 15, cin: 5, cfb: 5, forward: 0.68, rb: 15, volt: 0, gateMax: 35, power: 0.35 },
+      ["cin", "cfb", "gateMax", "power"],
+      "IDSS is at least 5 mA. " + jfNote,
+    ),
+  ],
+  pjfet: [
+    ref(
+      "J174",
+      "Philips",
+      "TO-92",
+      "jfp2",
+      "5–10 V cutoff · 20–135 mA IDSS",
+      7,
+      { idss: 50, cin: 4, cfb: 4, forward: 0.68, rb: 15, volt: 30, gateMax: 30, power: 0.4 },
+      ["cfb", "volt", "gateMax", "power"],
+      jfNote,
+    ),
+    ref(
+      "J175",
+      "Philips",
+      "TO-92",
+      "jfp2",
+      "3–6 V cutoff · 7–70 mA IDSS",
+      4,
+      { idss: 25, cin: 4, cfb: 4, forward: 0.68, rb: 15, volt: 30, gateMax: 30, power: 0.4 },
+      ["cfb", "volt", "gateMax", "power"],
+      jfNote,
+    ),
+  ],
+  pwm: [
+    ref(
+      "2N7000TA",
+      on,
+      "Driven MOSFET",
+      "nmos1",
+      "5 Ω · 60 V · 12 pF",
+      undefined,
+      { series: 5, bodyV: 0.75, bodyR: 1.3, strayC: 12, shunt: 50, amp: 0.2, volt: 60 },
+      ["series", "strayC", "amp", "volt"],
+      pwmNote,
+      "equivalent",
+    ),
+    ref(
+      "IRLZ44N",
+      "Infineon",
+      "Driven MOSFET",
+      "nmos3",
+      "22 mΩ · 55 V · 400 pF",
+      undefined,
+      { series: 0.022, bodyV: 0.7, bodyR: 0.02, strayC: 400, shunt: 5, amp: 47, volt: 55 },
+      ["series", "strayC", "amp", "volt"],
+      pwmNote + " The 47 A limit assumes a 25 °C case.",
+      "equivalent",
+    ),
+  ],
+};
+const rectNote =
+  "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted.";
+const rect: Field[] = ["strayC", "reference", "volt", "amp"];
+const photoNote =
+  "Dark current at 10 V reverse bias. The current setting represents incident light. Forward conduction and shunt resistance are estimates.";
+const ledNote =
+  "Typical forward voltage at the stated test current. The linear slope and leakage are estimates. The check compares peak current with the DC rating.";
+const triacNote =
+  "Uses a 125 °C on-state fit and 25 °C holding current limit. The external gate uses voltage only and ignores trigger current and quadrants. Automatic mode applies a short pulse.";
+const triacFields: Field[] = ["trigger", "series", "hold", "knee", "volt", "amp"];
+const zenerNote =
+  "Reverse slope uses the maximum small-signal impedance at the test current. The actual curve softens toward the knee. Capacitance, forward drop and leakage are estimates.";
+const tvsNote =
+  "Minimum breakdown at the test current. A constant slope approximates the clamp point. Stand-off is a normal operating limit. Pulse heating, peak power and failure are omitted.";
+const junctions = {
+  diode: [
+    ref(
+      "1N4007",
+      vs,
+      "DO-41",
+      "diode",
+      "1 A · 1000 V · 1.1 V at 1 A",
+      1.1,
+      { series: 0.4, reference: 1000, strayC: 15, shunt: 200, volt: 1000, amp: 1 },
+      rect,
+      rectNote,
+    ),
+    ref(
+      "1N4001",
+      vs,
+      "DO-41",
+      "diode",
+      "1 A · 50 V · 1.1 V at 1 A",
+      1.1,
+      { series: 0.4, reference: 1000, strayC: 15, shunt: 10, volt: 50, amp: 1 },
+      rect,
+      rectNote,
+    ),
+    ref(
+      "1N5408",
+      vs,
+      "DO-201AD",
+      "diode2",
+      "3 A · 1000 V · 1.2 V at 3 A",
+      1.2,
+      { series: 0.17, reference: 3000, strayC: 30, shunt: 100, volt: 1000, amp: 3 },
+      rect,
+      rectNote,
+    ),
+  ],
+  signal: [
+    ref(
+      "1N4148",
+      vs,
+      "DO-35",
+      "signal",
+      "100 V · 150 mA average",
+      0.72,
+      { series: 5, reference: 10, strayC: 4, shunt: 800, volt: 100, amp: 0.15 },
+      rect,
+      "Uses an estimated 0.72 V at 10 mA, below the 1 V maximum. Fitted slope and leakage. Reverse recovery is omitted.",
+    ),
+    ref(
+      "1N914",
+      on,
+      "DO-35",
+      "signal3",
+      "100 V · 200 mA average",
+      0.7,
+      { series: 6, reference: 10, strayC: 4, shunt: 800, volt: 100, amp: 0.2 },
+      rect,
+      "Uses an estimated 0.70 V at 10 mA, below the 1 V maximum. Fitted slope and leakage. Reverse recovery is omitted.",
+    ),
+  ],
+  schottky: [
+    ref(
+      "1N5817",
+      vs,
+      "DO-41",
+      "schottky",
+      "1 A · 20 V · 0.45 V at 1 A",
+      0.45,
+      { series: 0.19, reference: 1000, strayC: 125, shunt: 0.1, volt: 20, amp: 1 },
+      ["reference", "volt", "amp"],
+      rectNote,
+    ),
+    ref(
+      "1N5819",
+      vs,
+      "DO-41",
+      "schottky",
+      "1 A · 40 V · 0.60 V at 1 A",
+      0.6,
+      { series: 0.26, reference: 1000, strayC: 110, shunt: 0.2, volt: 40, amp: 1 },
+      ["reference", "volt", "amp"],
+      rectNote,
+    ),
+    ref(
+      "SS34",
+      vs,
+      "SMC",
+      "smd",
+      "3 A · 40 V · 0.50 V at 3 A",
+      0.5,
+      { series: 0.08, reference: 3000, strayC: 300, shunt: 0.08, volt: 40, amp: 3 },
+      ["reference", "volt", "amp"],
+      rectNote + " Capacitance is estimated.",
+    ),
+  ],
+  bridge: [
+    ref(
+      "DF02M",
+      vs,
+      "DFM",
+      "bridge",
+      "1 A · 200 V · 1.1 V per diode",
+      1.1,
+      { series: 0.4, reference: 1000, strayC: 25, shunt: 40, volt: 200, amp: 1 },
+      rect,
+      rectNote + " Two junctions conduct in series.",
+    ),
+    ref(
+      "DF10M",
+      vs,
+      "DFM",
+      "bridge",
+      "1 A · 1000 V · 1.1 V per diode",
+      1.1,
+      { series: 0.4, reference: 1000, strayC: 25, shunt: 200, volt: 1000, amp: 1 },
+      rect,
+      rectNote + " Two junctions conduct in series.",
+    ),
+    ref(
+      "KBL04",
+      vs,
+      "KBL",
+      "bridge2",
+      "4 A · 400 V · 0.89 V at 4 A",
+      0.89,
+      { series: 0.06, reference: 4000, strayC: 55, shunt: 80, volt: 400, amp: 4 },
+      ["reference", "volt", "amp"],
+      "Each junction uses a representative 4 A drop and an estimated slope, capacitance and leakage. Two junctions conduct in series.",
+    ),
+  ],
+  led: [
+    ref(
+      "WP7113ID",
+      "Kingbright",
+      "5 mm red",
+      "led1",
+      "Red · 1.9 V at 10 mA",
+      1.9,
+      { reference: 10, series: 12, strayC: 30, shunt: 100, volt: 5, amp: 0.03 },
+      ["reference", "volt", "amp"],
+      ledNote,
+    ),
+    ref(
+      "WP7113SGD",
+      "Kingbright",
+      "5 mm green",
+      "led2",
+      "Green · 2.2 V at 20 mA",
+      2.2,
+      { reference: 20, series: 10, strayC: 15, shunt: 100, volt: 5, amp: 0.025 },
+      rect,
+      ledNote,
+    ),
+    ref(
+      "WP7113QBC/D",
+      "Kingbright",
+      "5 mm blue",
+      "led3",
+      "Blue · 3.3 V at 20 mA",
+      3.3,
+      { reference: 20, series: 14, strayC: 40, shunt: 100, volt: 5, amp: 0.03 },
+      ["reference", "volt", "amp"],
+      ledNote,
+    ),
+  ],
+  zener: [
+    ref(
+      "1N4733A",
+      on,
+      "DO-41",
+      "z3",
+      "5.1 V at 49 mA · 1 W",
+      5.1,
+      { reverse: 7, reference: 49, forward: 0.7, series: 0.3, strayC: 200, shunt: 1, power: 1 },
+      ["reverse", "reference", "power"],
+      zenerNote,
+    ),
+    ref(
+      "1N4742A",
+      on,
+      "DO-41",
+      "z3",
+      "12 V at 21 mA · 1 W",
+      12,
+      { reverse: 9, reference: 21, forward: 0.7, series: 0.3, strayC: 80, shunt: 10, power: 1 },
+      ["reverse", "reference", "power"],
+      zenerNote,
+    ),
+    ref(
+      "BZX55C3V3",
+      vs,
+      "DO-35",
+      "zener",
+      "3.3 V at 5 mA · 500 mW",
+      3.3,
+      { reverse: 85, reference: 5, forward: 0.7, series: 0.6, strayC: 150, shunt: 1, power: 0.5 },
+      ["reverse", "reference", "power"],
+      zenerNote,
+    ),
+    ref(
+      "BZX55C5V1",
+      vs,
+      "DO-35",
+      "zener",
+      "5.1 V at 5 mA · 500 mW",
+      5.1,
+      { reverse: 35, reference: 5, forward: 0.7, series: 0.6, strayC: 100, shunt: 10, power: 0.5 },
+      ["reverse", "reference", "power"],
+      zenerNote,
+    ),
+  ],
+  tvs: [
+    ref(
+      "SMBJ5.0CA",
+      "Littelfuse",
+      "SMB",
+      "tvs",
+      "5 V stand-off · 6.4 V breakdown",
+      6.4,
+      { reverse: 0.043, reference: 10, strayC: 2000, shunt: 0.1, volt: 5 },
+      ["reference", "volt"],
+      tvsNote,
+    ),
+    ref(
+      "SMBJ12CA",
+      "Littelfuse",
+      "SMB",
+      "tvs",
+      "12 V stand-off · 13.3 V breakdown",
+      13.3,
+      { reverse: 0.219, reference: 1, strayC: 800, shunt: 12, volt: 12 },
+      ["reference", "volt"],
+      tvsNote,
+    ),
+  ],
+  photo: [
+    ref(
+      "BPW34",
+      vs,
+      "Through hole",
+      "photo",
+      "70 pF at 0 V · 2 nA dark",
+      undefined,
+      { dark: 2, strayC: 70, shunt: 10000, forward: 0.7, series: 5, volt: 60, power: 0.215 },
+      ["dark", "strayC", "volt", "power"],
+      photoNote + " Uses typical zero-bias capacitance.",
+    ),
+    ref(
+      "TEMD5010X01",
+      vs,
+      "SMD",
+      "photo2",
+      "25 pF at 3 V · 2 nA dark",
+      undefined,
+      { dark: 2, strayC: 25, shunt: 10000, forward: 0.7, series: 6, volt: 60, power: 0.215 },
+      ["dark", "strayC", "volt", "power"],
+      photoNote + " Uses typical capacitance at 3 V reverse bias. At zero bias the same device is typically 70 pF.",
+    ),
+  ],
+  triac: [
+    ref(
+      "BTA08-600SW",
+      "ST",
+      "TO-220AB",
+      "triac3",
+      "8 A RMS · 600 V · 15 mA hold",
+      undefined,
+      { knee: 0.85, series: 0.05, trigger: 1.2, hold: 15, shunt: 60, volt: 600, amp: 8 },
+      triacFields,
+      triacNote,
+    ),
+    ref(
+      "BTA16-600B",
+      "ST",
+      "TO-220AB",
+      "triac",
+      "16 A RMS · 600 V · 50 mA hold",
+      undefined,
+      { knee: 0.85, series: 0.025, trigger: 1.3, hold: 50, shunt: 60, volt: 600, amp: 16 },
+      triacFields,
+      triacNote,
+    ),
+    ref(
+      "BTA16-600SW",
+      "ST",
+      "TO-220AB",
+      "triac",
+      "16 A RMS · 600 V · 15 mA hold",
+      undefined,
+      { knee: 0.85, series: 0.025, trigger: 1.3, hold: 15, shunt: 60, volt: 600, amp: 16 },
+      triacFields,
+      triacNote,
+    ),
+  ],
+};
+export const catalog: Record<Kind, Profile[]> = { ...passive, ...semis, ...junctions };
+export function profileOf(p: Part) {
+  return catalog[p.k].find((c) => c.id === p.advanced?.preset);
+}
+export function choose(p: Part, selection?: Profile): Part {
+  const model = initialModel(p);
+  if (!selection) return { ...p, advanced: model };
+  return {
+    ...p,
+    v: selection.value ?? p.v,
+    advanced: { ...model, preset: selection.id, values: { ...model.values, ...selection.values } },
+  };
+}
+export function modified(p: Part) {
+  const preset = profileOf(p);
+  if (!preset) return false;
+  const r = resolve({ ...p, advanced: { ...p.advanced!, enabled: true } })!;
+  const expected = choose(p, preset);
+  const params = resolve(expected)!;
+  return expected.v !== p.v || keys(p.k).some((k) => r[k] !== params[k]);
+}
+export function modelName(p: Part) {
+  if (!p.advanced?.enabled) return "Basic";
+  if (p.advanced.nickname) return "My preset · " + p.advanced.nickname;
+  const preset = profileOf(p);
+  return preset ? preset.id + (modified(p) ? " · edited" : "") : "Custom";
+}

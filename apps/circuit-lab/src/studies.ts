@@ -1,3 +1,4 @@
+import { resolve } from "./parameters.ts";
 import { type Design, type Part, devices } from "./model.ts";
 import { mean, rms, span, watts, type Result, type Trace } from "./solver.ts";
 import { limits } from "./projects.ts";
@@ -36,7 +37,7 @@ export function thermalDefaults(p: Part) {
     theta: p.theta ?? (p.k === "bridge" ? 32 : storage ? 45 : 65),
     capacity: p.heatCapacity ?? (storage ? 3 : 1.5),
     limit: p.tempLimit ?? (p.k === "c" ? 85 : 125),
-    lossR: p.lossR ?? (p.k === "l" ? 0.15 : 0.08),
+    lossR: resolve(p)?.series ?? p.lossR ?? (p.k === "l" ? 0.15 : 0.08),
   };
 }
 export function temperatures(d: Design, result: Result, ambient: number, seconds: number) {
@@ -46,7 +47,8 @@ export function temperatures(d: Design, result: Result, ambient: number, seconds
       if (!t) return;
       const { theta, capacity, limit, lossR } = thermalDefaults(p);
       let loss = 0;
-      if (pinKeys(p).length > 2) {
+      if (result.losses?.[p.id] !== undefined) loss = result.losses[p.id];
+      else if (pinKeys(p).length > 2) {
         // Include every terminal, including base and supply currents.
         loss = pinKeys(p).reduce((total, key) => total + watts(result.terminals[key]), 0);
       } else if (p.fault) loss = watts(t);
@@ -67,6 +69,8 @@ export function temperatures(d: Design, result: Result, ambient: number, seconds
 }
 export function tolerance(p: Part) {
   if (p.fault || p.k === "sw") return 0;
+  const extra = resolve(p);
+  if (extra && ["r", "l", "c"].includes(p.k)) return extra.spread;
   return (
     p.tolerance ??
     ({ r: 5, c: 10, l: 10, lamp: 5, diode: 5, led: 5, bridge: 5 } as Partial<Record<Part["k"], number>>)[p.k] ??

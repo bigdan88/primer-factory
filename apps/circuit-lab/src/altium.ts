@@ -1,3 +1,4 @@
+import { profileOf, modified } from "./catalog.ts";
 import * as CFB from "cfb";
 import {
   isAmp,
@@ -411,6 +412,20 @@ function symbol(
   parameter("Designator", p.id, 0);
   parameter("Comment", caption(p), 14);
   if (["ac", "pulse", "pwm"].includes(k)) parameter("Frequency", p.hz + " Hz", 28, true);
+  if (p.advanced?.enabled) {
+    const ref = profileOf(p);
+    const exact = ref?.mode === "part" && !modified(p) && !p.fault;
+    if (ref && exact) {
+      parameter("Manufacturer", ref.maker, 42, true);
+      parameter("Manufacturer Part Number", ref.id, 56, true);
+    }
+    parameter(
+      "Lab Model",
+      ref ? (ref.mode === "mirror" ? "Hypothetical P-channel" : ref.id + (exact ? "" : " (reference only)")) : "Custom",
+      70,
+      true,
+    );
+  }
   put(44, { OwnerIndex: owner });
 }
 

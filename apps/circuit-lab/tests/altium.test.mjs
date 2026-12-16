@@ -1,3 +1,6 @@
+import { choose, catalog } from "../src/catalog.ts";
+import { editValue } from "../src/modelReport.ts";
+import { toggle } from "../src/parameters.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import * as CFB from "cfb";
@@ -163,4 +166,19 @@ test("Altium comments and hidden frequency keep edited values", () => {
     ["10.5 uF", "36 %"],
   );
   assert.equal(rec.find((r) => r.Name === "Frequency").Text, "2800 Hz");
+});
+test("Altium only receives manufacturer fields for active, unmodified part references", () => {
+  const sample = library.find((d) => d.name === "Full-wave power supply");
+  const full = sample.parts.map((p) => choose(p, catalog[p.k][0]));
+  const read = (parts) =>
+    records(exportSchDoc({ ...sample, parts }).bytes)
+      .filter((o) => o.Name === "Manufacturer Part Number")
+      .map((o) => o.Text);
+  const expected = full.filter((p) => p.k !== "ac").map((p) => p.advanced.preset);
+  assert.deepEqual(read(full), expected);
+  assert.deepEqual(read(full.map((p) => toggle(p, false))), []);
+  assert.deepEqual(
+    read(full.map((p) => (p.k === "c" ? editValue(p, "series", 5) : p))),
+    expected.filter((id) => id !== full.find((p) => p.k === "c").advanced.preset),
+  );
 });

@@ -1,3 +1,5 @@
+import { catalog } from "./catalog.ts";
+import { keys, bounds, binary, type Advanced, type Field } from "./parameters.ts";
 import { type Design, type Part, type Probe, type Wire, type Kind, devices, partLimit } from "./model.ts";
 import { pinKeys } from "./network.ts";
 import { clean } from "./probes.ts";
@@ -20,7 +22,7 @@ export const limits: Partial<Record<Kind, [number, number]>> = {
   pulse: [-1e4, 1e4],
   ac: [0, 1e4],
 };
-function validPart(p: Part) {
+export function validPart(p: Part) {
   const id = text(p.id, 32);
   if (!/^[a-z][a-z0-9_-]*$/i.test(id) || Object.hasOwn(Object.prototype, id)) fail("Invalid part ID " + id);
   const k = p.k;
@@ -40,6 +42,29 @@ function validPart(p: Part) {
   if (p.fault !== undefined) {
     if (p.fault !== "short" && p.fault !== "open") fail("Unknown fault.");
     result.fault = p.fault;
+  }
+  if (p.advanced !== undefined) {
+    const a = p.advanced;
+    if (!a || typeof a.enabled !== "boolean" || !a.values || typeof a.values !== "object" || Array.isArray(a.values))
+      fail("Invalid additional parameters.");
+    const model: Advanced = { enabled: a.enabled, values: {} };
+    if (a.nickname !== undefined) {
+      const label = text(a.nickname, 40).trim();
+      if (!label || /[\u0000-\u001f\u007f]/.test(label)) fail("Invalid model name.");
+      model.nickname = label;
+    }
+    if (a.preset !== undefined) {
+      if (!catalog[k].some((row) => row.id === a.preset)) fail("Unknown part reference for " + id + ".");
+      model.preset = a.preset;
+    }
+    for (const name of Object.keys(a.values)) {
+      const key = name as Field;
+      if (!keys(k).includes(key)) fail("Unsupported parameter for " + id + ".");
+      const value = number(a.values[key], ...bounds(k, key));
+      if (binary(key) && !Number.isInteger(value)) fail("Invalid switch setting.");
+      model.values[key] = value;
+    }
+    result.advanced = model;
   }
   if (p.tolerance !== undefined) result.tolerance = number(p.tolerance, 0, 99);
   if (p.theta !== undefined) result.theta = number(p.theta, 0.01, 1e5);

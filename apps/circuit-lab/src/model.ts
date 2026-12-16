@@ -1,3 +1,4 @@
+import type { Advanced } from "./parameters.ts";
 export const devices = {
   ac: ["AC source", "V", "V RMS", 12, 1, 48, 0.5, "A sine wave. Its peak is √2 times the RMS setting."],
   dc: ["DC source", "V", "V", 12, 0.5, 48, 0.5, "Supplies a constant voltage. The marked end is positive."],
@@ -250,6 +251,7 @@ export const devices = {
 export type Kind = keyof typeof devices;
 export type Fault = "open" | "short";
 export type Part = {
+  advanced?: Advanced;
   fault?: Fault;
   tolerance?: number;
   theta?: number;

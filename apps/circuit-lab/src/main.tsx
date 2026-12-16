@@ -38,6 +38,10 @@ import { Monte } from "./Monte";
 import { Board } from "./Board";
 import { tolerance } from "./studies";
 import "./studio.css";
+import { ModelEditor, ModelSwitch } from "./ModelEditor";
+import { ModelReview } from "./ModelReview";
+import { modelTips, replacePart } from "./modelReport";
+import "./models.css";
 
 // Lesson links start a separate experiment and leave the main workbench intact.
 const lesson = location.hash.slice(1);
@@ -111,7 +115,7 @@ function Value({
             type="number"
             min={lo}
             max={hi}
-            step={bounds ? "any" : step}
+            step="any"
             value={draft ?? String(value)}
             aria-label={label}
             onChange={(e) => {
@@ -143,26 +147,8 @@ function Value({
     </div>
   );
 }
-function Inspector({
-  trial,
-  p,
-  d,
-  change,
-  remove,
-  rotate,
-}: {
-  trial?: { title: string; run: () => void };
-  p?: Part;
-  d: Design;
-  change: (d: Design) => void;
-  remove: () => void;
-  rotate: () => void;
-}) {
-  const update = (patch: Partial<Part>) =>
-    change({ ...d, parts: d.parts.map((o) => (o === p ? { ...o, ...patch } : o)) });
-  const external = p?.k === "triac" && d.wires.flat().includes(p.id + ".2");
-  const [name, , unit, , min, max, step, info] = devices[p?.k ?? "r"];
-  const label = p
+function primaryLabel(p?: Part) {
+  return p
     ? isBjt(p.k)
       ? "Current gain"
       : isJfet(p.k)
@@ -191,6 +177,31 @@ function Inspector({
               } as Partial<Record<Part["k"], string>>
             )[p.k] ?? "Voltage")
     : "";
+}
+function Inspector({
+  result,
+  edit,
+  trial,
+  p,
+  d,
+  change,
+  remove,
+  rotate,
+}: {
+  result: ReturnType<typeof simulate>;
+  edit: () => void;
+  trial?: { title: string; run: () => void };
+  p?: Part;
+  d: Design;
+  change: (d: Design) => void;
+  remove: () => void;
+  rotate: () => void;
+}) {
+  const update = (patch: Partial<Part>) =>
+    change({ ...d, parts: d.parts.map((o) => (o === p ? { ...o, ...patch } : o)) });
+  const external = p?.k === "triac" && d.wires.flat().includes(p.id + ".2");
+  const [name, , unit, , min, max, step, info] = devices[p?.k ?? "r"];
+  const label = primaryLabel(p);
   const family = p && (isAmp(p.k) ? isAmp : isBjt(p.k) ? isBjt : isFet(p.k) ? isFet : isDiode(p.k) ? isDiode : null);
   return (
     <aside className="inspector box">
@@ -212,7 +223,7 @@ function Inspector({
                 value={p.k}
                 onChange={(e) => {
                   const k = e.target.value as Part["k"];
-                  update({ k, v: devices[k][3] });
+                  update({ k, v: devices[k][3], advanced: undefined });
                 }}
               >
                 {(Object.keys(devices) as Part["k"][]).filter(family).map((k) => (
@@ -262,6 +273,7 @@ function Inspector({
               }}
             />
           )}
+          <ModelSwitch p={p} r={result} edit={edit} update={update} />
           <div className="part-actions">
             <button
               onClick={() => change(assign(d, "output", p.id))}
@@ -305,11 +317,13 @@ function Inspector({
             {p.fault && <button onClick={() => update({ fault: undefined })}>{p.fault.toUpperCase()} · Restore</button>}
           </div>
           <p>
-            {p.pulseShape
-              ? "Imported pulse from " +
-                p.pulseShape.low +
-                " V. Changing frequency preserves duty and relative edge times."
-              : info}
+            {p.advanced?.enabled
+              ? modelTips[p.k]
+              : p.pulseShape
+                ? "Imported pulse from " +
+                  p.pulseShape.low +
+                  " V. Changing frequency preserves duty and relative edge times."
+                : info}
             {isAmp(p.k)
               ? " Plot B measures OUT relative to V−."
               : isBjt(p.k)
@@ -359,6 +373,10 @@ function App() {
     [startup, setStartup] = useState(false);
   const prev = useRef<Design[]>([]),
     next = useRef<Design[]>([]);
+  const [review, showReview] = useState(false);
+  const [tuning, tune] = useState("");
+  const editing = d.parts.find((o) => o.id === tuning && o.advanced?.enabled);
+  const detail = d.parts.filter((o) => o.advanced?.enabled).length;
   const help = useRef<HTMLDialogElement>(null);
   const lastEdit = useRef({ key: "", time: 0 });
   const [session, reset] = useState(0);
@@ -387,7 +405,11 @@ function App() {
     // A continuous slider adjustment should be one undo operation.
     const field = p && newDesign.parts.find((o) => o.id === p.id);
     const key =
-      field && newDesign.name === d.name && (field.v !== p.v || field.hz !== p.hz)
+      field &&
+      field.k === p.k &&
+      field.advanced === p.advanced &&
+      newDesign.name === d.name &&
+      (field.v !== p.v || field.hz !== p.hz)
         ? p.id + (field.v !== p.v ? "v" : "hz")
         : "";
     const time = performance.now();
@@ -553,6 +575,19 @@ function App() {
       <div className="lab-nav">
         <Modes mode={mode} go={go} faults={d.parts.filter((p) => p.fault).length} />
         <Projects
+          extra={
+            <button
+              className="mc-nav"
+              title="Review component models, ratings and settings"
+              aria-label="Circuit models"
+              onClick={() => showReview(true)}
+            >
+              <Icon name="chip" size={17} /> Models{" "}
+              <b>
+                {detail}/{d.parts.length}
+              </b>
+            </button>
+          }
           d={{ ...d, focus: selected }}
           load={(design) => {
             load(design);
@@ -571,6 +606,8 @@ function App() {
       {mode === "Schematic" ? (
         <Bench key={session} camera={camera} d={d} selected={selected} select={select} change={change} result={result}>
           <Inspector
+            result={result}
+            edit={() => p && tune(p.id)}
             trial={trial}
             key={p?.id + "-" + p?.k}
             p={p}
@@ -611,6 +648,35 @@ function App() {
         </div>
       )}
 
+      {editing && (
+        <ModelEditor
+          key={editing.id}
+          d={d}
+          p={editing}
+          primary={primaryLabel(editing)}
+          startup={startup}
+          cycles={cycles}
+          close={() => tune("")}
+          apply={(o) => {
+            change(replacePart(d, o));
+            tune("");
+          }}
+        />
+      )}
+      {review && !editing && (
+        <ModelReview
+          d={d}
+          r={result}
+          close={() => showReview(false)}
+          locate={(o) => {
+            select(o.id);
+            go("Schematic");
+            showReview(false);
+          }}
+          update={(o) => change(replacePart(d, o))}
+          edit={(o) => tune(o.id)}
+        />
+      )}
       <dialog ref={help} aria-label="How to use Circuit Lab">
         <button onClick={() => help.current?.close()} title="Close">
           <Icon name="close" />
@@ -651,8 +717,27 @@ function App() {
           same time scale.
         </p>
         <p>
-          Time follows the first AC source, then the switching clock, otherwise 50 Hz. Startup begins with empty storage
-          elements. The default skips four cycles (20 with PWM), which may still include settling.
+          Time follows the first AC source, then the switching clock, otherwise 50 Hz. Startup uses zero stored energy
+          unless you set an initial voltage or current. The default skips four cycles (20 with PWM), which may still
+          include settling.
+        </p>
+        <h3>Additional parameters</h3>
+        <p>
+          Select a part and check Additional parameters. Choose a suggested part or open Tune &amp; compare to preview
+          your own values. The small diamond marks a detailed model on the schematic. Open Models to review the whole
+          circuit or export a CSV report.
+        </p>
+        <p>
+          Basic · same value keeps the main value and bypasses the extra settings on this part only. Specs highlights
+          parameter differences between two profiles. Part curve shows the device by itself. My presets keeps a reusable
+          copy in this browser. Before editing compares your preview with the circuit as you opened the editor. Apply
+          model commits your edit. Turning off the checkbox keeps the main value and stores the extra settings for
+          later.
+        </p>
+        <p>
+          Sheet marks published values under specific test conditions. Fit marks an estimate or a value derived from the
+          data. Equivalent circuits model the behavior of a larger setup. Ratings issue warnings only. The Altium export
+          includes reference metadata for unmodified parts and uses generic symbols.
         </p>
         <h3>Analysis views</h3>
         <p>
@@ -666,12 +751,13 @@ function App() {
         </p>
         <h3>Model limits</h3>
         <p>
-          For teaching only. This fixed-step nodal model uses ideal storage, piecewise-linear diodes, 0.05 Ω source
+          For teaching only. By default the fixed-step solver uses ideal storage, piecewise-linear diodes, 0.05 Ω source
           resistance, simplified switches and a resistive lamp. The TRIAC uses synchronized triggering or a
           high-impedance gate above ±0.9 V. BJTs use a base junction and gain with saturation. FETs use a square-law
           channel. Op-amps and comparators clip at their supply rails with no bandwidth or slew-rate limit. Only Zener
-          and TVS models have reverse breakdown. The solver ignores thermal feedback, parasitics and real minimum
-          holding currents. Do not use these plots to validate physical hardware.
+          and TVS models have reverse breakdown. Additional parameters can add parasitics, bandwidth, holding current
+          and other effects. These simplified models omit automatic thermal feedback. Delays and fast edges may be
+          smaller than the time step. Do not use these plots to validate physical hardware.
         </p>
       </dialog>
     </main>

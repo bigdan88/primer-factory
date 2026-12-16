@@ -1,3 +1,5 @@
+import { modelName } from "./catalog";
+import { overview } from "./modelReport";
 import { network } from "./network";
 import { route, obstacle } from "./routing";
 import { useState, useRef, useEffect, useMemo, type PointerEvent, type ReactNode } from "react";
@@ -273,6 +275,10 @@ export function Bench({ camera, d, selected, select, change, result, children }:
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
   }, []);
+  const detailed = useMemo(
+    () => Object.fromEntries(d.parts.filter((p) => p.advanced?.enabled).map((p) => [p.id, overview(p, result)])),
+    [d, result],
+  );
   const net = useMemo(() => network(d), [d]);
   const source = all.find((p) => p.id === d.input);
   const drawing = drag?.next && !drag.offset ? [...all, { ...drag.p, ...drag.next }] : all;
@@ -515,6 +521,11 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                         tool ? probe(p.id + (p.k === "bridge" ? (tool === "I" ? ".3" : ".2") : ".0")) : select(p.id);
                     }}
                   >
+                    {detailed[p.id] && (
+                      <title>
+                        {p.id + " · " + modelName(p) + " · " + (detailed[p.id].detail || detailed[p.id].status)}
+                      </title>
+                    )}
                     <rect
                       x={-box}
                       y={-box}
@@ -545,6 +556,12 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                     <g className="labels" textAnchor={tx < 0 ? "end" : tx > 0 ? "start" : "middle"}>
                       <text x={tx} y={ty}>
                         {p.id}
+                        {detailed[p.id] && !p.fault && (
+                          <tspan className="mc-marker" data-warn={detailed[p.id].warn}>
+                            {" "}
+                            {detailed[p.id].warn ? "!" : "◆"}
+                          </tspan>
+                        )}
                         {p.fault && <tspan style={{ fill: "var(--signal)" }}> · {p.fault.toUpperCase()}</tspan>}
                       </text>
                       <text

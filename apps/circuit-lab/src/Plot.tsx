@@ -192,7 +192,7 @@ export function Plot({ capture, d, change, r, cycles, setCycles, startup, setSta
           <button
             aria-pressed={startup}
             onClick={() => setStartup(!startup)}
-            title="Start with uncharged capacitors and zero inductor currents"
+            title="Start at time zero, including configured initial capacitor voltages and winding currents"
           >
             Startup
           </button>
