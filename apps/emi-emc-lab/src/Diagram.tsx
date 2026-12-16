@@ -1,3 +1,4 @@
+import {drillSize} from "../../pcb-design-lab/src/outline";
 import { useMemo, useRef, type PointerEvent } from "react";
 import { Defs, PackageArt } from "../../pcb-design-lab/src/Parts";
 import { type XY, vias } from "../../pcb-design-lab/src/board";
@@ -132,23 +133,13 @@ function BoardFace({ fx, s, scan, showMap }: { fx: Fixture; s: Settings; scan: S
   }, [near, showMap, s.probe, s.height, fx, b]);
   return (
     <>
-      <rect y="1" width={b.width} height={b.height} rx="2.4" fill="#1d343c" />
-      <rect width={b.width} height={b.height} fill="url(#solder)" stroke="#142d3c" strokeWidth=".46" rx="2.3" />
-      <rect width={b.width} height={b.height} fill="url(#lattice)" rx="2.3" />
-      <rect
-        x=".8"
-        y=".8"
-        width={b.width - 1.6}
-        height={b.height - 1.6}
-        fill="none"
-        stroke="#9bdfca88"
-        rx="1.7"
-        strokeWidth=".13"
-      />
+      <path transform="translate(0 1)" d={g.edge.path} fillRule="evenodd" fill="#1d343c"/>
+      <path d={g.edge.path} fillRule="evenodd" fill="url(#solder)" stroke="#142d3c" strokeWidth=".46"/>
+      <path d={g.edge.path} fillRule="evenodd" fill="url(#lattice)" stroke="#9bdfca88" strokeWidth=".13" />
       {g.holes.map(([x, y], i) => (
         <g key={i}>
-          <circle cx={x} cy={y} r="1.9" fill="url(#gold)" />
-          <circle cx={x} cy={y} r="1.29" fill={pale} />
+          <circle cx={x} cy={y} r={drillSize(b)/2+.55} fill="url(#gold)" />
+          <circle cx={x} cy={y} r={drillSize(b)/2} fill={pale} />
         </g>
       ))}
       {b.routes.map((r, i) => (

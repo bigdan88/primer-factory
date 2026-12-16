@@ -1,0 +1,710 @@
+.pcb button.cad-export {
+  white-space: nowrap;
+  background: linear-gradient(135deg, #ffe2aa, #ffcd75);
+  color: #332816;
+  border-color: #d89a41;
+  box-shadow:
+    inset 0 1px #fff7,
+    0 2px 4px #63482112;
+}
+.pcb.cad-overlay {
+  display: contents;
+}
+@media (max-width: 760px) {
+  .pcb .cad-dialog .mech-foot {
+    flex-wrap: nowrap;
+  }
+  .pcb .cad-dialog .mech-foot > div {
+    flex: 1 1 auto;
+  }
+  .pcb .cad-dialog .mech-foot .cta {
+    padding-inline: 10px;
+  }
+  .pcb .mech-foot p {
+    font-size: 11.6px;
+  }
+}
+@media (max-width: 525px) {
+  .pcb.connected .switchboard .doc-switch {
+    flex: 1 0 100%;
+    justify-content: space-evenly;
+  }
+  .pcb.connected .doc-switch button {
+    flex: 1;
+  }
+  .pcb.connected .switchboard > button {
+    flex: 1;
+  }
+  .pcb .mech-side .mech-measure input {
+    font-size: 16px;
+    padding-block: 8px;
+  }
+  .pcb .mech-side .mech-measure span small {
+    font-size: 11px;
+  }
+}
+@media (max-width: 375px) {
+  .pcb .cad-dialog .mech-foot {
+    flex-wrap: wrap;
+  }
+  .pcb .cad-dialog .mech-foot > div {
+    flex-basis: 100%;
+  }
+  .pcb .cad-dialog .mech-foot button {
+    flex: 1;
+  }
+}
+.pcb button.cad-export:enabled:hover {
+  background: #ffbf57;
+  border-color: #b37722;
+}
+.pcb button.edit-shape {
+  white-space: nowrap;
+  color: var(--good);
+  padding: 7px 10px;
+  background: var(--wash);
+  border-color: color-mix(in srgb, var(--good) 33%, var(--line-2));
+}
+.pcb button.edit-shape svg {
+  width: 24px;
+  height: 20px;
+}
+.pcb .worktop {
+  flex-wrap: wrap;
+}
+.pcb :is(.cad-dialog, .shape-dialog) {
+  padding: 22px;
+  max-width: calc(100vw - 24px);
+  width: min(1000px, 96vw);
+  max-height: 94dvh;
+  overflow: auto;
+  border-radius: 22px;
+  box-shadow:
+    0 30px 130px #04192969,
+    0 3px 18px #091e3215;
+  overscroll-behavior: contain;
+}
+.pcb :is(.cad-dialog, .shape-dialog)::backdrop {
+  background: #1025379c;
+  backdrop-filter: blur(7px);
+}
+.pcb :is(.cad-dialog, .shape-dialog)[open] {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 17px;
+  animation: mechanical-in 0.17s ease-out;
+}
+.pcb .mech-scroll {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-auto-rows: max-content;
+  gap: inherit;
+  overflow: auto;
+  margin: -4px -6px;
+  padding: 4px 6px;
+  overscroll-behavior: contain;
+  scroll-padding-block: 10px;
+  scrollbar-width: thin;
+}
+@media (min-width: 761px) and (max-height: 820px) {
+  .pcb :is(.cad-dialog, .shape-dialog)[open] {
+    gap: 12px;
+    padding: 16px;
+  }
+  .pcb .mech-scroll .mech-side {
+    gap: 10px;
+    min-height: 0;
+  }
+  .pcb .mech-scroll .shape-preview {
+    position: sticky;
+    top: 0;
+    max-height: max(330px, calc(94dvh - 212px));
+  }
+  .pcb .mech-scroll .shape-sketch {
+    min-height: 215px;
+  }
+  .pcb .mech-scroll .shape-palette button {
+    padding-block: 5px;
+  }
+}
+@media (max-width: 760px) {
+  .pcb :is(.cad-dialog, .shape-dialog) .mech-foot {
+    border-top: 1px solid var(--line-2);
+    padding-top: 12px;
+  }
+}
+@media (max-height: 450px) {
+  .pcb :is(.cad-dialog, .shape-dialog)[open] {
+    grid-template-rows: auto auto auto;
+  }
+  .pcb .mech-scroll {
+    overflow: visible;
+  }
+}
+@keyframes mechanical-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px) scale(0.995);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pcb :is(.cad-dialog, .shape-dialog)[open] {
+    animation: none;
+  }
+}
+.pcb .mech-head,
+.pcb .mech-foot,
+.pcb .mech-preflight {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pcb .mech-head > div,
+.pcb .mech-foot > div {
+  min-width: 0;
+  margin-right: auto;
+}
+.pcb .mech-head small {
+  display: block;
+  font: 650 10px/1.4 var(--technical);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--good);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+  margin-bottom: 4px;
+}
+.pcb .mech-head h2 {
+  font-size: 25px;
+}
+.pcb .mech-head button:last-child {
+  padding: 6px;
+  font: 500 22px/1 var(--font-body);
+  width: 38px;
+  height: 38px;
+  flex: none;
+}
+.pcb .mech-head .upload {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.pcb .mech-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(318px, 36%);
+  gap: 21px;
+}
+.pcb .mech-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  min-height: 402px;
+}
+.pcb .mech-side h3 {
+  font-size: 16px;
+}
+.pcb .mech-side p,
+.pcb .mech-foot p,
+.pcb .cad-check p,
+.pcb .cad-note p {
+  font-size: 12.5px;
+}
+.pcb .mech-side .toggle button,
+.pcb .mech-buttons button {
+  flex: 1;
+  padding: 8px 4px;
+  white-space: nowrap;
+}
+.pcb .shape-palette {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+}
+.pcb .shape-palette button {
+  padding: 9px 1px 7px;
+  font-size: 11.5px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border-radius: 11px;
+}
+.pcb .shape-palette button svg {
+  color: var(--dim);
+  transition: transform 0.16s ease-out;
+}
+.pcb .shape-palette button:hover svg {
+  transform: translateY(-1px);
+}
+.pcb .shape-palette button[aria-pressed="true"] svg {
+  color: var(--good);
+}
+.pcb .shape-palette button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 0.4px var(--good);
+  background: var(--wash);
+}
+.pcb .mech-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+}
+.pcb .mech-fields label {
+  display: grid;
+  gap: 5px;
+  font-size: 12px;
+  min-width: 0;
+  font-weight: 650;
+}
+.pcb .mech-fields label:last-child:nth-child(odd) {
+  grid-column: 1/-1;
+}
+.pcb .mech-measure span {
+  display: flex;
+  align-items: center;
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+  border-radius: 10px;
+  overflow: hidden;
+  padding-right: 10px;
+  font: 600 13px var(--technical);
+  cursor: text;
+}
+.pcb .mech-measure span:focus-within {
+  border-color: var(--good);
+  box-shadow: 0 0 0 2px var(--wash);
+}
+.pcb .mech-measure span:has(input[aria-invalid="true"]) {
+  border-color: var(--signal);
+}
+.pcb .mech-measure span input {
+  display: block;
+  border: 0;
+  outline: none;
+  font: inherit;
+  color: var(--ink);
+  background: none;
+  min-width: 0;
+  width: 100%;
+  padding: 10px;
+}
+.pcb .mech-measure span small {
+  color: var(--dim);
+  font-weight: 500;
+}
+.pcb .mech-buttons,
+.pcb .mech-pick {
+  display: flex;
+  gap: 7px;
+}
+.pcb .mech-pick select {
+  flex: 1;
+  min-width: 0;
+}
+.pcb .mech-pick button {
+  font-size: 12px;
+}
+.pcb .mech-preflight {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+}
+.pcb .mech-history {
+  display: flex;
+  gap: 5px;
+  margin-left: auto;
+}
+.pcb .mech-preflight .mech-history button[aria-label] {
+  width: 32px;
+  font-size: 18px;
+  line-height: 1;
+  padding: 4px;
+}
+.pcb .mech-switches {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 13px 22px;
+}
+.pcb .mech-switches label,
+.pcb .shape-strip label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  font: 600 12px var(--font-body);
+}
+.pcb .mech-switches input,
+.pcb .shape-strip input {
+  width: 15px;
+  height: 15px;
+  accent-color: var(--green);
+  cursor: pointer;
+  margin: 0;
+}
+.pcb .mech-switches label:has(input:disabled) {
+  opacity: 0.64;
+}
+.pcb .mech-preflight button {
+  padding: 6px 10px;
+  font-size: 12px;
+}
+.pcb .mech-foot button {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding-block: 11px;
+}
+.pcb .mech-foot .cta {
+  padding-inline: 18px;
+}
+.pcb .mech-foot p[role="status"] {
+  color: var(--good);
+  font-weight: 610;
+}
+.pcb .mech-foot p[role="alert"] {
+  font-weight: 650;
+}
+.pcb .shape-preview,
+.pcb .cad-art {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: 16px;
+  background-color: #112438;
+  background-image:
+    radial-gradient(#96d7f025 0.9px, transparent 1px), linear-gradient(130deg, #152c41, #0b1b2d);
+  background-size:
+    14px 14px,
+    100% 100%;
+  background-position: center;
+  box-shadow: inset 0 1px 28px #08192b6e;
+  color: #d9edea;
+  font: 500 11px var(--technical);
+  overflow: hidden;
+}
+.pcb .shape-strip,
+.pcb .shape-info,
+.pcb .cad-art > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 13px 16px;
+  gap: 6px;
+}
+.pcb .shape-info,
+.pcb .cad-art > div {
+  background: #08172766;
+  border-top: 1px solid #aaccee1c;
+  color: #cce0e5;
+}
+.pcb .shape-info span:nth-child(2) {
+  color: #78e6c9;
+}
+.pcb .shape-strip select {
+  padding: 5px 8px;
+  font: 500 11px var(--technical);
+  background: #1a344c;
+  color: #f2ffff;
+  border-color: #385264;
+}
+.pcb .shape-strip select:enabled:hover {
+  background: #214160;
+  border-color: #70babc;
+}
+.pcb .shape-strip input {
+  accent-color: #20877d;
+}
+.pcb .shape-sketch,
+.pcb .cad-art svg {
+  display: block;
+  flex: 1 0 0;
+  min-height: 282px;
+  min-width: 0;
+  width: 100%;
+  height: 0;
+  padding: 3px 10px 10px;
+  font-family: var(--technical);
+}
+.pcb .shape-sketch {
+  touch-action: none;
+  user-select: none;
+}
+.pcb .shape-sketch.plotting,
+.pcb .shape-sketch.plotting .mech-grab {
+  cursor: crosshair;
+}
+.pcb .shape-sketch .mech-grab {
+  cursor: grab;
+}
+.pcb .shape-sketch .mech-grab:active {
+  cursor: grabbing;
+}
+.pcb .shape-sketch .mech-add {
+  cursor: pointer;
+}
+.pcb .shape-sketch :is(.mech-grab, .mech-add):is(:hover, :focus-visible) circle:nth-child(2) {
+  fill: #ffca85;
+  stroke: #ffefd4;
+}
+.pcb dialog.cad-dialog {
+  width: min(830px, 95vw);
+}
+.pcb .cad-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 1.22fr);
+  gap: 14px;
+}
+.pcb .cad-art svg {
+  min-height: 188px;
+  padding: 12px 12px 2px;
+}
+.pcb .cad-art > div {
+  justify-content: center;
+  padding: 12px 4px;
+  text-align: center;
+}
+.pcb .cad-actions {
+  display: grid;
+  gap: 8px;
+}
+.pcb .cad-actions button {
+  display: flex;
+  text-align: left;
+  padding: 13px 15px;
+  gap: 10px;
+  border-radius: 13px;
+}
+.pcb .cad-actions button:first-child {
+  background: var(--wash);
+  border-color: var(--good);
+}
+.pcb .cad-actions span {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  margin-right: auto;
+}
+.pcb .cad-actions strong {
+  font-size: 14px;
+}
+.pcb .cad-actions small {
+  font-size: 11.6px;
+  line-height: 1.38;
+  font-weight: 500;
+  color: var(--dim);
+}
+.pcb .cad-actions code {
+  font: 500 11.4px var(--technical);
+  color: var(--good);
+}
+.pcb .cad-actions svg {
+  flex: none;
+}
+.pcb .cad-check,
+.pcb .cad-note {
+  display: grid;
+  gap: 5px;
+}
+.pcb .cad-note {
+  padding: 15px 16px;
+  border-radius: 14px;
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+}
+.pcb .cad-note a {
+  color: var(--good);
+  font-weight: 650;
+}
+.pcb .cad-check b {
+  font: 680 13px var(--font-body);
+  color: var(--signal);
+}
+.pcb .cad-check[data-ok="true"] b {
+  color: var(--good);
+}
+.pcb .cad-dialog .mech-foot {
+  border-top: 1px solid var(--line-2);
+  padding-top: 16px;
+}
+@media (min-width: 1081px) and (max-width: 1230px) {
+  .pcb .switchboard {
+    gap: 5px;
+  }
+  .pcb .switchboard button {
+    padding-inline: 9px;
+  }
+  .pcb .switchboard select {
+    max-width: 250px;
+  }
+  .pcb .worktop {
+    gap: 8px;
+  }
+  .pcb .worktop .project {
+    min-width: 136px;
+    flex: 1;
+  }
+  .pcb .place-controls {
+    gap: 9px;
+  }
+}
+@media (max-width: 940px) {
+  .pcb .mech-main {
+    gap: 13px;
+  }
+  .pcb :is(.cad-dialog, .shape-dialog) {
+    padding: 16px;
+  }
+  .pcb .mech-main {
+    grid-template-columns: minmax(0, 1fr) minmax(284px, 40%);
+  }
+  .pcb .mech-switches {
+    gap: 8px 12px;
+  }
+  .pcb .shape-info {
+    font-size: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .pcb .mech-main,
+  .pcb .cad-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pcb .mech-side {
+    min-height: 0;
+    gap: 11px;
+  }
+  .pcb .shape-sketch,
+  .pcb .cad-art svg {
+    min-height: 180px;
+    height: 27dvh;
+    max-height: 300px;
+  }
+  .pcb .shape-preview {
+    height: clamp(269px, 37dvh, 380px);
+  }
+  .pcb .shape-info,
+  .pcb .shape-strip {
+    padding: 8px 12px;
+  }
+  .pcb .mech-foot {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .pcb .mech-foot > div {
+    flex: 1 0 100%;
+  }
+  .pcb .mech-foot button {
+    padding-block: 10px;
+  }
+  .pcb .shape-palette button {
+    padding-block: 7px;
+  }
+  .pcb .mech-head small {
+    font-size: 9px;
+  }
+  .pcb .mech-head h2 {
+    font-size: 20px;
+  }
+  .pcb .mech-head .upload {
+    font-size: 12px;
+    padding: 8px;
+  }
+  .pcb .mech-preflight {
+    align-items: flex-start;
+    flex-wrap: nowrap;
+  }
+  .pcb .mech-preflight .mech-switches {
+    display: grid;
+  }
+  .pcb .mech-history {
+    display: grid;
+    grid-template-columns: repeat(2, 32px);
+    align-self: center;
+  }
+  .pcb .mech-history button:last-child {
+    grid-column: 1/-1;
+  }
+  .pcb .switchboard {
+    flex-wrap: wrap;
+  }
+  .pcb .worktop button {
+    white-space: nowrap;
+  }
+  .pcb.connected .worktop:has(.place-controls) .project {
+    width: unset;
+    flex: 1;
+    min-width: 130px;
+  }
+  .pcb .worktop .edit-shape {
+    margin-left: auto;
+  }
+  .pcb .worktop .place-controls {
+    width: 100%;
+    flex: 1 0 100%;
+    justify-content: space-between;
+  }
+}
+@media (max-width: 480px) {
+  .pcb :is(.cad-dialog, .shape-dialog) {
+    max-width: calc(100vw - 12px);
+    padding: 13px;
+    border-radius: 15px;
+  }
+  .pcb :is(.cad-dialog, .shape-dialog)[open] {
+    gap: 13px;
+  }
+  .pcb .mech-head {
+    gap: 5px;
+  }
+  .pcb .mech-head h2 {
+    font-size: 17px;
+  }
+  .pcb .mech-head .upload svg {
+    display: none;
+  }
+  .pcb .mech-head button:last-child {
+    width: 30px;
+    height: 32px;
+  }
+  .pcb .cad-actions button {
+    padding: 10px;
+    gap: 7px;
+  }
+  .pcb .cad-actions strong {
+    font-size: 13px;
+  }
+  .pcb .cad-actions code {
+    font-size: 10px;
+  }
+  .pcb .mech-foot br {
+    display: none;
+  }
+  .pcb .mech-fields {
+    gap: 8px;
+  }
+  .pcb .cad-export svg {
+    width: 13px;
+  }
+  .pcb .worktop .edit-shape svg {
+    width: 18px;
+    height: 16px;
+  }
+  .pcb .mech-switches label {
+    font-size: 11px;
+  }
+}
+@media (max-width: 360px) {
+  .pcb .worktop .edit-shape svg {
+    display: none;
+  }
+  .pcb .mech-head h2 {
+    font-size: 16px;
+  }
+  .pcb .mech-preflight {
+    padding: 9px;
+  }
+}

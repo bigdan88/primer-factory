@@ -4,8 +4,10 @@ import { fileURLToPath } from "node:url";
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { starters, starterDesign } from "./src/boardExamples.ts";
-import { base, geometry, check } from "../pcb-design-lab/src/board.ts";
-import { complete } from "../pcb-design-lab/src/routing.ts";
+import { geometry, check } from "../pcb-design-lab/src/board.ts";
+import { routedExamples } from "../pcb-design-lab/src/routedExamples.ts";
+import { cadPack } from "../pcb-design-lab/src/cadPack.ts";
+import { drillSize, shapeNames } from "../pcb-design-lab/src/outline.ts";
 import { encodeLayout } from "../pcb-design-lab/src/links.ts";
 import { saveBoard, partsList } from "../pcb-design-lab/src/files.ts";
 import { extent } from "./src/footprints.ts";
@@ -47,8 +49,8 @@ function boardArt(b) {
   const { width: w, height: h } = b,
     g = geometry(b);
   return `<svg aria-hidden="true" viewBox="-1 -1 ${w + 2} ${h + 2}">
-    <rect width="${w}" height="${h}" fill="#0e4949" rx="2.3" stroke="#538f86" stroke-width=".35"/>
-    ${g.holes.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.48" fill="#142e40" stroke="#dfb66f" stroke-width=".46"/>`).join("")}
+    <path d="${g.edge.path}" fill-rule="evenodd" fill="#0e4949" stroke="#73c4ad" stroke-width=".35"/>
+    ${g.holes.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${drillSize(b) / 2}" fill="#142e40" stroke="#dfb66f" stroke-width=".46"/>`).join("")}
     ${b.routes.flatMap((r) => r.legs.map((leg) => `<polyline points="${leg.points.map((p) => p.join(",")).join(" ")}" stroke="${leg.layer ? "#65c1ff" : "#ff9e70"}" stroke-linejoin="round" fill="none" stroke-width="${Math.max(0.55, r.width)}"/>`)).join("")}
     ${g.sites
       .map((s) => {
@@ -73,21 +75,25 @@ for (const c of starters) {
   writeFileSync(join(dir, c.id + ".circuit.json"), file);
   writeFileSync(join(dir, c.id + ".csv"), modelReport(valid, r));
   const label = configs[c.id].metric(r);
-  const b = complete(base(valid));
+  const b = routedExamples.find((a) => a.id === c.id).make();
   const report = check(b);
   assert.equal(report.issues.length + report.missing.length, 0);
   writeFileSync(join(dir, c.id + ".pcb.json"), saveBoard(b));
   writeFileSync(join(dir, c.id + "-parts.csv"), partsList(b));
+  const pack = cadPack(b);
+  assert.equal(pack.warning, "");
+  writeFileSync(join(dir, c.id + "-CAD.zip"), pack.bytes);
   const app = "../circuit-lab/index.html";
   console.log(c.name, label, b.routes.length + " traces");
   cards.push(`<article>
-    <div class="index">0${cards.length + 1}　/　${b.width} × ${b.height} mm　/　${b.routes.length} traces</div>
+    <div class="index">0${cards.length + 1}　/　${shapeNames[b.outline.kind]}　/　${b.width} × ${b.height} mm</div>
     <h2>${c.name}</h2>
     <div class="preview">${boardArt(b)}<div class="metric">${label}</div></div>
     <p>${configs[c.id].prompt}</p>
     <div class="actions"><a class="open" href="${app}${encodeShare(valid)}">Simulate <span>→</span></a>
     <a class="open board" href="${app}#layout=${encodeLayout(b)}&amp;view=pcb">Routed PCB <span>→</span></a></div>
     <div class="files">
+      <a class="cad" href="${c.id}-CAD.zip" download>CAD ZIP ↓</a>
       <a href="${c.id}.circuit.json" download>Project JSON</a><a href="${c.id}.pcb.json" download>PCB JSON</a>
       <a href="${c.id}.csv" download>Model CSV</a><a href="${c.id}-parts.csv" download>Parts CSV</a>
     </div></article>`);
@@ -100,7 +106,7 @@ writeFileSync(
 <style>${readFileSync(new URL("./examples.css", import.meta.url), "utf8")}</style>
 <main><header><a href="../index.html">← All demos</a><b>PRIMER　/　CIRCUIT LAB 2.0</b></header>
 <h1>From schematic to PCB</h1>
-<p class="intro">Choose <strong>Simulate</strong> to test a circuit, then <strong>Design PCB</strong> to place and route the selected parts. Or open a <strong>Routed PCB</strong> and try a component swap. Each example opens an independent copy.</p>
+<p class="intro">Choose <strong>Simulate</strong> to test a circuit, then <strong>Design PCB</strong> to lay it out. Or open a <strong>Routed PCB</strong> and change its shape. The <strong>CAD ZIP</strong> includes the Altium board and schematic, KiCad layout and DXF outline.</p>
 <section>${cards.join("")}</section>
 <footer>Teaching models and nominal footprints. Verify components, pinouts and land patterns before fabrication.</footer></main></html>`,
 );

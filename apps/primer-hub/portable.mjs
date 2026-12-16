@@ -138,6 +138,8 @@ write(
     "",
     "Open index.html to browse the complete gallery. Present offers four routes, a full walk-through and a custom tour. Add demos with + on the cards, then choose Edit my tour to reorder them.",
     "",
+    "Open Circuit Lab examples/index.html to simulate a circuit or edit a routed board. Try Board shape, then Export CAD. To continue in Altium Designer, extract a CAD ZIP and open the .PrjPcb project. The ZIP also contains the KiCad board and a DXF outline.",
+    "",
     "Guided examples use temporary sample data. Test Station uses simulated instruments in presentations and Sample run. The standalone tools can work with your own files. Use their project exports to keep your work when moving to a different computer.",
     "",
     "The circuits, EMI estimates, controller faults and performance curves are teaching models. Use verified measurements and design checks for engineering decisions.",

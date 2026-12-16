@@ -17,6 +17,11 @@ import { LayoutNavigator, Bill, type CrossProbe } from "./Navigator";
 import { download, saveBoard, openBoard, partsList, netList, artwork } from "./files";
 import "./style.css";
 import "./connected.css";
+import { ShapeDialog, ShapeIcon } from "./ShapeDialog";
+import { shapeNames } from "./outline";
+import { routedExamples } from "./routedExamples";
+import { ExportCAD, DownloadIcon } from "./ExportCAD";
+import "./mechanical.css";
 
 type Connection = {
   board: Board;
@@ -117,6 +122,7 @@ export function PCBStudio({ link }: { link?: Connection }) {
         }
       : undefined);
   const [session] = useState(() => link?.session ?? layoutSession());
+  const [modal, dialog] = useState<"outline" | "cad">();
   const last = useRef({ field: "", time: 0 });
   const g = useMemo(() => geometry(b), [b]),
     report = useMemo(() => check(b, g), [b, g]);
@@ -160,18 +166,20 @@ export function PCBStudio({ link }: { link?: Connection }) {
     if (b === next) return;
     link?.forget();
     const field =
-      next.design === b.design && next.width !== b.width
-        ? "width"
-        : next.design === b.design && next.height !== b.height
-          ? "height"
-          : b.gap !== next.gap
-            ? "gap"
-            : s.route !== undefined &&
-                b.routes[s.route] &&
-                next.routes[s.route] &&
-                b.routes[s.route].width !== next.routes[s.route].width
-              ? "width" + s.route
-              : "";
+      next.outline !== b.outline
+        ? ""
+        : next.design === b.design && next.width !== b.width
+          ? "width"
+          : next.design === b.design && next.height !== b.height
+            ? "height"
+            : b.gap !== next.gap
+              ? "gap"
+              : s.route !== undefined &&
+                  b.routes[s.route] &&
+                  next.routes[s.route] &&
+                  b.routes[s.route].width !== next.routes[s.route].width
+                ? "width" + s.route
+                : "";
     const time = performance.now();
     if (!field || last.current.field !== field || time - last.current.time > 650)
       session.past = session.past.slice(-69).concat({ b, sel });
@@ -318,6 +326,12 @@ export function PCBStudio({ link }: { link?: Connection }) {
               onChange={(e) => {
                 const v = e.target.value;
                 if (v === "custom") return;
+                const sample = routedExamples.find((item) => v === "routed=" + item.id);
+                if (sample) {
+                  if (inSuite && !presenting) location.assign("../circuit-lab/index.html#" + v + "&view=pcb");
+                  else load(sample.make());
+                  return;
+                }
                 if (v.startsWith("board=")) {
                   if (inSuite && !presenting && location.protocol !== "file:")
                     location.assign("../circuit-lab/index.html#" + v + "&view=pcb");
@@ -353,6 +367,13 @@ export function PCBStudio({ link }: { link?: Connection }) {
                   </option>
                 ))}
               </optgroup>
+              <optgroup label="Routed boards · Ready for CAD">
+                {routedExamples.map((board) => (
+                  <option key={board.id} value={"routed=" + board.id}>
+                    {board.name} · {shapeNames[board.kind]}
+                  </option>
+                ))}
+              </optgroup>
               <optgroup label="PCB projects · With selected parts">
                 {boardExamples.map((d) => (
                   <option key={d.name}>{d.name}</option>
@@ -381,6 +402,14 @@ export function PCBStudio({ link }: { link?: Connection }) {
             }}
           >
             Files
+          </button>
+          <button
+            className="cad-export"
+            onClick={() => dialog("cad")}
+            title="Download the layout for KiCad or Altium Designer, the schematic or the mechanical profile"
+          >
+            <DownloadIcon />
+            Export CAD
           </button>
         </div>
         <button
@@ -412,6 +441,14 @@ export function PCBStudio({ link }: { link?: Connection }) {
                     : "Autosave unavailable"}
           </small>
         </div>
+        <button
+          className="edit-shape"
+          onClick={() => dialog("outline")}
+          title={"Board shape and size · " + b.width + " × " + b.height + " mm"}
+        >
+          <ShapeIcon kind={b.outline?.kind ?? "rounded"} />
+          Board shape
+        </button>
         {linked ? (
           <div className="place-controls">
             <label title="Choose the snap interval for component positions, trace bends and vias.">
@@ -536,6 +573,7 @@ export function PCBStudio({ link }: { link?: Connection }) {
           <Inspect
             {...props}
             editing={!three}
+            outline={() => dialog("outline")}
             locate={
               navigator
                 ? (id) => {
@@ -554,6 +592,19 @@ export function PCBStudio({ link }: { link?: Connection }) {
         </button>
       )}
       <Bill {...props} modal={bill} />
+      {modal === "outline" && (
+        <ShapeDialog
+          b={b}
+          close={() => dialog(undefined)}
+          apply={(next, summary) => {
+            commit(next, sel.route === undefined ? sel : {});
+            session.canvas.view = undefined;
+            dialog(undefined);
+            hint(summary);
+          }}
+        />
+      )}
+      {modal === "cad" && <ExportCAD b={b} g={g} report={report} close={() => dialog(undefined)} />}
       <dialog ref={files} aria-label="Files">
         <div className="between">
           <h2>Board files</h2>
@@ -611,6 +662,14 @@ export function PCBStudio({ link }: { link?: Connection }) {
         {msg && <p role="alert">{msg}</p>}
         <h3>Export for review</h3>
         <div className="inline">
+          <button
+            onClick={() => {
+              files.current?.close();
+              dialog("cad");
+            }}
+          >
+            Altium, KiCad &amp; DXF →
+          </button>
           {["Top", "Bottom"].map((k, i) => (
             <button
               key={k}
@@ -661,6 +720,12 @@ export function PCBStudio({ link }: { link?: Connection }) {
           which references are exact, edited or generic.
         </p>
         <h3>Place and route</h3>
+        <p>
+          Board shape sets the size and edge profile in millimetres. Draw a custom outline, import a DXF, add
+          slots or place mounting holes. The preview shows affected traces as dashes. Apply the outline in one
+          undoable change. Export CAD downloads the editable board, a separate Altium schematic or a mechanical
+          drawing.
+        </p>
         <p>
           Drag a part or press R to rotate it. In linked layouts, Reconnect on move tries to restore its
           original traces. A locked component stays fixed. Select a pad to start a trace. Pick empty grid points

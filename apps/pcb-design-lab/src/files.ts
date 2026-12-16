@@ -1,8 +1,10 @@
 import { readDesign, readFile } from "../../circuit-lab/src/projects.ts";
 import { devices, caption } from "../../circuit-lab/src/model.ts";
 import { mm } from "../../circuit-lab/src/lands.ts";
+import { exportNames } from "../../circuit-lab/src/cadNames.ts";
 import { base, geometry, pt, equal, type Board, type XY, type Route } from "./board.ts";
 import { tasks } from "./routing.ts";
+import { readOutline, drillSize } from "./outline.ts";
 
 export function saveBoard(board: Board) {
   return JSON.stringify(
@@ -33,17 +35,11 @@ export function openBoard(raw: string): Board {
     design = readDesign(d.design);
   const number = (x: number, min: number, max: number) => Number.isFinite(x) && x >= min && x <= max;
   const grid = (x: number, min: number, max: number) => number(x, min, max) && Number.isInteger(x);
-  valid(
-    design.parts.length &&
-      grid(d.width, 20, 300) &&
-      grid(d.height, 20, 300) &&
-      number(d.gap, 0.1, 2) &&
-      [18, 35, 70].includes(d.foil),
-    "board settings",
-  );
+  valid(design.parts.length && number(d.gap, 0.1, 2) && [18, 35, 70].includes(d.foil), "board settings");
+  const outline = readOutline(d);
   valid(Array.isArray(d.positions) && d.positions.length === design.parts.length, "part count");
   const positions = d.positions.map(({ x, y, rot, locked }) => {
-    const scale = doc.version === 1 ? 1 : 100;
+    const scale = 100;
     valid(
       number(x, 0, d.width) &&
         number(y, 0, d.height) &&
@@ -58,6 +54,7 @@ export function openBoard(raw: string): Board {
   const b: Board = {
     design,
     ...(doc.version === 1 ? { legacy: true as const } : {}),
+    ...(outline ? { outline } : {}),
     positions,
     width: d.width,
     height: d.height,
@@ -118,8 +115,8 @@ export function openBoard(raw: string): Board {
   });
   return b;
 }
-export function download(data: string, name: string, type = "application/json") {
-  const url = URL.createObjectURL(new Blob([data], { type }));
+export function download(data: string | Uint8Array, name: string, type = "application/json") {
+  const url = URL.createObjectURL(new Blob([typeof data === "string" ? data : new Uint8Array(data)], { type }));
   const a = document.createElement("a");
   a.href = url;
   a.download = name;
@@ -138,6 +135,7 @@ const csvRow = (row: (number | string | undefined)[]) =>
     .join(",");
 export function partsList(b: Board) {
   const g = geometry(b);
+  const names = exportNames(g.names);
   return [
     "Reference,Device,Value,X_mm,Y_mm,Rotation_deg,Manufacturer,Manufacturer_part_number,Footprint,Mount,Status,Model_reference,Pin_map,Datasheet,Notes",
     ...g.sites.map(({ p, x, y, fit, pads, spares }) =>
@@ -155,7 +153,7 @@ export function partsList(b: Board) {
         fit?.status ?? "Generic",
         fit?.reference?.id ?? p.advanced?.nickname,
         [...pads, ...(spares ?? [])]
-          .map((a, i) => (a.number ?? i + 1) + " " + (a.function ?? "") + " = " + (g.names[a.net] ?? "unused"))
+          .map((a, i) => (a.number ?? i + 1) + " " + (a.function ?? "") + " = " + (names[a.net] ?? "unused"))
           .join(" / "),
         fit?.reference?.source,
         fit?.message,
@@ -165,12 +163,13 @@ export function partsList(b: Board) {
 }
 export function netList(b: Board) {
   const g = geometry(b);
+  const names = exportNames(g.names);
   return [
     "Net,Reference,Pad,Function,Terminal,Layer",
     ...g.sites.flatMap(({ p, pads, spares }) =>
       [...pads, ...(spares ?? [])].map((a, i) =>
         csvRow([
-          g.names[a.net] ?? "Unused",
+          names[a.net] ?? "Unused",
           p.id,
           a.number ?? i + 1,
           a.function,
@@ -186,10 +185,10 @@ export function artwork(b: Board, layer: number) {
   const dot = ([x, y]: XY, r: number, fill: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${b.width}mm" height="${b.height}mm" viewBox="0 0 ${b.width} ${b.height}">
  <title>PCB Design Lab · ${layer ? "Bottom" : "Top"} copper viewed from above · Teaching artwork</title>
- <rect width="100%" height="100%" rx="2" fill="#103e3c"/>
+ <path d="${g.edge.path}" fill-rule="evenodd" fill="#103e3c"/>
  ${b.routes.flatMap((r) => r.legs.filter((l) => l.layer === layer).map((l) => `<polyline points="${l.points.join(" ")}" fill="none" stroke="#ffbc70" stroke-width="${r.width}" stroke-linecap="round" stroke-linejoin="round"/>`)).join("")}
- ${g.holes.map((h) => dot(h, 1.95, "#e7ba6c") + dot(h, 1.45, "#132537")).join("")}
- ${[...g.pads, ...g.spares].map((p) => (p.drill === 0 ? (layer ? "" : `<rect x="${mm(p.x - p.w! / 2)}" y="${mm(p.y - p.h! / 2)}" width="${p.w}" height="${p.h}" fill="#ffd377"/>`) : dot(pt(p), (p.w ?? 2) / 2, "#ffd377") + dot(pt(p), (p.drill ?? 0.84) / 2, "#132537"))).join("")}
- ${b.routes.flatMap((r) => r.legs.slice(1).map((l) => dot(l.points[0], 0.68, "#ffd377") + dot(l.points[0], 0.28, "#132537"))).join("")}
+ ${g.holes.map((h) => dot(h, drillSize(b) / 2 + 0.55, "#d7ddd1") + dot(h, drillSize(b) / 2, "#132537")).join("")}
+ ${[...g.pads, ...g.spares].map((p) => (p.drill === 0 ? (layer ? "" : `<rect x="${mm(p.x - p.w! / 2)}" y="${mm(p.y - p.h! / 2)}" width="${p.w}" height="${p.h}" fill="#ffd377"/>`) : dot(pt(p), (p.w ?? 2) / 2, "#ffd377") + dot(pt(p), (p.drill ?? 0.86) / 2, "#132537"))).join("")}
+ ${b.routes.flatMap((r) => r.legs.slice(1).map((l) => dot(l.points[0], 0.68, "#ffd377") + dot(l.points[0], 0.3, "#132537"))).join("")}
  </svg>`;
 }

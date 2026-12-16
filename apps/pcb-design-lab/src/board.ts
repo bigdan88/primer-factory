@@ -3,7 +3,20 @@ import { type Design, type Part, library, part, pinNames } from "../../circuit-l
 import { network, netName } from "../../circuit-lab/src/network.ts";
 import { extent, fitted } from "../../circuit-lab/src/footprints.ts";
 import { footprint, packageSite, mm, type Layout, type Pad } from "../../circuit-lab/src/lands.ts";
-export type XY = [number, number];
+import {
+  border,
+  mounts,
+  holeKeepout,
+  fitsBox,
+  fitsSegment,
+  pointGap,
+  rectGap,
+  gap,
+  sign,
+  type Outline,
+  type XY,
+} from "./outline.ts";
+export { pointGap, gap, type XY } from "./outline.ts";
 export type Position = { x: number; y: number; rot: number; locked?: true };
 export type Layer = 0 | 1;
 export type Leg = { layer: Layer; points: XY[] };
@@ -12,6 +25,7 @@ export type Board = {
   design: Design;
   width: number;
   height: number;
+  outline?: Outline;
   positions: Position[];
   routes: Route[];
   gap: number;
@@ -20,7 +34,15 @@ export type Board = {
   // Retain exact hole positions for the original five lessons and v1 layouts.
   legacy?: true;
 };
-export type Issue = { title: string; detail: string; route?: number; part?: string; at: XY };
+export type Issue = {
+  title: string;
+  detail: string;
+  route?: number;
+  part?: string;
+  at: XY;
+  boundary?: boolean;
+  otherPart?: string;
+};
 export type Link = { net: number; from: Pad; to: Pad };
 export const pt = (p: { x: number; y: number }): XY => [p.x, p.y];
 export const distance = ([x, y]: XY, [u, v]: XY) => Math.hypot(x - u, y - v);
@@ -193,15 +215,10 @@ export function geometry(b: Board) {
       node.set(pad.key, pad.net);
     }
   const spares = sites.flatMap((s) => s.spares ?? []);
-  const { width: w, height: h } = b;
-  const holes: XY[] = [
-    [4, 4],
-    [w - 4, 4],
-    [w - 4, h - 4],
-    [4, h - 4],
-  ];
+  const edge = border(b);
+  const holes = mounts(b, edge);
   const names = nets.map((_, i) => netName(labels, i));
-  return { sites, pads, spares, nets, holes, byKey, names, node };
+  return { sites, pads, spares, nets, edge, holes, byKey, names, node };
 }
 export type Geo = ReturnType<typeof geometry>;
 export const vias = (r: Route) => r.legs.slice(1).map((l) => l.points[0]);
@@ -209,6 +226,7 @@ export function visual(b: Board, g: Geo, missed: Link[]): Layout {
   return {
     width: b.width,
     height: b.height,
+    outline: b.outline,
     sites: g.sites,
     pads: g.pads,
     holes: g.holes,
@@ -249,20 +267,6 @@ function landShape(p: Pad): CopperShape {
     ...(surface ? { rect: [p.w! / 2, p.h! / 2] as XY } : {}),
   };
 }
-function rectGap(c: XY, half: XY, a: XY, b: XY) {
-  const [x, y] = c,
-    [w, h] = half;
-  const u: XY = [x - w, y - h],
-    v: XY = [x + w, y + h];
-  if (
-    (a[0] >= u[0] && a[0] <= v[0] && a[1] >= u[1] && a[1] <= v[1]) ||
-    (b[0] >= u[0] && b[0] <= v[0] && b[1] >= u[1] && b[1] <= v[1])
-  )
-    return 0;
-  const q: XY = [u[0], v[1]],
-    r: XY = [v[0], u[1]];
-  return Math.min(gap(u, q, a, b), gap(q, v, a, b), gap(v, r, a, b), gap(r, u, a, b));
-}
 export function copperGap(s: CopperShape, t: CopperShape) {
   if (s.rect && t.rect)
     return Math.hypot(
@@ -291,20 +295,7 @@ export function shapes(b: Board, g: Geo) {
   });
   return all;
 }
-export function pointGap([x, y]: XY, [a, b]: XY, [u, v]: XY) {
-  const dx = u - a,
-    dy = v - b;
-  const t = Math.max(0, Math.min(1, ((x - a) * dx + (y - b) * dy) / (dx * dx + dy * dy || 1)));
-  return Math.hypot(x - a - t * dx, y - b - t * dy);
-}
-function sign(a: XY, b: XY, c: XY) {
-  return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
-}
-export function gap(a: XY, b: XY, c: XY, d: XY) {
-  if (sign(a, b, c) * sign(a, b, d) < 0 && sign(c, d, a) * sign(c, d, b) < 0) return 0;
-  return Math.min(pointGap(a, c, d), pointGap(b, c, d), pointGap(c, a, b), pointGap(d, a, b));
-}
-const body = (p: Part): XY =>
+export const body = (p: Part): XY =>
   isAmp(p.k) || p.k === "bridge" ? [6, 5] : ["lamp", "c", "led", "l"].includes(p.k) ? [5.7, 4] : [6.3, 3.2];
 export function check(b: Board, g = geometry(b)) {
   const all = shapes(b, g),
@@ -318,14 +309,14 @@ export function check(b: Board, g = geometry(b)) {
     const [a, z] = body(p),
       { w, h } = fit ? extent(fit.pattern, p.rot) : { w: p.rot % 2 ? z : a, h: p.rot % 2 ? a : z };
     const focus = { part: p.id, at: [x, y] as XY };
-    if (x < w || b.width - x < w || y < h || b.height - y < h)
+    if (!fitsBox(g.edge, x, y, w, h))
       flag("body" + p.id, {
         ...focus,
         title: p.id + " off board",
         detail: "Move the footprint inside the outline.",
       });
     for (const [u, v] of g.holes)
-      if (Math.hypot(Math.max(0, Math.abs(x - u) - w), Math.max(0, Math.abs(y - v) - h)) < 2)
+      if (Math.hypot(Math.max(0, Math.abs(x - u) - w), Math.max(0, Math.abs(y - v) - h)) < holeKeepout(b) - 0.5)
         flag("hole" + p.id, {
           ...focus,
           title: p.id + " over a hole",
@@ -358,22 +349,18 @@ export function check(b: Board, g = geometry(b)) {
   all.forEach((s, i) => {
     const focus = { route: s.route, part: s.key?.split(".")[0], at: s.a };
     const label = netName(s);
-    if (
-      [s.a, s.b].some(
-        ([x, y]) =>
-          Math.min(x, b.width - x) < (s.rect?.[0] ?? s.r) + 0.5 ||
-          Math.min(y, b.height - y) < (s.rect?.[1] ?? s.r) + 0.5,
-      )
-    )
+    if (s.rect ? !fitsBox(g.edge, ...s.a, ...s.rect, 0.5) : !fitsSegment(g.edge, s.a, s.b, s.r + 0.5))
       flag("edge" + id(s), {
         ...focus,
+        boundary: true,
         title: label + " near edge",
         detail: "Leave at least 0.5 mm between copper and board edge.",
       });
     for (const hole of g.holes)
-      if ((s.rect ? rectGap(s.a, s.rect, hole, hole) : pointGap(hole, s.a, s.b)) < 2.5 + s.r)
+      if ((s.rect ? rectGap(s.a, s.rect, hole, hole) : pointGap(hole, s.a, s.b)) < holeKeepout(b) + s.r)
         flag("hole" + id(s), {
           ...focus,
+          boundary: true,
           title: label + " near mounting hole",
           detail: "Keep copper clear of the screw ring.",
         });
@@ -400,6 +387,7 @@ export function check(b: Board, g = geometry(b)) {
       const at: XY = [u[0] + f * (v[0] - u[0]), u[1] + f * (v[1] - u[1])];
       flag((short ? "short" : "gap") + id(s) + ":" + id(t), {
         ...focus,
+        otherPart: t.key?.split(".")[0],
         at,
         title: (short ? "Short" : "Clearance") + " · " + label + " / " + netName(t),
         detail: short

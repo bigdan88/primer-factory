@@ -1,3 +1,4 @@
+import { boardThickness } from "./outline";
 import { useEffect, useRef, useMemo, useState } from "react";
 import { mountBoard, type Viewpoint } from "../../circuit-lab/src/renderBoard";
 import { caption, devices } from "../../circuit-lab/src/model";
@@ -250,12 +251,13 @@ export function Inspect({
   report,
   hint,
   editing,
+  outline,
   back,
   result,
   locate,
   position,
   plot,
-}: Props & { editing: boolean; locate?: (id: string) => void }) {
+}: Props & { editing: boolean; outline: () => void; locate?: (id: string) => void }) {
   const i = sel.route ?? -1,
     r = b.routes[i],
     s = g.sites.find((s) => s.p.id === sel.id),
@@ -526,7 +528,7 @@ export function Inspect({
             <strong>
               {b.width} × {b.height} mm
             </strong>
-            <span>2 layers</span>
+            <span>2 layers · {boardThickness(b)} mm</span>
           </div>
           <label className="between">
             Copper{" "}
@@ -554,32 +556,7 @@ export function Inspect({
               onChange={(e) => commit({ ...b, gap: +e.target.value }, {})}
             />
           </label>
-          <details className="resize">
-            <summary>Resize board</summary>
-            <p>The top left corner stays fixed. Mounting holes follow the outline.</p>
-            {(["width", "height"] as const).map((axis) => {
-              const min = Math.max(
-                20,
-                ...b.positions.map((p) => (axis === "width" ? p.x : p.y)),
-                ...b.routes.flatMap((r) =>
-                  r.legs.flatMap((l) => l.points.map((p) => p[axis === "width" ? 0 : 1])),
-                ),
-              );
-              return (
-                <label key={axis} className="between">
-                  {axis === "width" ? "Width" : "Height"} <b>{b[axis]} mm</b>
-                  <input
-                    type="range"
-                    aria-label={"Board " + axis}
-                    min={Math.ceil(min)}
-                    max="300"
-                    value={b[axis]}
-                    onChange={(e) => commit({ ...b, [axis]: +e.target.value }, {})}
-                  />
-                </label>
-              );
-            })}
-          </details>
+          <button onClick={outline}>Edit shape &amp; size →</button>
           <p>Choose a trace to measure voltage drop or a part to inspect its pins.</p>
         </>
       )}

@@ -2,6 +2,7 @@ import { caption, devices, type Design, type Part } from "../../circuit-lab/src/
 import { extent, fitted } from "../../circuit-lab/src/footprints.ts";
 import { readDesign, validPart } from "../../circuit-lab/src/projects.ts";
 import { base, check, equal, geometry, pt, type Board, type Position, type Geo } from "./board.ts";
+import { findPlace } from "./reshape.ts";
 
 export type Change = {
   id: string;
@@ -65,10 +66,21 @@ function insertParts(b: Board, next: Design) {
     }
   });
   const initial = base(next);
+  const fixedPanel = b.outline ? geometry(b) : undefined;
   next.parts.forEach((p, i) => {
     if (positions[i]) return;
     const first = initial.positions[i];
     const { w, h } = extent(fitted(p).pattern, first.rot);
+    if (fixedPanel) {
+      const pos = findPlace(b, fixedPanel, placed, { ...first, w, h });
+      if (!pos)
+        throw Error(
+          "No space for " + p.id + " on this outline. Increase the board size or move parts before adding it.",
+        );
+      positions[i] = { x: pos[0], y: pos[1], rot: first.rot };
+      placed.push(crowd(p, positions[i]));
+      return;
+    }
     let best: Position | undefined;
     const seek = () => {
       let score = Infinity;

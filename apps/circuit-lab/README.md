@@ -24,7 +24,7 @@ Choose **Parts** and type a name or filter by family. Click a device or drag it 
 
 ## Offline examples
 
-With Node 24, run `npm run offline` at the repository root. Open `dist/Primer Suite/Circuit Lab examples/index.html`. Each card has an editable simulation and a routed board. Project and board JSON files, a model report and a parts CSV are included. The ordinary lessons keep their original model settings.
+With Node 24, run `npm run offline` at the repository root. Open `dist/Primer Suite/Circuit Lab examples/index.html`. Each card has an editable simulation, a routed board and a CAD ZIP. Try the circular LED board, L-shaped MOSFET board, U-shaped op-amp board with a slot, or rounded reservoir supply. Project and board JSON files, a model report and a parts CSV are included.
 
 ## Try a real component profile
 
@@ -106,9 +106,13 @@ Drag empty grid space to pan. Scroll or pinch to zoom around the pointer from 10
 
 ## Export to Altium
 
+Before layout, **Export to Altium** downloads the schematic. Once you choose **Design PCB**, the button offers both documents. In the layout workspace, **Board shape** sets the outline, dimensions, thickness, holes and cutouts. Open **Export CAD** to download individual files or the complete project. Review pending schematic edits before bundling both documents.
+
+Extract the CAD ZIP and open `.PrjPcb` in Altium Designer. The editable `.PcbDoc` includes the actual placed land patterns, copper, vias and mechanical outline. The board and schematic use matching component IDs. The ZIP also includes the [KiCad layout, DXF and source project](../pcb-design-lab/README.md#continue-in-cad).
+
 Select **Export to Altium** to download the entire circuit as a binary `.SchDoc`. Open it directly in Altium Designer. The sheet includes generic components with editable designators, values, electrical pins, wires and junctions. It also includes frequency as a parameter for AC, pulse and PWM parts. Active, unmodified part references without faults can supply manufacturer and part number fields. Edited, equivalent and hypothetical models carry a reference or teaching label only. Verify package, footprint and pin order separately. If the router cannot draw a clear connection, matching net labels join the wire stubs. Separate any coincident pins on different nets before exporting.
 
-For selected profiles the symbol uses the first assigned physical pad for each simulated terminal. **Lab Package** and **Lab Pad Map** record the package and additional pin functions. Generic symbols keep the original sequential numbering. Source pin order in the simulator can differ from the physical package. Check the polarity, package suffix and any unused channels when assigning library parts in Altium. The export contains a schematic only. Board routing, probes, simulator behavior and manufacturing data are excluded.
+For selected profiles the symbol uses the first assigned physical pad for each simulated terminal. **Lab Package** and **Lab Pad Map** record the package and additional pin functions. Generic symbols keep the original sequential numbering. Source pin order in the simulator can differ from the physical package. Check the polarity, package suffix and any unused channels when assigning library parts in Altium. Keep the lab project for simulation, probes and model settings.
 
 The writer uses the [binary schematic record format](https://dev-docs.kicad.org/en/import-formats/altium/index.html) and aligns wires with [Altium electrical pin ends](https://www.altium.com/documentation/altium-designer/components-libraries/creating-schematic-symbol). Tests read the result with Board Lab and independently reconstruct connectivity from the file.
 

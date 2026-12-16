@@ -13,6 +13,28 @@ Start with `npm run dev -w apps/circuit-lab`. The **Design PCB** button opens th
 - **BOM** groups matching parts and flags generic, edited, external and equivalent models. **Parts CSV** lists individual placements and selected manufacturer references. **Pin map CSV** includes spare pins and connections common inside a component. Bottom and top SVG files share a view from above.
 - **Files → Save layout** includes the schematic and routed board in one file. **Projects → Download JSON** in Circuit Lab can also keep pending schematic edits alongside the last applied layout. Imported files create independent workspaces in Circuit Lab. The original version 1 boards retain their old hole locations when opened in PCB Design Lab.
 
+## Custom board outlines
+
+In the gallery, choose **Routed boards · Ready for CAD** in the PCB Design Lab board picker to try a rounded, circular, L-shaped or slotted U-shaped example. Each opens as a new linked project in Circuit Lab.
+
+1. Choose **Board shape** above the layout. Enter the width and height or a diameter in millimetres. The supported range is 10–500 mm with 0.01 mm resolution. **Thickness** sets the nominal two-layer board thickness from 0.4 to 4 mm. The default is 1.6 mm. Set copper foil separately in the board inspector.
+2. Choose a rectangle, rounded rectangle, circle, capsule, chamfer, L or U shape. Rotate the notch with **Notch position**. For a freeform outline choose **Custom → Draw new**, click the corners and finish on the first point. Drag corners or enter exact positions from the top left. **+ Vertex** splits a side. The outside points determine the size. Changing dimensions scales a custom boundary without scaling components or pad pitch.
+3. Under **Cutouts** place a circle, slot or window. Enter its centre, dimensions and corner radius. **Holes** lets you choose automatic, manual or no mounting holes. Each board supports 16 openings and 32 non-plated mounting holes with a common drill size. Drag an automatic hole to switch to manual positioning.
+4. Use **Undo** and **Redo** inside setup to step through individual edits, including a whole drag or dimension entry. **Center layout** translates connected parts and traces together. A locked part anchors the layout. **Fit parts** relocates unlocked parts that no longer fit. **Reroute affected traces** attempts to reconnect the dashed traces. Apply the change, inspect any open connections or issues and use **Undo** in the layout editor to restore the entire previous layout.
+
+**Import DXF** reads a flat ASCII file under 2 MB. Export a closed outer boundary and separate closed openings using LINE, ARC, CIRCLE, LWPOLYLINE or POLYLINE entities. Mark same-size drilled circles on MOUNTING_HOLES. Supported internal openings are circles, slots and axis-aligned rectangular windows, including rounded corners. Explode blocks, remove dimensions and simplify splines first. Curved outer profiles outside the supported presets become polygons of up to 256 vertices. Check the preview and units before applying.
+
+## Continue in CAD
+
+**Export CAD → Download CAD ZIP** packages the last applied layout. In Circuit Lab, **Export to Altium** opens the same panel once a board exists. Review pending changes before bundling a project.
+
+- **Altium Designer** — Extract the ZIP and open `.PrjPcb` to load the `.SchDoc` and `.PcbDoc` together. The board can also open on its own. The two files share component IDs and net names. Use **Project → Component Links** to review pairings. Recheck library assignments before any engineering change. The [Altium binary files and project](https://dev-docs.kicad.org/en/import-formats/altium/index.html) include placed pads, copper, holes, slots and editable package geometry. The board uses the lower-left corner of the outline bounds as its user origin.
+- **KiCad** — Open `.kicad_pcb` directly. The [board file](https://dev-docs.kicad.org/en/file-formats/sexpr-pcb/) embeds the footprints, copper, net assignments and Edge.Cuts contours. The [KiCad Importer](https://www.altium.com/documentation/altium-designer/design-tools-interfacing/kicad-import) is another route into Altium Designer.
+- **Mechanical CAD** — The millimetre DXF uses OUTLINE, CUTOUTS and MOUNTING_HOLES layers, viewed from the top with positive Y up. The DXF carries the 2D profile only.
+- **Back in the lab** — Open `.pcb.json` to continue editing or simulating. The parts and pin-map CSVs list references, values, part numbers, spare pins and nets. Lab and CSV coordinates start at the top left, with clockwise rotation.
+
+The exercises use teaching footprints and simplified 3D bodies. Check manufacturer drawings, pin assignments, unused channels, mechanical clearances and the destination tool’s rules before manufacturing. If the schematic contains overlapping unrelated pins, the ZIP keeps the PCB and reports the schematic omission in its readme. Space out those symbols and export again.
+
 ## Five exercises
 
 1. **Finish the board** connects the load to the output of a buck converter. Click L1.2 and R1.1 to follow the suggested airwire. C1.1 is also on VOUT.
@@ -32,4 +54,6 @@ Choose an unrouted starter, open a project through **Files**, or continue a link
 - The connection count merges touching copper on the same net. Dashed links form a minimum spanning forest between disconnected groups. Short and clearance checks compare segment distances including radii, layer and through-hole contacts. Other checks cover mounting holes, simple package bounds and board edges.
 - **3D board** uses the exact layout and nominal surface-mount and through-hole packages shared with Circuit Lab. Without WebGL 2 the viewer shows flat copper artwork. **Files** exports top and bottom SVG images viewed from above and a CSV placement and parts list.
 
-This is a teaching tool. Its simplified checks omit manufacturing tolerances, dielectric and thermal analysis, validated component libraries and fabrication outputs. Run `npm test -w apps/pcb-design-lab` with Node 24 to check connectivity, geometric rules, exercises and file round trips.
+## Verification
+
+Run `npm test -w apps/pcb-design-lab` with Node 24 to check connectivity, geometric rules, exercises and CAD file round trips. After `npm run offline`, run `node --experimental-strip-types apps/pcb-design-lab/tests/mechanical.browser.mjs` with Playwright and Chrome for the editing and download workflow.

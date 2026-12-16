@@ -1,4 +1,5 @@
 import { isSpecialDiode, isAmp } from "./model";
+import { boardThickness, border, drillSize } from "../../pcb-design-lab/src/outline";
 import { extent } from "./footprints";
 import * as T from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
@@ -9,12 +10,10 @@ import type { Part } from "./model";
 type Style = { id: string; net: number; heat?: Map<string, number>; copper: boolean };
 export type Viewpoint = "Orbit" | "Top" | "Bottom";
 const tau = Math.PI * 2;
-const boardRadius = 2.25,
-  thickness = 1.5;
 
 function drilledHoles(board: Layout) {
   return [
-    ...board.holes.map(([x, y]) => ({ x, y, r: 1.35 })),
+    ...board.holes.map(([x, y]) => ({ x, y, r: drillSize(board) / 2 })),
     ...(board.vias ?? []).map(({ x, y }) => ({ x, y, r: 0.3 })),
     ...[...board.pads, ...board.sites.flatMap((s) => s.spares ?? [])]
       .filter((p) => p.drill !== 0)
@@ -25,23 +24,17 @@ function drilledHoles(board: Layout) {
 // The solder masks form the two faces. Build only the routed edge and the
 // plated barrels between them so there is no second face to fight for depth.
 function laminate(board: Layout) {
-  const { width: w, height: h } = board;
-  const edge = new T.Group(),
-    r = boardRadius;
-  const outline = new T.Path();
-  outline.moveTo(r, 0);
-  outline.absarc(w - r, r, r, -Math.PI / 2, 0, false);
-  outline.absarc(w - r, h - r, r, 0, Math.PI / 2, false);
-  outline.absarc(r, h - r, r, Math.PI / 2, Math.PI, false);
-  outline.absarc(r, r, r, Math.PI, Math.PI * 1.5, false);
-  const points = outline.getPoints(6);
+  const thickness = boardThickness(board);
+  const edge = new T.Group();
+  const { outer, inner } = border(board);
   const walls = (top: number, bottom: number, color: string) => {
     const vertices: number[] = [];
-    for (let i = 1; i < points.length; i++) {
-      const { x, y } = points[i - 1],
-        { x: u, y: v } = points[i];
-      vertices.push(x, top, y, u, top, v, x, bottom, y, u, top, v, u, bottom, v, x, bottom, y);
-    }
+    for (const { points } of [outer, ...inner])
+      for (let i = 0; i < points.length; i++) {
+        const [x, y] = points[i],
+          [u, v] = points[(i + 1) % points.length];
+        vertices.push(x, top, y, u, top, v, x, bottom, y, u, top, v, u, bottom, v, x, bottom, y);
+      }
     const geometry = new T.BufferGeometry();
     geometry.setAttribute("position", new T.Float32BufferAttribute(vertices, 3));
     geometry.computeVertexNormals();
@@ -67,13 +60,11 @@ function mask(board: Layout, layer: number, style: Style) {
   const { width, height } = board;
   const surface = document.createElement("canvas"),
     scale = Math.min(42, Math.floor(3072 / Math.max(width, height)));
-  surface.width = width * scale;
-  surface.height = height * scale;
+  surface.width = Math.ceil(width * scale);
+  surface.height = Math.ceil(height * scale);
   const c = surface.getContext("2d")!;
-  c.scale(scale, scale);
-  c.beginPath();
-  c.roundRect(0, 0, width, height, boardRadius);
-  c.clip();
+  c.scale(surface.width / width, surface.height / height);
+  c.clip(new Path2D(border(board).path), "evenodd");
   c.fillStyle = layer ? "#0b493f" : "#10564f";
   c.fillRect(0, 0, width, height);
   c.strokeStyle = "#ffffff0d";
@@ -124,8 +115,8 @@ function mask(board: Layout, layer: number, style: Style) {
     c.fill();
   }
   for (const [x, y] of board.holes) {
-    dot(x, y, 1.95, "#daac65");
-    dot(x, y, 1.35, "#0c1725");
+    dot(x, y, drillSize(board) / 2 + 0.55, "#d7ddd1");
+    dot(x, y, drillSize(board) / 2, "#0c1725");
   }
   for (const { p, x, y, fit } of board.sites) {
     const active = style.id === p.id;
@@ -191,14 +182,15 @@ function mask(board: Layout, layer: number, style: Style) {
   c.save();
   c.translate(width / 2, layer ? 2.6 : 1.7);
   if (layer) c.scale(1, -1);
-  c.fillText(board.vias ? "P C B   /   01" : "C I R C U I T   /   02", 0, 0, width - 12);
+  if (!board.outline && width > 25)
+    c.fillText(board.vias ? "P C B   /   01" : "C I R C U I T   /   02", 0, 0, width - 12);
   c.restore();
   c.globalCompositeOperation = "destination-out";
   for (const { x, y, r } of drilledHoles(board)) dot(x, y, r, "#000");
   return surface;
 }
 
-function component(site: Site) {
+function component(site: Site, thickness: number) {
   const root = new T.Group(),
     { p } = site;
   root.position.set(site.x, 0, site.y);
@@ -312,8 +304,8 @@ function component(site: Site) {
       }
       const r = Math.min(0.41, drill * 0.34);
       cyl(Math.min(pw * 0.42, drill * 0.7), 0.15, lead, x, 0.08, z);
-      cyl(Math.min(pw * 0.42, drill * 0.72), 0.21, lead, x, -1.53, z);
-      cyl(r, 2.32, lead, x, -0.93, z);
+      cyl(Math.min(pw * 0.42, drill * 0.72), 0.21, lead, x, -thickness - 0.05, z);
+      cyl(r, thickness + 0.72, lead, x, -thickness / 2 - 0.13, z);
       if (axial) {
         wire(
           [
@@ -475,8 +467,8 @@ function component(site: Site) {
     const a = point.x,
       z = point.z;
     cyl(0.63, 0.19, lead, a, 0.09, z);
-    cyl(0.56, 0.2, lead, a, -1.47, z);
-    cyl(0.24, 2.1, lead, a, -0.83, z);
+    cyl(0.56, 0.2, lead, a, -thickness - 0.05, z);
+    cyl(0.24, thickness + 0.5, lead, a, -thickness / 2 - 0.03, z);
     if (["diode", "r"].includes(p.k) || isSpecialDiode(p.k))
       wire([
         [a, 0, 0],
@@ -583,6 +575,7 @@ function component(site: Site) {
   return root;
 }
 export function mountBoard(el: HTMLDivElement, board: Layout, select: (id: string) => void) {
+  const thickness = boardThickness(board);
   const { width: w, height: h } = board;
   const canvas = document.createElement("canvas");
   el.append(canvas);
@@ -647,7 +640,7 @@ export function mountBoard(el: HTMLDivElement, board: Layout, select: (id: strin
     return plane;
   });
   const parts = board.sites.map((site) => {
-    const group = component(site);
+    const group = component(site, thickness);
     group.traverse((o) => {
       o.userData.part = site.p.id;
     });

@@ -725,7 +725,7 @@ function App() {
             <Icon name="loop" />
             Reset
           </button>
-          <Export d={d} />
+          <Export d={d} board={pcb.board} pending={pcb.pending} start={pcb.start} />
           <LayoutButton {...layoutAction} />
         </div>
         <div className="history">
@@ -892,9 +892,10 @@ function App() {
           parts.
         </p>
         <p>
-          Export to Altium downloads the whole sheet as an editable .SchDoc, including parts outside the view.
-          It includes generic symbols and wires. Check pin numbering, assign footprints and replace
-          simulation-only devices before laying out a PCB. Scope traces and probes stay in Circuit Lab.
+          Export to Altium downloads the whole sheet as an editable .SchDoc. After you choose Design PCB, the
+          same button offers an editable .PcbDoc, the KiCad board, DXF outlines and a CAD ZIP. Use Board shape
+          in the PCB editor to fit an enclosure. Check pin numbering, land patterns and component links before
+          ordering a board.
         </p>
         <p>
           Drag between terminals or click two dots. Connect multiple wires to the same dot to make a branch.

@@ -1,5 +1,7 @@
 import { profileOf, modified } from "./catalog.ts";
 import { fitted } from "./footprints.ts";
+import { network, netName } from "./network.ts";
+import { altiumNames, altiumText } from "./cadNames.ts";
 import * as CFB from "cfb";
 import {
   isAmp,
@@ -22,18 +24,7 @@ type Fields = Record<string, string | number>;
 type Pin = ReturnType<typeof pins>[number];
 const field = (props: Fields) =>
   Object.entries(props)
-    .map(
-      ([key, value]) =>
-        "|" +
-        key +
-        "=" +
-        String(value)
-          .replace(/Ω/g, "ohm")
-          .replace(/µ/g, "u")
-          .replace(/π/g, "Pi")
-          .replace(/°/g, " deg")
-          .replace(/[^ -~]|[|]/g, " "),
-    )
+    .map(([key, value]) => "|" + key + "=" + altiumText(String(value)))
     .join("");
 // SchDoc FileHeader is a stream of length-prefixed, NUL-terminated records.
 // Keep the strings in printable ASCII for legacy and current readers.
@@ -66,12 +57,12 @@ function conflicts(line: Segment, other: Segment) {
 function connections(d: Design) {
   const terminals = d.parts.flatMap(pins);
   const map = new Map(terminals.map((t) => [t.key, t]));
-  const net = new Map(terminals.map((t) => [t.key, t.key]));
   for (const [a, b] of d.wires) {
     if (!map.has(a) || !map.has(b)) throw Error("A wire has a missing pin. Reconnect it and try again.");
-    const old = net.get(b)!;
-    for (const [key, n] of net) if (n === old) net.set(key, net.get(a)!);
   }
+  const nodes = network(d);
+  const net = new Map(terminals.map((t) => [t.key, String(nodes.node.get(t.key)!)]));
+  const labelsByNet = altiumNames(nodes.nets.map((_, i) => netName(nodes.labels, i)));
   const seen = new Map<string, Pin>();
   for (const t of terminals) {
     const pos = t.x + "," + t.y;
@@ -101,7 +92,7 @@ function connections(d: Design) {
       owners.push(id);
     }
   }
-  const names = new Map<string, string>();
+  const named = new Set<string>();
   const tagged = new Set<string>();
   for (const [a, b] of d.wires) {
     const start = map.get(a)!,
@@ -117,7 +108,7 @@ function connections(d: Design) {
     } else if (!same(start, end)) {
       // Confined routing channels can make even a dogleg ambiguous. Use
       // matching net labels attached to short, isolated real wires instead.
-      if (!names.has(id)) names.set(id, "CL_N" + (names.size + 1));
+      named.add(id);
       for (const t of [start, end]) {
         if (tagged.has(t.key)) continue;
         const stub = [point(10, 0), point(-10, 0), point(0, -10), point(0, 10)]
@@ -125,10 +116,40 @@ function connections(d: Design) {
           .find((p) => safe([t, p]));
         if (!stub) throw Error("No clear wire at " + t.key + ". Space out the nearby parts and try again.");
         add([[t, stub]], id);
-        labels.push({ at: stub, name: names.get(id)! });
+        labels.push({ at: stub, name: labelsByNet[Number(id)] });
         tagged.add(t.key);
         count.set(t.key, (count.get(t.key) ?? 0) + 1);
       }
+    }
+  }
+  // Give each connected net the same name in the SchDoc and PcbDoc.
+  // Prefer free horizontal wire space clear of crossings and pins.
+  const usedLabels = labels.map((l) => l.at);
+  for (const id of new Set(owners)) {
+    if (named.has(id)) continue;
+    const name = labelsByNet[Number(id)];
+    let best: Point | undefined;
+    let bestScore = -Infinity;
+    segments.forEach(([a, b], i) => {
+      if (owners[i] !== id) return;
+      const horizontal = a.y === b.y;
+      const start = a.x < b.x || a.y < b.y ? a : b;
+      const len = Math.abs(b.x - a.x) + Math.abs(b.y - a.y);
+      const offset = Math.max(1, Math.min(len / 2, 10));
+      const at = point(start.x + (horizontal ? offset : 0), start.y + (horizontal ? 0 : offset));
+      const occupied = usedLabels.some(
+        (p) => Math.abs(p.x - at.x) < name.length * 6 + 12 && Math.abs(p.y - at.y) < 12,
+      );
+      const crossing = segments.some((s, j) => owners[j] !== id && contains(s, at));
+      const score = (horizontal ? 80 : 0) + Math.min(len, 160) - (occupied ? 350 : 0) - (crossing ? 1000 : 0);
+      if (score > bestScore) {
+        bestScore = score;
+        best = score < -500 ? start : at;
+      }
+    });
+    if (best) {
+      labels.push({ at: best, name });
+      usedLabels.push(best);
     }
   }
   for (const t of terminals) if ((count.get(t.key) ?? 0) > 1) junctions.push(t);
@@ -151,6 +172,9 @@ function points(list: Point[]) {
 }
 const blue = 8388608,
   body = 128;
+// A standalone sheet uses physical pins for selected models. A linked board
+// also has packages for generic components. Older lessons have ordinal pads.
+type Numbering = "selected" | "fitted" | "sequential";
 // Coordinates of owned graphics are already placed in world space in the file.
 // Pin origins are on the symbol side. The outer electrical ends meet the wires.
 function symbol(
@@ -159,6 +183,7 @@ function symbol(
   at: (pos: Point) => Point,
   put: (kind: number, data: Fields) => number,
   uid: () => string,
+  numbering: Numbering,
 ) {
   let index = 0;
   function primitive(kind: number, data: Fields) {
@@ -175,7 +200,10 @@ function symbol(
     primitive(8, { ...xy(local(x, y)), Radius: r, SecondaryRadius: r, LineWidth: 1, Color: body });
   }
   const k = p.k;
-  const footprint = p.advanced?.enabled && profileOf(p) ? fitted(p).pattern : undefined;
+  const footprint =
+    numbering === "fitted" || (numbering === "selected" && p.advanced?.enabled && profileOf(p))
+      ? fitted(p).pattern
+      : undefined;
   const padFor = (i: number) => footprint?.lands.find((l) => l.terminal === i)?.number.replaceAll("−", "-");
   const names =
     k === "diode" || k === "led" ? ["A", "K"] : k === "dc" || k === "pulse" ? ["+", "-"] : undefined;
@@ -457,25 +485,53 @@ function symbol(
       70,
       true,
     );
-    if (footprint) {
-      parameter("Lab Package", footprint.code.replaceAll("Ø", "D").replaceAll("·", "/"), 84, true);
-      parameter(
-        "Lab Pad Map",
-        footprint.lands
-          .map((l) => l.number + " " + l.function + (l.terminal === undefined ? " (unused)" : ""))
-          .join(", ")
-          .replaceAll("−", "-"),
-        98,
-        true,
-      );
-    }
+  }
+  if (footprint) {
+    parameter("Lab Package", footprint.code.replaceAll("Ø", "D").replaceAll("·", "/"), 84, true);
+    parameter(
+      "Lab Pad Map",
+      footprint.lands
+        .map((l) => l.number + " " + l.function + (l.terminal === undefined ? " (unused)" : ""))
+        .join(", ")
+        .replaceAll("−", "-"),
+      98,
+      true,
+    );
   }
   put(44, { OwnerIndex: owner });
 }
 
+// Altium associates a footprint with its source symbol by unique ID.
+// Keep component IDs stable across separate downloads and placement edits.
+// Use a collision-checked, eight-letter project identifier per designator.
+export function altiumLinks(d: Design) {
+  const used = new Set<string>();
+  const id = (key: string) => {
+    let uid = "";
+    for (let salt = 0; !uid || used.has(uid); salt++) {
+      let n = 2166136261;
+      for (const c of d.name + "\0" + key + "\0" + salt) n = Math.imul(n ^ c.charCodeAt(0), 16777619) >>> 0;
+      uid = "";
+      for (let i = 0; i < 8; i++) {
+        uid += String.fromCharCode(65 + (n % 26));
+        n = Math.floor(n / 26);
+      }
+    }
+    used.add(uid);
+    return uid;
+  };
+  return new Map(
+    d.parts.map((p) => {
+      const model = p.advanced?.enabled ? profileOf(p) : undefined;
+      const ref = "CL_" + p.k.toUpperCase() + (model ? "_" + model.id.replace(/[^A-Za-z0-9]/g, "_") : "");
+      return [p.id, { symbol: id("sch/" + p.id), footprint: id("pcb/" + p.id), ref }];
+    }),
+  );
+}
+
 // An Altium version 5 schematic uses an OLE compound file with a FileHeader
 // stream. OwnerIndex starts at the sheet (record zero), after the header.
-export function exportSchDoc(d: Design) {
+export function exportSchDoc(d: Design, numbering: Numbering = "selected") {
   if (!d.parts.length) throw Error("Add a part to the sheet before exporting.");
   const nets = connections(d);
   const bounds = [...d.parts, ...nets.wires.flat()];
@@ -501,7 +557,8 @@ export function exportSchDoc(d: Design) {
     );
   const records: Fields[] = [];
   const put = (kind: number, data: Fields) => records.push({ RECORD: kind, ...data }) - 1;
-  const ids = new Set<string>();
+  const links = altiumLinks(d);
+  const ids = new Set(Array.from(links.values(), (r) => r.symbol));
   function uid() {
     let id: string;
     do {
@@ -535,13 +592,13 @@ export function exportSchDoc(d: Design) {
   });
   let index = 0;
   function item(kind: number, props: Fields) {
-    return put(kind, { IndexInSheet: index++, OwnerPartId: -1, ...props, UniqueID: uid() });
+    return put(kind, { IndexInSheet: index++, OwnerPartId: -1, ...props, UniqueID: props.UniqueID ?? uid() });
   }
   item(41, { Name: "Title", Text: d.name, FontID: 1, IsHidden: "T" });
   for (const p of d.parts) {
-    const model = p.advanced?.enabled ? profileOf(p) : undefined;
-    const ref = "CL_" + p.k.toUpperCase() + (model ? "_" + model.id.replace(/[^A-Za-z0-9]/g, "_") : "");
+    const { ref, symbol: uniqueID } = links.get(p.id)!;
     const owner = item(1, {
+      UniqueID: uniqueID,
       LibReference: ref,
       ComponentDescription: devices[p.k][0],
       PartCount: 2,
@@ -559,7 +616,7 @@ export function exportSchDoc(d: Design) {
       DesignItemId: ref,
       AllPinCount: pins(p).length,
     });
-    symbol(p, owner, at, put, uid);
+    symbol(p, owner, at, put, uid, numbering);
   }
   for (const wire of nets.wires) item(27, { LineWidth: 1, Color: blue, ...points(wire.map(at)) });
   for (const tag of nets.labels) item(25, { Color: body, FontID: 1, Text: tag.name, ...xy(at(tag.at)) });

@@ -1,3 +1,4 @@
+import { drillSize, holeKeepout, fitsSegment } from "./outline";
 import { extent } from "../../circuit-lab/src/footprints";
 import { PadArt, PackageView } from "./PackageView";
 import type { CrossProbe } from "./Navigator";
@@ -131,6 +132,13 @@ export function Editor({
       update(origin);
     }
   }, [b.design]);
+  const previousShape = useRef(b.outline);
+  useEffect(() => {
+    if (previousShape.current !== b.outline) {
+      update(origin);
+      previousShape.current = b.outline;
+    }
+  }, [b.outline]);
   useEffect(() => {
     if (canvas.target === zoomTarget) return;
     canvas.target = zoomTarget;
@@ -214,11 +222,22 @@ export function Editor({
     side(l);
     display(visibility.map((v, i) => (i === l ? true : v)));
   }
+  function clearEdge(points: XY[], swap = false) {
+    const p = points.at(-1)!;
+    if (
+      (swap && !fitsSegment(g.edge, p, p, 1.18)) ||
+      points.slice(1).some((q, i) => !fitsSegment(g.edge, points[i], q, width / 2 + 0.5))
+    ) {
+      hint("Keep copper 0.5 mm inside the board. Click to add a bend around the edge or cutout.");
+      return false;
+    }
+    return true;
+  }
   function step(p: XY, swap: boolean) {
     if (!draft) return;
     const last = draft.legs.at(-1)!,
       prev = last.points.at(-1)!;
-    if (equal(p, prev) || p[0] < 0 || p[0] > W || p[1] < 0 || p[1] > H) return;
+    if (equal(p, prev) || !clearEdge(latch(last.points, p, flip), swap)) return;
     if (
       swap &&
       [...g.pads, ...g.spares].some((q) => distance(pt(q), p) < Math.max(q.w ?? 2, q.h ?? 2) / 2 + 0.7)
@@ -275,7 +294,7 @@ export function Editor({
     }
     const last = draft.legs.at(-1)!,
       points = latch(last.points, pt(p), flip);
-    if (points.length < 2) return;
+    if (points.length < 2 || !clearEdge(points)) return;
     const route = {
       from: draft.from.key,
       to: p.key,
@@ -474,10 +493,24 @@ export function Editor({
           }}
         >
           <Defs spacing={spacing} />
-          <rect y=".7" width={W} height={H} rx="2" fill="#06141f" stroke="#091b21" strokeWidth=".3" />
-          <rect width={W} height={H} rx="2" fill="url(#solder)" stroke="#6cbbae" strokeWidth=".16" />
-          <rect width={W} height={H} rx="2" fill="url(#mesh)" />
-          <rect width={W} height={H} rx="2" fill="url(#lattice)" />
+          <g fillRule="evenodd">
+            <path
+              transform="translate(0 .7)"
+              d={scene.edge.path}
+              fill="#06141f"
+              stroke="#091b21"
+              strokeWidth=".3"
+            />
+            <path
+              d={scene.edge.path}
+              data-outline={b.outline?.kind ?? "rounded"}
+              fill="url(#solder)"
+              stroke="#6cbbae"
+              strokeWidth=".16"
+            />
+            <path d={scene.edge.path} fill="url(#mesh)" />
+            <path d={scene.edge.path} fill="url(#lattice)" />
+          </g>
           <g fill="#91aabd" fontSize="1.16" textAnchor="middle" pointerEvents="none">
             {Array.from({ length: Math.floor(W / 5) + 1 }, (_, i) => (
               <g key={i}>
@@ -502,22 +535,30 @@ export function Editor({
           </g>
           {scene.holes.map(([x, y], i) => (
             <g key={i} transform={`translate(${x} ${y})`}>
-              <circle r="2.56" stroke="#adf6d988" strokeDasharray=".45 .37" strokeWidth=".13" fill="none" />
-              <circle r="1.95" fill="url(#gold)" />
-              <circle r="1.42" fill="#102336" stroke="#0d1926" strokeWidth=".2" />
+              <circle
+                r={holeKeepout(b)}
+                stroke="#adf6d988"
+                strokeDasharray=".45 .37"
+                strokeWidth=".13"
+                fill="none"
+              />
+              <circle r={drillSize(b) / 2 + 0.55} fill="#b5d0cc" />
+              <circle r={drillSize(b) / 2} fill="#102336" stroke="#0d1926" strokeWidth=".2" />
             </g>
           ))}
-          <text
-            x={W / 2}
-            y={H - 1.65}
-            textAnchor="middle"
-            fill="#bbebd8"
-            fontSize="1.18"
-            letterSpacing=".19"
-            pointerEvents="none"
-          >
-            PCB DESIGN LAB　·　REV 01
-          </text>
+          {!b.outline && W >= 36 && (
+            <text
+              x={W / 2}
+              y={H - 1.65}
+              textAnchor="middle"
+              fill="#bbebd8"
+              fontSize="1.18"
+              letterSpacing=".19"
+              pointerEvents="none"
+            >
+              PCB DESIGN LAB　·　REV 01
+            </text>
+          )}
           {loopView && loopView.area !== originalLoop.area && (
             <polygon
               points={path(originalLoop.points)}

@@ -19,6 +19,7 @@ import {
   type Route,
   type XY,
 } from "./board.ts";
+import { fitsSegment, holeKeepout } from "./outline.ts";
 
 function compress(points: XY[]) {
   const out: XY[] = [];
@@ -94,11 +95,11 @@ export function routeOne(
         y1: Math.max(s.a[1], s.b[1]) + y,
       };
     });
-  const fits = ([x, y]: XY, r = radius) => Math.min(x, y, b.width - x, b.height - y) >= r + 0.5;
-  if (!fits(start) || !fits(end)) return;
+  const keepout = holeKeepout(b);
+  if (!fitsSegment(g.edge, start, start, radius + 0.5) || !fitsSegment(g.edge, end, end, radius + 0.5)) return;
   function clear(a: XY, c: XY, layer: number, r = radius) {
-    if (!fits(c, r)) return false;
-    for (const h of g.holes) if (pointGap(h, a, c) < 2.5 + r) return false;
+    if (!fitsSegment(g.edge, a, c, r + 0.5)) return false;
+    for (const h of g.holes) if (pointGap(h, a, c) < keepout + r) return false;
     const shape: CopperShape = { a, b: c, layer, net, r };
     const left = Math.min(a[0], c[0]) - r,
       right = Math.max(a[0], c[0]) + r,
@@ -143,8 +144,8 @@ export function routeOne(
   // Favor a single side. Permit plated vias where SMDs or existing copper
   // require them. Search is bounded so a boxed-in pad stays responsive.
   function search(step: number, budget: number, allowVias: boolean) {
-    const stride = b.width / step + 1,
-      area = stride * (b.height / step + 1);
+    const stride = Math.ceil(b.width / step) + 1,
+      area = stride * (Math.ceil(b.height / step) + 1);
     const key = ([x, y]: XY, l: Layer) => x / step + (y / step) * stride + area * l;
     const best = new Map<number, number>(),
       queue: Step[] = [];

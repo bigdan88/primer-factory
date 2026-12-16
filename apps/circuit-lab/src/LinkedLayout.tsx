@@ -6,6 +6,8 @@ import { base, geometry, check, type Board } from "../../pcb-design-lab/src/boar
 import { reconnect } from "../../pcb-design-lab/src/routing";
 import { extent } from "./footprints";
 import { propose, signature, type Proposal } from "../../pcb-design-lab/src/changes";
+import { drillSize } from "../../pcb-design-lab/src/outline";
+import { routedExamples } from "../../pcb-design-lab/src/routedExamples";
 import { layoutSession } from "../../pcb-design-lab/src/Studio";
 import {
   decodeLayout,
@@ -20,11 +22,17 @@ import {
 export type Document = Design & { layoutKey?: string };
 const incoming = new URLSearchParams(location.hash.slice(1));
 const snapshot = incoming.get("layout");
-export const fromBoard = snapshot ? newKey() : (incoming.get("board") ?? "");
+const routed = routedExamples.find((item) => item.id === incoming.get("routed"));
+export const fromBoard = snapshot || routed ? newKey() : (incoming.get("board") ?? "");
 export const fromPin = fromBoard ? (incoming.get("pin") ?? undefined) : undefined;
 let transfer: Pair | undefined;
 export function restoreDocument(defaultDesign: Design, saved?: string | null): Document {
   if (fromBoard && validKey(fromBoard)) {
+    if (routed && !snapshot) {
+      const board = routed.make();
+      transfer = { board, source: board.design };
+      return { ...board.design, layoutKey: fromBoard };
+    }
     const pair = snapshot ? (transfer = decodeLayout(snapshot)) : readPair(labStorage, fromBoard);
     if (pair) return { ...pair.source, layoutKey: fromBoard };
   }
@@ -248,7 +256,6 @@ export function LayoutButton({
 function BoardChanges({ plan, board, after }: { plan: Proposal; board: Board; after?: boolean }) {
   const g = useMemo(() => geometry(board), [board]);
   const changed = new Set(plan.changes.filter((c) => c.kind !== "Rewire").map((c) => c.id));
-  const { width, height } = board;
   const hue = after ? "#63f4cb" : "#ff9983";
   const label = after ? "Proposed" : "Current";
   return (
@@ -261,9 +268,17 @@ function BoardChanges({ plan, board, after }: { plan: Proposal; board: Board; af
         aria-label={label + " footprints and traces"}
         viewBox={[-1, -1, plan.next.width + 2, plan.next.height + 2].join(" ")}
       >
-        <rect width={width} height={height} rx="2" fill="#103e42" stroke="#559e97" strokeWidth=".31" />
+        <path d={g.edge.path} fillRule="evenodd" fill="#103e42" stroke="#559e97" strokeWidth=".31" />
         {g.holes.map(([x, y], i) => (
-          <circle key={i} cx={x} cy={y} r="1.58" fill="#0e2634" stroke="#accac1" strokeWidth=".38" />
+          <circle
+            key={i}
+            cx={x}
+            cy={y}
+            r={drillSize(board) / 2}
+            fill="#0e2634"
+            stroke="#accac1"
+            strokeWidth=".38"
+          />
         ))}
         {board.routes.map((r, i) =>
           r.legs.map((leg, j) => (

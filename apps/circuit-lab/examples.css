@@ -147,6 +147,19 @@ footer {
   flex-wrap: wrap;
   gap: 10px;
 }
+.files .cad {
+  background: #ffe0a4;
+  color: #463416;
+  padding: 5px 9px;
+  border-radius: 7px;
+}
+@media (max-width: 540px) {
+  .files .cad {
+    flex-basis: 100%;
+    text-align: center;
+    padding: 8px;
+  }
+}
 @media (max-width: 475px) {
   article {
     padding: 16px;

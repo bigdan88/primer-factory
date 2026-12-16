@@ -1,6 +1,7 @@
 import { isTransistor, isAmp, type Part } from "./model.ts";
 import { pinKeys } from "./network.ts";
 import { fitted, type Fitted } from "./footprints.ts";
+import type { Outline } from "../../pcb-design-lab/src/outline.ts";
 
 export type Pad = {
   key: string;
@@ -17,6 +18,7 @@ export type Pad = {
 export type Site = { p: Part; x: number; y: number; pads: Pad[]; fit?: Fitted; spares?: Pad[] };
 export type Track = { width?: number; net: number; layer: number; points: [number, number][] };
 export type Layout = {
+  outline?: Outline;
   width: number;
   height: number;
   sites: Site[];

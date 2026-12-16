@@ -3,10 +3,26 @@ import { Icon } from "@primer/kit";
 import type { Design } from "./model";
 import { download } from "./Plot";
 import { exportSchDoc } from "./altium";
+import { createPortal } from "react-dom";
+import { check, geometry, type Board } from "../../pcb-design-lab/src/board";
+import { ExportCAD } from "../../pcb-design-lab/src/ExportCAD";
 
 type Notice = { error: string } | { filename: string; summary: string };
-export function Export({ d }: { d: Design }) {
+export function Export({
+  d,
+  board,
+  pending,
+  start,
+}: {
+  d: Design;
+  board?: Board;
+  pending: boolean;
+  start: () => void;
+}) {
   const [notice, show] = useState<Notice>();
+  const [cad, open] = useState(false);
+  const linkedBoard = board && cad ? (pending ? board : { ...board, design: d }) : undefined;
+  const geo = linkedBoard && geometry(linkedBoard);
   useEffect(() => {
     if (!notice || "error" in notice) return;
     const timeout = setTimeout(() => show(undefined), 7500);
@@ -34,12 +50,14 @@ export function Export({ d }: { d: Design }) {
       <button
         className="altium"
         title={
-          d.parts.length
-            ? "Download an editable .SchDoc with generic symbols and no footprints"
-            : "Add a component before exporting"
+          board
+            ? "Export a schematic, editable PCB, DXF or complete CAD ZIP"
+            : d.parts.length
+              ? "Download an editable .SchDoc with generic symbols and no footprints"
+              : "Add a component before exporting"
         }
         aria-label="Export to Altium"
-        onClick={save}
+        onClick={board ? () => open(true) : save}
         disabled={!d.parts.length}
       >
         <svg
@@ -59,6 +77,30 @@ export function Export({ d }: { d: Design }) {
           <span>Export to </span>Altium
         </span>
       </button>
+      {linkedBoard &&
+        geo &&
+        createPortal(
+          <div className="pcb cad-overlay">
+            <ExportCAD
+              b={linkedBoard}
+              g={geo}
+              report={check(linkedBoard, geo)}
+              close={() => open(false)}
+              pending={
+                pending
+                  ? {
+                      d,
+                      update: () => {
+                        open(false);
+                        start();
+                      },
+                    }
+                  : undefined
+              }
+            />
+          </div>,
+          document.body,
+        )}
       {notice && (
         <aside className="export-notice" role="status">
           <button onClick={() => show(undefined)} aria-label="Dismiss export message">
