@@ -38,6 +38,16 @@ export function signature(d: Design) {
     return "";
   }
 }
+// A pure label edit leaves the physical board and all its copper valid.
+// Keep the normal review flow for pending part, wiring and reference changes.
+export function syncNetNames(b: Board, d: Design): Board {
+  if (b.legacy || stable(b.design.nodeLabels ?? {}) === stable(d.nodeLabels ?? {})) return b;
+  const design = { ...b.design };
+  if (d.nodeLabels) design.nodeLabels = d.nodeLabels;
+  else delete design.nodeLabels;
+  const target = signature(d);
+  return target && target === signature(design) ? { ...b, design } : b;
+}
 function networkSignature(d: Design) {
   return {
     wires: d.wires.map((w) => [...w].sort().join("|")).sort(),

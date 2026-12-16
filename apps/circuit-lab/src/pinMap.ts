@@ -1,3 +1,4 @@
+import { nameNets } from "./network.ts";
 import { part, partLimit, placement, pins, type Design, type Part, type Wire } from "./model.ts";
 import { spec, count, readConnector, type Connector } from "./connectors.ts";
 import { clean } from "./probes.ts";
@@ -45,12 +46,15 @@ export function patchConnector(d: Design, p: Part, config: Connector, targets: s
       .map((t) => t.key),
   );
   const nodeLabels = { ...d.nodeLabels };
+  const edits = new Map<string, string>();
   for (let i = 0; i < Math.max(count(spec(p)), size); i++) {
     const key = stem + i;
-    delete nodeLabels[key];
-    if (i >= size) continue;
-    const name = labels[i]?.trim();
-    if (name) nodeLabels[key] = name;
+    if (i >= size) {
+      delete nodeLabels[key];
+      continue;
+    }
+    const name = labels[i]?.trim() ?? "";
+    if (name !== (nodeLabels[key] ?? "")) edits.set(key, name);
     const target = targets[i];
     if (!target || target === "keep") continue;
     if (!valid.has(target)) throw Error("Choose an existing terminal for pin " + (i + 1) + ".");
@@ -73,5 +77,5 @@ export function patchConnector(d: Design, p: Part, config: Connector, targets: s
       delete result.probes[ch];
     }
   }
-  return clean(result);
+  return clean(nameNets(result, edits));
 }

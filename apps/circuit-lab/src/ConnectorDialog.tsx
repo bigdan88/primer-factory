@@ -261,7 +261,11 @@ export function ConnectorDialog({ d, part, fresh, close, apply }: Props) {
                     value={labels[i]}
                     maxLength={64}
                     placeholder={
-                      targets[i] && targets[i] !== "keep" ? netName(names, node.get(targets[i])!) : "Optional"
+                      targets[i] === "keep"
+                        ? netName(names, node.get(p.id + "." + i)!)
+                        : targets[i]
+                          ? netName(names, node.get(targets[i])!)
+                          : "Optional"
                     }
                     onChange={(e) => rename(labels.map((v, j) => (j === i ? e.target.value : v)))}
                   />

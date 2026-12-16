@@ -5,7 +5,7 @@ import { readDesign } from "./projects";
 import { base, geometry, check, type Board } from "../../pcb-design-lab/src/board";
 import { reconnect } from "../../pcb-design-lab/src/routing";
 import { extent } from "./footprints";
-import { propose, signature, type Proposal } from "../../pcb-design-lab/src/changes";
+import { propose, signature, syncNetNames, type Proposal } from "../../pcb-design-lab/src/changes";
 import { drillSize } from "../../pcb-design-lab/src/outline";
 import { routedExamples } from "../../pcb-design-lab/src/routedExamples";
 import { layoutSession } from "../../pcb-design-lab/src/Studio";
@@ -72,7 +72,18 @@ export function useLinkedLayout(
   if (!memory.current.has(key)) {
     memory.current.set(key, key === fromBoard && transfer ? transfer.board : read());
   }
-  const board = memory.current.get(key);
+  const previousBoard = memory.current.get(key);
+  const board = useMemo(
+    () => (previousBoard && !active ? syncNetNames(previousBoard, d) : previousBoard),
+    [previousBoard, active, d],
+  );
+  useEffect(() => {
+    if (!board || !previousBoard || board === previousBoard || memory.current.get(key) !== previousBoard)
+      return;
+    session.past = session.past.slice(-69).concat({ b: previousBoard, sel: {} });
+    session.future = [];
+    memory.current.set(key, board);
+  }, [key, previousBoard, board, session]);
   const store = (b: Board) => {
     if (memory.current.get(key) === b) return;
     memory.current.set(key, b);

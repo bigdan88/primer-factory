@@ -35,6 +35,7 @@ export type Props = {
   select: (s: Selection) => void;
   commit: (b: Board, s?: Selection) => void;
   hint: (s: string) => void;
+  nameNets: (pin?: string) => void;
   back?: CrossProbe;
   plot?: (pin: string) => void;
   result?: Result;
@@ -69,6 +70,7 @@ export function Editor({
   select,
   commit,
   hint,
+  nameNets,
   zoomTarget,
   step: grid,
   position,
@@ -136,8 +138,8 @@ export function Editor({
   }, [b]);
   useEffect(() => {
     if (design.current !== b.design) {
+      if (design.current.parts !== b.design.parts) update(origin);
       design.current = b.design;
-      update(origin);
     }
   }, [b.design]);
   const previousShape = useRef(b.outline);
@@ -605,8 +607,15 @@ export function Editor({
                             key={i + "." + j}
                             opacity={lit ? 1 : 0.36}
                             className="trace"
+                            onContextMenu={(e) => {
+                              if (draft) return;
+                              e.preventDefault();
+                              e.stopPropagation();
+                              select({ route: i });
+                              nameNets(r.from.split(":")[0]);
+                            }}
                             onPointerDown={(e) => {
-                              if (draft || mode === "Route") return;
+                              if (e.button !== 0 || draft || mode === "Route") return;
                               e.stopPropagation();
                               if (mode === "Erase") erase(i);
                               else select({ route: i });
@@ -790,6 +799,13 @@ export function Editor({
                 tabIndex={0}
                 role="button"
                 aria-label={"Pad " + terminal(p.key, g)}
+                onContextMenu={(e) => {
+                  if (draft) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  select({ net: p.net });
+                  nameNets(p.common ?? p.key.split(":")[0]);
+                }}
                 onKeyDown={(e) => {
                   if (e.key === "Enter") pad(p);
                 }}

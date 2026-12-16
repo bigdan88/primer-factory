@@ -78,6 +78,43 @@ try {
   await click("Show net on PCB →");
   const original = await saved();
   assert.equal(original.routes.length, 16);
+  await click("Rename net");
+  await label("Net name for IO01").fill("I2C_SDA");
+  await click("Apply names");
+  assert.equal((await saved()).design.nodeLabels["J1.0"], "I2C_SDA");
+  await click("Undo");
+  assert.equal((await saved()).design.nodeLabels["J1.0"], "IO01");
+  await click("Redo");
+  await click("Schematic");
+  assert.match(await rows.first().innerText(), /I2C_SDA/);
+  const [x, y] = await page
+    .locator(".lead path")
+    .first()
+    .evaluate((el) => {
+      const p = el.getPointAtLength(el.getTotalLength() / 2).matrixTransform(el.getScreenCTM());
+      return [p.x, p.y];
+    });
+  await page.mouse.click(x, y, { button: "right" });
+  await label("Net name for I2C_SDA").waitFor();
+  assert.ok(await label("Net name for I2C_SDA").evaluate((el) => el === document.activeElement));
+  await label("Find a net").fill("J3.1");
+  await label("Net name for IO02").fill("I2C_SCL");
+  await click("Apply names");
+  await click("Open PCB");
+  await bt("Pad J1.1").click({ button: "right" });
+  await label("Net name for I2C_SDA").waitFor();
+  await click("Clear name for I2C_SDA");
+  await click("Apply names");
+  assert.equal((await saved()).design.nodeLabels["J1.0"], undefined);
+  await click("Undo");
+  const named = await saved();
+  assert.deepEqual(named.routes, original.routes);
+  assert.equal(named.design.nodeLabels["J1.0"], "I2C_SDA");
+  assert.equal(named.design.nodeLabels["J1.1"], "I2C_SCL");
+  if (root.protocol === "http:") {
+    await page.reload();
+    assert.deepEqual((await saved()).design.nodeLabels, named.design.nodeLabels);
+  }
   await click("Layer stack");
   await click("2 layers");
   await page.getByLabel(/Try rerouting 8/).uncheck();
@@ -132,7 +169,7 @@ try {
   assert.deepEqual(errors, []);
   console.log(
     root.protocol,
-    "Connector board, maps, undo, schematic, four-layer routing, via, copper view and mobile passed",
+    "Connector board, maps, net names, undo, schematic, four-layer routing, via, copper view and mobile passed",
   );
 } finally {
   await browser.close();

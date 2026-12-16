@@ -1,3 +1,4 @@
+import { NameIcon } from "../../circuit-lab/src/NetNames";
 import { stack, layerNames, opposite, type Layer } from "./stack";
 import { boardThickness } from "./outline";
 import { useEffect, useRef, useMemo, useState } from "react";
@@ -220,7 +221,7 @@ export function Guide({
   );
 }
 
-export function Nets({ b, g, report, select, sel }: Props) {
+export function Nets({ b, g, report, select, sel, nameNets }: Props) {
   const active = sel.net ?? (sel.route !== undefined ? g.node.get(b.routes[sel.route]?.from) : undefined);
   return (
     <section className="panel">
@@ -228,6 +229,10 @@ export function Nets({ b, g, report, select, sel }: Props) {
         <h2>Nets</h2>
         <span className="tag">{g.nets.length}</span>
       </div>
+      <button className="list-names" onClick={() => nameNets()}>
+        <NameIcon />
+        Net names
+      </button>
       <p>Select a net to highlight its pads and copper.</p>
       <div className="netlist">
         {g.nets.map((net, i) => {
@@ -265,6 +270,7 @@ export function Inspect({
   hint,
   editing,
   configureConnector,
+  nameNets,
   outline,
   back,
   result,
@@ -290,6 +296,10 @@ export function Inspect({
   const res = r ? resistance(length(r), r.width, b.foil) : 0;
   const inspectNet = (pin: string) => (
     <>
+      <button className="rename-signal" onClick={() => nameNets(pin)}>
+        <NameIcon />
+        Rename net
+      </button>
       <Signal r={result} pin={pin} />
       {plot && (
         <button

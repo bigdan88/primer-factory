@@ -29,10 +29,33 @@ export function network(d: Design) {
     node = new Map<string, number>();
   nets.forEach((list, i) => list.forEach((k) => node.set(k, i)));
   const labels = nets.map((list) =>
-    list
-      .map((k) => d.nodeLabels?.[k])
-      .filter(Boolean)
-      .join(" / "),
+    [...new Set(list.map((k) => d.nodeLabels?.[k]).filter(Boolean))].join(" / "),
   );
   return { nets, node, reference, labels };
+}
+// A name has a single anchor on the schematic. After a split only the
+// connected group containing that anchor keeps the name.
+export function nameNets(d: Design, edits: ReadonlyMap<string, string>): Design {
+  if (!edits.size) return d;
+  const { node, nets } = network(d);
+  const updated = new Map<number, string>();
+  const nodeLabels = { ...d.nodeLabels };
+  for (const [pin, raw] of edits) {
+    const id = node.get(pin);
+    if (id === undefined) throw Error("This pin no longer exists. Reopen Net names.");
+    const name = raw.trim();
+    if (name.length > 64 || /[\x00-\x1f\x7f]/.test(name))
+      throw Error("Use up to 64 printable characters for a net name.");
+    if (updated.has(id)) {
+      if (updated.get(id) !== name) throw Error("Connected pins share one net. Give them the same name.");
+      continue;
+    }
+    updated.set(id, name);
+    for (const key of nets[id]) delete nodeLabels[key];
+    if (name) nodeLabels[pin] = name;
+  }
+  const next = { ...d };
+  if (Object.keys(nodeLabels).length) next.nodeLabels = nodeLabels;
+  else delete next.nodeLabels;
+  return next;
 }

@@ -1,0 +1,182 @@
+:is(.circuit, .pcb) dialog.net-names[open] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  max-width: 96vw;
+  width: min(660px, 96vw);
+  max-height: 90dvh;
+  border-radius: 18px;
+  padding: 0;
+  overflow: hidden;
+  margin: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  box-shadow: 0 30px 95px #0b1c3347;
+  font: 500 13px/1.42 var(--font-body);
+}
+:is(.circuit, .pcb) .net-names::backdrop {
+  backdrop-filter: blur(6px);
+  background: #071c3099;
+}
+dialog.net-names :is(header, footer),
+.name-input {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+dialog.net-names :is(header, footer) {
+  padding: 16px 20px;
+  justify-content: space-between;
+  flex-shrink: 0;
+}
+dialog.net-names header {
+  padding-bottom: 6px;
+}
+dialog.net-names h2 {
+  font: 730 23px var(--display);
+  margin: 4px 0 0;
+  letter-spacing: -0.03em;
+  color: inherit;
+}
+dialog.net-names small {
+  font: 600 11px/1.4 var(--technical);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+  display: block;
+}
+dialog.net-names header small {
+  letter-spacing: 0.09em;
+}
+.net-names .name-intro {
+  padding: 0 20px 14px;
+  display: grid;
+  gap: 12px;
+}
+dialog.net-names p,
+dialog.net-names footer span {
+  font: 500 12px/1.45 var(--font-body);
+  margin: 0;
+  color: var(--ink-2);
+}
+dialog.net-names :is(input, button) {
+  min-width: 0;
+  min-height: 32px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line-2);
+  font: 600 12px/1.25 var(--font-body);
+  padding: 8px 10px;
+  float: none;
+}
+dialog.net-names input {
+  width: 100%;
+  font: 600 13px var(--technical);
+}
+dialog.net-names [type="search"] {
+  background: var(--sheet);
+  font: 500 13px var(--font-body);
+}
+dialog.net-names button.cta {
+  background: #0a726a;
+  color: white;
+  border-color: transparent;
+  white-space: nowrap;
+}
+dialog.net-names button.cta:enabled:hover {
+  background: #07554f;
+}
+dialog.net-names button:disabled {
+  opacity: 0.5;
+}
+dialog.net-names header button,
+dialog.net-names .name-input button {
+  font-size: 18px;
+  line-height: 1;
+}
+.net-names .name-table {
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-block: 1px solid var(--line);
+}
+.net-names .name-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 14px;
+  align-items: center;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  color: var(--ink);
+}
+.net-names .name-row:last-child {
+  border-bottom: 0;
+}
+.net-names .name-row[data-selected="true"],
+.net-names .name-row:focus-within {
+  background: color-mix(in srgb, var(--accent) 10%, var(--card));
+  box-shadow: inset 3px 0 var(--accent);
+}
+.net-names .name-row > div {
+  min-width: 0;
+}
+.net-names .name-row span {
+  display: block;
+  margin-top: 3px;
+  font: 620 12px/1.55 var(--technical);
+  overflow-wrap: anywhere;
+}
+.net-names .name-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  font: 600 12px var(--font-body);
+  background: var(--sheet);
+  color: var(--ink-2);
+}
+.net-names .name-cad {
+  margin-top: 3px;
+}
+.net-names .name-table p,
+dialog.net-names p[role="alert"] {
+  padding: 14px 20px;
+}
+dialog.net-names footer span {
+  margin-right: auto;
+}
+.pcb .panel button.rename-signal,
+.circuit .draw-note button.rename-signal,
+.pcb .panel button.list-names {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line-2);
+}
+.pcb .readout,
+.pcb .netlist b {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 550px) {
+  .net-names .name-row {
+    padding: 9px 12px;
+    gap: 8px;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+  }
+  dialog.net-names footer {
+    justify-content: flex-end;
+    padding: 12px;
+  }
+  dialog.net-names footer span {
+    display: none;
+  }
+  dialog.net-names .name-input {
+    gap: 4px;
+  }
+  dialog.net-names .name-input button {
+    padding-inline: 8px;
+  }
+}

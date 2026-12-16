@@ -7,10 +7,10 @@ import { simulate } from "../../circuit-lab/src/solver.ts";
 import { readDesign } from "../../circuit-lab/src/projects.ts";
 import { presets, families, connectorPattern, readConnector } from "../../circuit-lab/src/connectors.ts";
 import { newConnector, pinPairs, patchConnector } from "../../circuit-lab/src/pinMap.ts";
-import { network } from "../../circuit-lab/src/network.ts";
+import { network, nameNets } from "../../circuit-lab/src/network.ts";
 import { connectorExample } from "../src/routedExamples.ts";
 import { base, geometry, check, pt } from "../src/board.ts";
-import { propose, signature } from "../src/changes.ts";
+import { propose, signature, syncNetNames } from "../src/changes.ts";
 import { openBoard, saveBoard, netList, artwork } from "../src/files.ts";
 import { stack, dielectrics } from "../src/stack.ts";
 import { changeStack, complete } from "../src/routing.ts";
@@ -155,4 +155,61 @@ test("Crossing inner layers isolate copper while through vias affect every layer
   ];
   assert.equal(check(b).viaCount, 1);
   assert.ok(check(b).issues.some((e) => e.title.includes("Short")));
+});
+test("Renaming a net from either end updates a single label, retains routing and can be cleared", () => {
+  const original = connectorExample();
+  const a = nameNets(
+    original.design,
+    new Map([
+      ["J2.7", "  I2C_SDA  "],
+      ["J1.1", "I2C_SCL"],
+    ]),
+  );
+  assert.equal(a.nodeLabels["J1.0"], undefined);
+  assert.equal(a.nodeLabels["J2.7"], "I2C_SDA");
+  const n = network(a);
+  assert.equal(n.labels[n.node.get("J1.0")], "I2C_SDA");
+  const b = syncNetNames(original, a);
+  assert.equal(b.routes, original.routes);
+  assert.equal(b.positions, original.positions);
+  assert.equal(b.layers, 4);
+  assert.equal(b.design.nodeLabels["J2.7"], "I2C_SDA");
+  assert.equal(original.design.nodeLabels["J1.0"], "IO01");
+  assert.equal(syncNetNames(original, { ...a, wires: a.wires.slice(1) }), original);
+  assert.deepEqual(openBoard(saveBoard(b)), b);
+  assert.equal(check(b).missing.length, 0);
+  assert.equal(netList(b).split("I2C_SDA").length, 3);
+  const files = unzipSync(cadPack(b).bytes);
+  const pcb = readPcbDoc(files[Object.keys(files).find((n) => n.endsWith(".PcbDoc"))]);
+  assert.ok(pcb.nets.includes("I2C_SDA"));
+  const other = strFromU8(files[Object.keys(files).find((n) => n.endsWith(".kicad_pcb"))]);
+  assert.ok(other.includes("I2C_SCL"));
+  const clear = nameNets(a, new Map([["J1.0", " "]]));
+  assert.equal(network(clear).labels[n.node.get("J2.7")], "");
+  assert.throws(() => nameNets(a, new Map([["J1.1", "TOO_LONG".repeat(10)]])));
+});
+test("Connector edits replace inherited labels and never join disconnected nets by name", () => {
+  const original = connectorExample().design;
+  const edited = patchConnector(original, original.parts[1], presets.socket, Array(8).fill("keep"), [
+    "CS",
+    "CS",
+  ]);
+  const n = network(edited);
+  assert.equal(n.labels[n.node.get("J1.14")], "CS");
+  assert.equal(n.labels[n.node.get("J2.1")], "CS");
+  assert.notEqual(n.node.get("J2.0"), n.node.get("J2.1"));
+  assert.deepEqual(edited.wires, original.wires);
+  const split = { ...edited, wires: edited.wires.filter((w) => !w.includes("J2.0")) };
+  const s = network(split);
+  assert.equal(s.labels[s.node.get("J2.0")], "CS");
+  assert.equal(s.labels[s.node.get("J1.14")], "");
+  assert.throws(() =>
+    nameNets(
+      edited,
+      new Map([
+        ["J2.0", "A"],
+        ["J1.14", "B"],
+      ]),
+    ),
+  );
 });

@@ -2,6 +2,10 @@
 
 Run `npm run dev -w apps/circuit-lab` at the repo root. Select a starting example or Blank sheet. Click or drag parts onto the grid and connect dots by dragging or clicking pairs. Reuse a dot to make a branch. Crossings are unconnected. Click a wire to cut it. Select a part to change its value, press R to rotate, or Delete to remove. The browser remembers the current circuit. The Power Supplies links get separate saved workspaces.
 
+## Net names
+
+Open **Names** on the schematic to search by part, pin or signal and edit several nets in one step. Right-click a wire or terminal to jump to its net. Clear a field to restore the automatic name. A rename applies to every contact on that net. Matching names on separate nets leave them isolated, and the editor previews any name changes needed in the CAD files. Name-only changes update the linked PCB without disturbing the layout.
+
 ## Connector boards
 
 Add a pin header, socket, keyed box header, shrouded wire header or screw terminal from **Parts → Connectors**. Use **Configure pins** to select the pitch and contact count. A two-row header has odd pins on one side and even pins on the other. Click a pin in the preview to jump to its row. Connect individual pins to existing terminals, or match a whole group. Labels name the nets. Matching label text alone does not connect two pins.

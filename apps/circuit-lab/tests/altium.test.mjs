@@ -1,3 +1,4 @@
+import { nameNets } from "../src/network.ts";
 import { choose, catalog } from "../src/catalog.ts";
 import { boardExamples } from "../src/boardExamples.ts";
 import { editValue } from "../src/modelReport.ts";
@@ -13,6 +14,23 @@ const blank = library.find((d) => d.parts.length === 0);
 import { connectorExample } from "../../pcb-design-lab/src/routedExamples.ts";
 test("Breakout contacts keep 16 independent nets in the exported Altium schematic", () => {
   check(connectorExample().design);
+});
+test("SchDoc keeps names on open contacts and disambiguates duplicate names on independent nets", () => {
+  const b = connectorExample();
+  const design = nameNets(
+    { ...b.design, wires: b.design.wires.slice(1) },
+    new Map([
+      ["J1.0", "BREAKOUT"],
+      ["J2.7", "TEST"],
+      ["J1.1", "RX"],
+      ["J1.2", "RX"],
+    ]),
+  );
+  check(design);
+  const names = records(exportSchDoc(design).bytes)
+    .filter((r) => r.RECORD === "25")
+    .map((r) => r.Text);
+  for (const name of ["BREAKOUT", "TEST", "RX", "RX_2"]) assert.ok(names.includes(name), name);
 });
 function records(bytes) {
   const file = CFB.read(bytes, { type: "array" });

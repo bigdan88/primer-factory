@@ -1,3 +1,4 @@
+import { NetNames, NameIcon } from "./NetNames";
 import { modelName } from "./catalog";
 import { overview } from "./modelReport";
 import { netName, network } from "./network";
@@ -81,6 +82,7 @@ export function Bench({
   const [blocksOpen, showBlocks] = useState(false);
   const [target, aim] = useState<Channel>("output");
   const contactSheet = connectorsOnly(d);
+  const [naming, rename] = useState<{ pin?: string }>();
   const [tool, arm] = useState<"V" | "ΔV" | "I" | "Net">();
   const [positive, first] = useState<string>();
   const [flow, setFlow] = useState(false);
@@ -305,7 +307,7 @@ export function Bench({
   }
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
-      if (e.key === "Escape") cancel();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) cancel();
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
@@ -437,6 +439,15 @@ export function Bench({
               </svg>
               Net
             </button>
+            <button
+              disabled={!d.parts.length}
+              aria-label="Net names"
+              title="Name nets · Right-click any wire or terminal to edit its name"
+              onClick={() => rename({ pin: highlight })}
+            >
+              <NameIcon />
+              Names
+            </button>
           </div>
           <div className="small-tools" aria-label="Schematic view">
             <button title="Zoom out" disabled={zoom <= 0.1} onClick={() => canvas.step(-1)}>
@@ -529,6 +540,10 @@ export function Bench({
                     (inspect ? "Inspect wire " : tool ? "Probe wire " : "Remove wire ") + a + " to " + b
                   }
                   onClick={(e) => act(e.shiftKey && !tool)}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    rename({ pin: a });
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === "Delete") act(e.shiftKey && !tool);
                   }}
@@ -538,7 +553,7 @@ export function Bench({
                       ? "Highlight net"
                       : tool
                         ? "Probe " + a + " → " + b
-                        : "Click to remove · Shift-click to inspect on PCB"}
+                        : "Click to remove · Shift-click to inspect · Right-click to name"}
                   </title>
                   <path d={path} stroke="transparent" strokeWidth={15} />
                   <path d={path} strokeWidth={marked ? 5 : 3} />
@@ -747,10 +762,14 @@ export function Bench({
                   role="button"
                   tabIndex={0}
                   aria-label={"Terminal " + q.key}
+                  onContextMenu={(e) => {
+                    e.preventDefault();
+                    rename({ pin: q.key });
+                  }}
                   transform={`translate(${q.x} ${q.y})`}
                   onPointerDown={(e) => {
                     e.stopPropagation();
-                    begin(q, e);
+                    if (e.button === 0) begin(q, e);
                   }}
                   onKeyDown={(e) => {
                     if (e.key === "Enter") begin(q);
@@ -843,6 +862,14 @@ export function Bench({
               <button className="cross-probe" onClick={cancel} title="Clear net highlight">
                 {netName(net.labels, traced)} · {net.nets[traced].length} pins　×
               </button>
+              <button
+                className="rename-signal"
+                aria-label="Rename net"
+                onClick={() => rename({ pin: highlight })}
+              >
+                <NameIcon />
+                Rename
+              </button>
               <button className="go-net" onClick={showLayout}>
                 Show net on PCB →
               </button>
@@ -863,6 +890,18 @@ export function Bench({
           )}
         </div>
       </section>
+      {naming && (
+        <NetNames
+          d={d}
+          pin={naming.pin}
+          close={() => rename(undefined)}
+          apply={(next, key) => {
+            change(next);
+            rename(undefined);
+            highlightNet(key);
+          }}
+        />
+      )}
       <FreezeTime.Provider value={freeze}>
         <FlowTime.Provider value={flow && length > 1 ? sample / (length - 1) : undefined}>
           {children}

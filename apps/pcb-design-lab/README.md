@@ -4,6 +4,10 @@ Use **Files → Test layout in EMI / EMC Lab** on a buck exercise in the gallery
 
 Start with `npm run dev -w apps/circuit-lab`. The **Design PCB** button opens this editor in place, with no file handoff. Run `npm run dev -w apps/pcb-design-lab` for the standalone practice app. The full gallery also lists linked projects from the same browser and origin. Private browsing and separate local HTML files may have separate storage. Use a JSON file to move a project across devices.
 
+## Net names
+
+Right-click a pad or trace, click **Rename net** in the inspector, or choose **Nets → Net names**. Apply several names together or clear a field to restore its automatic name. Renaming preserves the existing copper. The schematic, pin map and CAD exports use the same names. Separate nets with the same name stay isolated and receive unique names on export.
+
 ## Connector boards and layer stack
 
 - Choose **Start a connector board** or open **Routed boards → Ribbon cable breakout**. The example uses a 16-pin box header and two 8-pin headers. J2 is rotated 180° and takes the odd pins in reverse order. J3 takes the even pins.

@@ -946,8 +946,8 @@ function App() {
         <p>
           Drag between terminals or click two dots. Connect multiple wires to the same dot to make a branch.
           Crossings do not connect. Moving or rotating a component keeps wires attached. Click a wire to cut it.
-          Choose Net and click a pin or wire to highlight it. Show net on PCB follows that connection into the
-          layout.
+          Choose Names to edit several nets. You can also right-click a wire or pin to name it. Choose Net and
+          click a pin or wire to highlight it. Show net on PCB follows that connection into the layout.
         </p>
         <p>
           Choose A or B above the drawing. V measures a wire or pin relative to the source return shown in the

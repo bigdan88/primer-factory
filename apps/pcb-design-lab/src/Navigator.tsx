@@ -1,3 +1,4 @@
+import { NameIcon } from "../../circuit-lab/src/NetNames";
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { caption, devices, pins, type Point, type Part } from "../../circuit-lab/src/model";
 import { connectorBox, families, spec } from "../../circuit-lab/src/connectors";
@@ -258,6 +259,10 @@ export function LayoutNavigator({
           </div>
         ) : (
           <div className="netlist">
+            <button className="list-names" onClick={() => props.nameNets()}>
+              <NameIcon />
+              Net names
+            </button>
             {!nets.length && <p>No matching nets.</p>}
             {nets.map(({ i, keys, open }) => (
               <button key={i} aria-pressed={active === i} onClick={() => select({ net: i })}>

@@ -153,6 +153,12 @@ function connections(d: Design) {
       usedLabels.push(best);
     }
   }
+  // A named open contact has no wire segment to label. Its pin tip is the
+  // electrical connection point. Keep it named without drawing a new link.
+  nodes.nets.forEach((keys, i) => {
+    if (nodes.labels[i] && !owners.includes(String(i)))
+      labels.push({ at: map.get(keys[0])!, name: labelsByNet[i] });
+  });
   for (const t of terminals) if ((count.get(t.key) ?? 0) > 1) junctions.push(t);
   return {
     wires,

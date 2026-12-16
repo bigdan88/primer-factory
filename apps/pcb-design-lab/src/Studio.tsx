@@ -13,8 +13,9 @@ import { Guide, Inspect, Checks, Nets, Assembly, focusFor } from "./Review";
 import { isBuck, linkPCB } from "./emc";
 import { encodeLayout, listPairs, newKey, readPair, readPairFile, validKey, writePair } from "./links";
 import { connectorsOnly } from "../../circuit-lab/src/connectors";
+import { NetNames } from "../../circuit-lab/src/NetNames";
 import { ConnectorDialog } from "../../circuit-lab/src/ConnectorDialog";
-import { propose, signature } from "./changes";
+import { propose, signature, syncNetNames } from "./changes";
 import { LayoutNavigator, Bill, type CrossProbe } from "./Navigator";
 import { download, saveBoard, openBoard, partsList, netList, artwork } from "./files";
 import "./style.css";
@@ -129,7 +130,8 @@ export function PCBStudio({ link }: { link?: Connection }) {
         }
       : undefined);
   const [session] = useState(() => link?.session ?? layoutSession());
-  const [modal, dialog] = useState<"outline" | "cad" | "stack" | "connector">();
+  const [modal, dialog] = useState<"outline" | "cad" | "stack" | "connector" | "names">();
+  const [labelPin, setLabelPin] = useState<string>();
   const [editConnector, configure] = useState<string>();
   const [freshBoard, startNew] = useState(false);
   const startFresh = !!b.legacy || freshBoard;
@@ -214,9 +216,13 @@ export function PCBStudio({ link }: { link?: Connection }) {
     const q = (undo ? session.past : session.future).pop();
     if (!q) return;
     const schematic = (paired || !!link) && signature(q.b.design) !== signature(b.design);
+    // A board-side undo of a net name should preserve any subsequent probe
+    // settings or edits to symbol positions made in the schematic.
+    const restore = schematic ? syncNetNames(b, q.b.design) : b;
+    const snapshot = restore !== b ? { ...q.b, design: restore.design } : q.b;
     if (schematic) {
       try {
-        updateSource(q.b.design);
+        updateSource(snapshot.design);
       } catch (e) {
         (undo ? session.past : session.future).push(q);
         hint((e as Error).message);
@@ -225,7 +231,7 @@ export function PCBStudio({ link }: { link?: Connection }) {
     }
     last.current.field = "";
     (undo ? session.future : session.past).push({ b, sel });
-    set(link && !schematic ? { ...q.b, design: b.design } : q.b);
+    set(link && !schematic ? { ...q.b, design: b.design } : snapshot);
     select(q.sel);
     hint("");
   }
@@ -291,6 +297,10 @@ export function PCBStudio({ link }: { link?: Connection }) {
       hint("Some traces reopened. Follow the dashed lines or choose Auto-route.");
   };
   const props = {
+    nameNets: (pin?: string) => {
+      setLabelPin(pin);
+      dialog("names");
+    },
     b,
     g,
     report,
@@ -662,6 +672,19 @@ export function PCBStudio({ link }: { link?: Connection }) {
         </button>
       )}
       <Bill {...props} modal={bill} />
+      {modal === "names" && (
+        <NetNames
+          d={b.design}
+          legacy={b.legacy}
+          pin={labelPin}
+          close={() => dialog(undefined)}
+          apply={(design, pin) => {
+            updateSource(design);
+            commit({ ...b, design }, sel.route !== undefined && labelPin ? sel : { net: g.node.get(pin) });
+            dialog(undefined);
+          }}
+        />
+      )}
       {modal === "connector" && (
         <ConnectorDialog
           d={
@@ -845,10 +868,11 @@ export function PCBStudio({ link }: { link?: Connection }) {
         <p>
           Add a connector to choose its pitch and pin count. Match contacts to another header or to individual
           circuit terminals. On a guided practice board, this starts a separate project. Select a connector and
-          choose Configure pins to edit its mapping. Board shape sets the size and edge profile in millimetres.
-          Draw a custom outline, import a DXF, add slots or place mounting holes. The preview shows affected
-          traces as dashes. Apply the outline in one undoable change. Export CAD downloads the editable board, a
-          separate Altium schematic or a mechanical drawing.
+          choose Configure pins to edit its mapping. Right-click a pad or trace to rename its net, or open Net
+          names in the Nets list to edit several at once. Board shape sets the size and edge profile in
+          millimetres. Draw a custom outline, import a DXF, add slots or place mounting holes. The preview shows
+          affected traces as dashes. Apply the outline in one undoable change. Export CAD downloads the editable
+          board, a separate Altium schematic or a mechanical drawing.
         </p>
         <p>
           Drag a part or press R to rotate it. In linked layouts, Reconnect on move tries to restore its
