@@ -1,4 +1,5 @@
 import type { Board, Geo } from "./board";
+import { colors } from "./stack";
 import { halfSize } from "./reshape";
 import { drillSize, type Panel } from "./outline";
 
@@ -35,7 +36,7 @@ export function Artwork({
               <polyline
                 key={i + "-" + j}
                 points={l.points.join(" ")}
-                stroke={l.layer ? "#7bc5ff" : "#ffae83"}
+                stroke={colors[l.layer]}
                 fill="none"
                 strokeLinecap="round"
                 strokeLinejoin="round"

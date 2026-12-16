@@ -1,3 +1,4 @@
+import { stack, layerNames } from "./stack.ts";
 import { readDesign, readFile } from "../../circuit-lab/src/projects.ts";
 import { devices, caption } from "../../circuit-lab/src/model.ts";
 import { mm } from "../../circuit-lab/src/lands.ts";
@@ -36,7 +37,9 @@ export function openBoard(raw: string): Board {
   const number = (x: number, min: number, max: number) => Number.isFinite(x) && x >= min && x <= max;
   const grid = (x: number, min: number, max: number) => number(x, min, max) && Number.isInteger(x);
   valid(design.parts.length && number(d.gap, 0.1, 2) && [18, 35, 70].includes(d.foil), "board settings");
+  valid(doc.version !== 1 || !design.parts.some((p) => p.k === "connector"), "connector layout version");
   const outline = readOutline(d);
+  valid(d.layers === undefined || d.layers === 2 || d.layers === 4, "copper layer count");
   valid(Array.isArray(d.positions) && d.positions.length === design.parts.length, "part count");
   const positions = d.positions.map(({ x, y, rot, locked }) => {
     const scale = 100;
@@ -54,6 +57,7 @@ export function openBoard(raw: string): Board {
   const b: Board = {
     design,
     ...(doc.version === 1 ? { legacy: true as const } : {}),
+    ...(d.layers ? { layers: d.layers } : {}),
     ...(outline ? { outline } : {}),
     positions,
     width: d.width,
@@ -64,7 +68,7 @@ export function openBoard(raw: string): Board {
     task: doc.version === 1 && tasks.includes(d.task) ? d.task : "Free layout",
   };
   const g = geometry(b);
-  valid(Array.isArray(d.routes) && d.routes.length <= 300, "route count");
+  valid(Array.isArray(d.routes) && d.routes.length <= 512, "route count");
   let total = 0;
   b.routes = d.routes.map(({ from, to, width, legs }: Route) => {
     valid(
@@ -84,7 +88,7 @@ export function openBoard(raw: string): Board {
     );
     const clean = legs.map(({ layer, points }, i) => {
       valid(
-        (layer === 0 || layer === 1) &&
+        stack(b).includes(layer) &&
           legs[i - 1]?.layer !== layer &&
           Array.isArray(points) &&
           points.length >= 2 &&
@@ -174,7 +178,7 @@ export function netList(b: Board) {
           a.number ?? i + 1,
           a.function,
           a.net < 0 ? "" : (a.common ?? a.key),
-          a.drill === 0 ? "Top" : "Both",
+          a.drill === 0 ? "Top" : b.layers === 4 ? "All four" : "Both",
         ]),
       ),
     ),
@@ -184,7 +188,7 @@ export function artwork(b: Board, layer: number) {
   const g = geometry(b);
   const dot = ([x, y]: XY, r: number, fill: string) => `<circle cx="${x}" cy="${y}" r="${r}" fill="${fill}"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${b.width}mm" height="${b.height}mm" viewBox="0 0 ${b.width} ${b.height}">
- <title>PCB Design Lab · ${layer ? "Bottom" : "Top"} copper viewed from above · Teaching artwork</title>
+ <title>PCB Design Lab · ${layerNames[layer]} copper viewed from above · Teaching artwork</title>
  <path d="${g.edge.path}" fill-rule="evenodd" fill="#103e3c"/>
  ${b.routes.flatMap((r) => r.legs.filter((l) => l.layer === layer).map((l) => `<polyline points="${l.points.join(" ")}" fill="none" stroke="#ffbc70" stroke-width="${r.width}" stroke-linecap="round" stroke-linejoin="round"/>`)).join("")}
  ${g.holes.map((h) => dot(h, drillSize(b) / 2 + 0.55, "#d7ddd1") + dot(h, drillSize(b) / 2, "#132537")).join("")}

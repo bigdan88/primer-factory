@@ -1,9 +1,11 @@
 import { type CSSProperties, useState, useRef, type PointerEvent } from "react";
 import { blocks, devices, isAmp, isBjt, isFet, isJfet, type Kind, type Block, type Point } from "./model";
+import { families as connectors, presets, type Connector, type Family } from "./connectors";
 import { PartArt } from "./Symbols";
 
 const families: Record<string, Kind[]> = {
   Sources: ["ac", "dc", "current", "pulse"],
+  Connectors: ["connector"],
   Passives: ["r", "c", "l", "lamp"],
   Rectifiers: ["bridge"],
   "Op-amps & ICs": ["opamp", "comparator"],
@@ -14,7 +16,27 @@ const families: Record<string, Kind[]> = {
 };
 const half = blocks.find((b) => b.name === "Half-wave rectifier")!;
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
+function connectorKinds(q: string) {
+  return (Object.keys(connectors) as Family[]).filter((t) =>
+    norm(
+      "Connectors " +
+        connectors[t].name +
+        " " +
+        connectors[t].detail +
+        " " +
+        {
+          header: "male headers dupont",
+          socket: "female headers dupont",
+          wire: "jst",
+          boxed: "idc",
+          terminal: "block",
+        }[t] +
+        " breakout",
+    ).includes(q),
+  );
+}
 function matches(k: Kind, q: string) {
+  if (k === "connector") return connectorKinds(q).length > 0;
   const alias = isBjt(k)
     ? "bjt bipolar transistor"
     : isFet(k)
@@ -38,8 +60,8 @@ export function Palette({
   place,
   drop,
 }: {
-  start: (e: PointerEvent, k: Kind) => void;
-  place: (k: Kind) => void;
+  start: (e: PointerEvent, k: Kind, connector?: Connector) => void;
+  place: (k: Kind, connector?: Connector) => void;
   drop: (b: Block, at?: Point) => void;
 }) {
   const [family, select] = useState("");
@@ -79,7 +101,7 @@ export function Palette({
             reset();
           }}
         >
-          <option value="">All {Object.keys(devices).length} parts</option>
+          <option value="">All {Object.keys(devices).length - 1 + Object.keys(connectors).length} parts</option>
           {Object.keys(families).map((f) => (
             <option key={f}>{f}</option>
           ))}
@@ -87,7 +109,11 @@ export function Palette({
       </div>
       <div className="bins" ref={grid}>
         {groups.map(({ name, kinds, showHalf }) => (
-          <section key={name} style={{ "--items": kinds.length + Number(showHalf) } as CSSProperties} aria-label={name}>
+          <section
+            key={name}
+            style={{ "--items": name === "Connectors" ? 5 : kinds.length + Number(showHalf) } as CSSProperties}
+            aria-label={name}
+          >
             <h3>{name}</h3>
             {showHalf && (
               <button
@@ -117,19 +143,35 @@ export function Palette({
                 <small>Diode + load</small>
               </button>
             )}
-            {kinds.map((k) => (
-              <button
-                key={k}
-                title={"Add " + devices[k][0]}
-                onPointerDown={(e) => start(e, k)}
-                onClick={(e) => {
-                  if (!e.detail) place(k);
-                }}
-              >
-                <PartArt kind={k} />
-                <span>{devices[k][0]}</span>
-              </button>
-            ))}
+            {name === "Connectors" &&
+              connectorKinds(q).map((t) => (
+                <button
+                  key={t}
+                  title={"Add " + connectors[t].name}
+                  onPointerDown={(e) => start(e, "connector", presets[t])}
+                  onClick={(e) => {
+                    if (!e.detail) place("connector", presets[t]);
+                  }}
+                >
+                  <PartArt kind="connector" family={t} />
+                  <span>{connectors[t].name}</span>
+                </button>
+              ))}
+            {kinds
+              .filter((k) => k !== "connector")
+              .map((k) => (
+                <button
+                  key={k}
+                  title={"Add " + devices[k][0]}
+                  onPointerDown={(e) => start(e, k)}
+                  onClick={(e) => {
+                    if (!e.detail) place(k);
+                  }}
+                >
+                  <PartArt kind={k} />
+                  <span>{devices[k][0]}</span>
+                </button>
+              ))}
           </section>
         ))}
         {!groups.length && (

@@ -18,6 +18,7 @@ export type Pad = {
 export type Site = { p: Part; x: number; y: number; pads: Pad[]; fit?: Fitted; spares?: Pad[] };
 export type Track = { width?: number; net: number; layer: number; points: [number, number][] };
 export type Layout = {
+  layers?: 2 | 4;
   outline?: Outline;
   width: number;
   height: number;

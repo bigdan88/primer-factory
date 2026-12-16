@@ -1,10 +1,11 @@
+import { stack as copperStack, dielectrics, altiumLayers } from "./stack.ts";
 import * as CFB from "cfb";
 import { bodiesFor, type BodyVolume } from "./cadBodies.ts";
 import { altiumLinks } from "../../circuit-lab/src/altium.ts";
 import { geometry, vias, type Board, type XY } from "./board.ts";
 import { altiumNames, altiumText as clean } from "../../circuit-lab/src/cadNames.ts";
 import { cadParts } from "./cadBoard.ts";
-import { boardThickness, drillSize, type Contour, type Edge } from "./outline.ts";
+import { drillSize, type Contour, type Edge } from "./outline.ts";
 
 // PCB 6 compound binary. Parameter streams use length-prefixed,
 // NUL-terminated strings. Primitive streams use tagged binary records.
@@ -94,22 +95,24 @@ function guid() {
 }
 function layers(b: Board, stackID: string) {
   const copper = b.foil / 1000,
-    core = boardThickness(b) - 2 * copper;
+    dielectric = dielectrics(b),
+    order = copperStack(b).map((i) => altiumLayers[i]);
   const out: Fields = {};
   // The original numeric copper stack is a linked list. The intervening
-  // mid layers are defined but unlinked on this two-sided board.
+  // unused mid layers stay defined but unlinked.
   layerNames.forEach((name, i) => {
     const n = i + 1,
       k = "LAYER" + n;
     out[k + "NAME"] = name;
-    out[k + "PREV"] = n === 32 ? 1 : 0;
-    out[k + "NEXT"] = n === 1 ? 32 : 0;
+    const j = order.indexOf(n);
+    out[k + "PREV"] = j < 1 ? 0 : order[j - 1];
+    out[k + "NEXT"] = j < 0 ? 0 : (order[j + 1] ?? 0);
     if (n === 57 || n === 69) out[k + "MECHENABLED"] = "TRUE";
-    if (n !== 32 && n !== 1) return;
+    if (j < 0) return;
     out[k + "COPTHICK"] = mil(copper);
-    out[k + "DIELTYPE"] = n === 1 ? 1 : 0;
+    out[k + "DIELTYPE"] = n === 32 ? 0 : 1;
     out[k + "DIELCONST"] = 4.2;
-    out[k + "DIELHEIGHT"] = mil(core);
+    out[k + "DIELHEIGHT"] = mil(dielectric[j] ?? 0);
     out[k + "DIELMATERIAL"] = "FR-4";
   });
   const stack: [string, number][] = [
@@ -118,6 +121,14 @@ function layers(b: Board, stackID: string) {
     ["Top Solder", 16973834],
     ["Top Layer", 16777217],
     ["Dielectric 1", 17039361],
+    ...(b.layers === 4
+      ? ([
+          ["Mid-Layer 1", 16777218],
+          ["Dielectric 2", 17039362],
+          ["Mid-Layer 2", 16777219],
+          ["Dielectric 3", 17039363],
+        ] as [string, number][])
+      : []),
     ["Bottom Layer", 16842751],
     ["Bottom Solder", 16973835],
     ["Bottom Overlay", 16973831],
@@ -139,26 +150,34 @@ function layers(b: Board, stackID: string) {
     ["Multi-Layer", 16973839],
   ];
   [...stack, ...auxiliary].forEach(([name, id], i) => {
+    const bottom = stack.length - 4,
+      mech = i - stack.length - 2;
     const info: Fields = {
       ID: guid(),
       NAME: name,
       LAYERID: id,
-      USEDBYPRIMS: [1, 3, 5, 11, 23].includes(i) ? "TRUE" : "FALSE",
+      USEDBYPRIMS:
+        i === 1 || (i >= 3 && i <= bottom && i % 2 === 1) || mech === 0 || mech === 12 ? "TRUE" : "FALSE",
     };
-    if (i === 3 || i === 5) {
+    if (i >= 3 && i <= bottom && i % 2 === 1) {
       info.COPTHICK = mil(copper);
-      info.COMPONENTPLACEMENT = i === 3 ? 1 : 2;
+      if (i === 3 || i === bottom) info.COMPONENTPLACEMENT = i === 3 ? 1 : 2;
     }
-    if (i === 4)
-      Object.assign(info, { DIELTYPE: 1, DIELHEIGHT: mil(core), DIELMATERIAL: "FR-4", DIELCONST: 4.2 });
-    if (i === 2 || i === 6)
+    if (i >= 4 && i < bottom && i % 2 === 0)
+      Object.assign(info, {
+        DIELTYPE: 1,
+        DIELHEIGHT: mil(dielectric[(i - 4) / 2]),
+        DIELMATERIAL: "FR-4",
+        DIELCONST: 4.2,
+      });
+    if (i === 2 || i === bottom + 1)
       Object.assign(info, {
         DIELTYPE: 3,
         DIELHEIGHT: mil(0.01),
         DIELMATERIAL: "Solder Resist",
         DIELCONST: 3.5,
       });
-    if (i >= 11 && i <= 26) info.MECHENABLED = info.USEDBYPRIMS;
+    if (mech >= 0 && mech < 16) info.MECHENABLED = info.USEDBYPRIMS;
     if (i < stack.length) {
       info[stackID + "CONTEXT"] = 0;
       info[stackID + "USEDBYPRIMS"] = "FALSE";
@@ -520,7 +539,7 @@ export function pcbDoc(b: Board) {
     const net = g.node.get(route.from)!;
     for (const leg of route.legs)
       for (let i = 1; i < leg.points.length; i++)
-        tracks.push(r.track(leg.points[i - 1], leg.points[i], route.width, leg.layer ? 32 : 1, net));
+        tracks.push(r.track(leg.points[i - 1], leg.points[i], route.width, altiumLayers[leg.layer], net));
     for (const p of vias(route)) drills.push(r.via(p, net));
   }
   stream("Components6", components);

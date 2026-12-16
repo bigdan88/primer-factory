@@ -1,4 +1,4 @@
-import { type Design, type Part, type Kind, isControlled, pinNames, isAmp, isBjt, isP } from "./model.ts";
+import { type Design, type Part, type Kind, isControlled, terminalNames, isAmp, isBjt, isP } from "./model.ts";
 import { semiconductor, advanceAmplifier, type Stamp, type AmplifierState } from "./semiconductors.ts";
 import { operatingParams, shunts, diodeKnee, operatingResistance, inductance, type Params } from "./parameters.ts";
 
@@ -211,7 +211,12 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   });
   if (!d.parts.length) return result();
   const sources = d.parts.filter((p) => ["ac", "dc", "pulse", "current"].includes(p.k));
-  if (!sources.length) warnings.add("Add a voltage or current source.");
+  if (!sources.length)
+    warnings.add(
+      d.parts.every((p) => p.k === "connector")
+        ? "Connector board · Use PCB layout to route the pin map. Add a source to simulate voltages."
+        : "Add a voltage or current source.",
+    );
   if (!ac && d.parts.some((p) => p.k === "triac" && !d.wires.flat().includes(p.id + ".2")))
     warnings.add("Automatic firing needs an AC reference. Otherwise connect G.");
   if (steps * freq < fastest * 32) warnings.add("Large frequency spread. Fast edges may be undersampled.");
@@ -223,11 +228,18 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
   const ground = root(reference);
   const nodes = new Map<string, number>([[ground, -1]]);
   const connected = new Set(d.wires.flat());
+  // A connector is a set of independent external terminals. A net made
+  // only of those contacts needs no matrix row or electrical branch.
+  const activeNets = new Set(
+    d.parts.filter((p) => p.k !== "connector").flatMap((p) => terminalNames(p).map((_, i) => root(p.id + "." + i))),
+  );
   const parts = d.parts.map((p) => {
-    const pins = Array.from({ length: pinNames(p.k).length }, (_, i) => {
+    const pins = Array.from({ length: terminalNames(p).length }, (_, i) => {
       const key = p.id + "." + i,
         net = root(key);
-      if (!connected.has(key) && !(i === 2 && p.k === "triac")) warnings.add(p.id + " has an open terminal.");
+      if (p.k === "connector" && !activeNets.has(net)) return -1;
+      if (p.k !== "connector" && !connected.has(key) && !(i === 2 && p.k === "triac"))
+        warnings.add(p.id + " has an open terminal.");
       if (!nodes.has(net)) nodes.set(net, nodes.size - 1);
       return nodes.get(net)!;
     });
@@ -258,11 +270,14 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
       sign: 0,
     });
     const active = isControlled(p.k) && !p.fault;
-    const branches = active
-      ? []
-      : p.k === "bridge"
-        ? [branch(0, 2, "diode"), branch(1, 2, "diode"), branch(3, 0, "diode"), branch(3, 1, "diode")]
-        : [branch(0, 1)];
+    const branches =
+      p.k === "connector" && !p.fault
+        ? []
+        : active
+          ? []
+          : p.k === "bridge"
+            ? [branch(0, 2, "diode"), branch(1, 2, "diode"), branch(3, 0, "diode"), branch(3, 1, "diode")]
+            : [branch(0, 1)];
     if (p.k === "bridge" && p.fault === "short") branches.push(branch(2, 3, "sw"));
     if (model && p.k === "pwm") branches.push(branch(1, 0, "diode"));
     const ports = pins.map((_, i) => (terminals[p.id + "." + i] = { volts: [], amps: [] } as Trace));
@@ -457,6 +472,15 @@ export function simulate(d: Design, cycles = 3, startup = false): Result {
     }
     for (const { p, branches: bs, pins, trace, ports, active, parasitics } of parts) {
       if (active) continue;
+      if (!bs.length) {
+        for (let i = 0; i < ports.length; i++) {
+          ports[i].volts.push(voltage(pins[i]));
+          ports[i].amps.push(0);
+        }
+        trace.volts.push(voltage(pins[0]) - voltage(pins[1]));
+        trace.amps.push(0);
+        continue;
+      }
       const v = p.k === "bridge" ? voltage(pins[2]) - voltage(pins[3]) : bs[0].v;
       const core = p.k === "bridge" ? bs[0].i + bs[1].i - (bs[4]?.i ?? 0) : bs[0].i - (bs[1]?.i ?? 0);
       const i = core + (p.k === "bridge" ? -parasitics[2] : parasitics[0]);

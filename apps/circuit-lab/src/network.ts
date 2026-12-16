@@ -1,9 +1,9 @@
-import { pinNames, type Design, type Part } from "./model.ts";
+import { terminalNames, type Design, type Part } from "./model.ts";
 
 export const voltageSource = (p: Part) => ["dc", "ac", "pulse"].includes(p.k);
 export const netName = (labels: string[], index: number) =>
   labels[index] || (index === 0 ? "REF" : "N" + String(index).padStart(2, "0"));
-export const pinKeys = (p: Part) => pinNames(p.k).map((_, i) => p.id + "." + i);
+export const pinKeys = (p: Part) => terminalNames(p).map((_, i) => p.id + "." + i);
 export function network(d: Design) {
   const keys = d.parts.flatMap(pinKeys);
   const parent = new Map(keys.map((k) => [k, k]));

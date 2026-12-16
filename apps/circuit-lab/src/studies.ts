@@ -68,7 +68,7 @@ export function temperatures(d: Design, result: Result, ambient: number, seconds
     .sort((a, b) => b.now - a.now);
 }
 export function tolerance(p: Part) {
-  if (p.fault || p.k === "sw") return 0;
+  if (p.k === "connector" || p.fault || p.k === "sw") return 0;
   const extra = resolve(p);
   if (extra && ["r", "l", "c"].includes(p.k)) return extra.spread;
   return (

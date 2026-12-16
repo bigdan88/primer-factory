@@ -84,7 +84,7 @@ export function cadPack(b: Board) {
         drillSize(b) +
         " mm.",
       "KiCad and the CSV files use a top-left origin, with positive Y down. CSV rotations are clockwise. PCB footprints are on the front layer.",
-      "Two layers, " +
+      (b.layers === 4 ? "Four layers (Top, Inner 1, Inner 2, Bottom), " : "Two layers, ") +
         b.foil +
         " µm copper per side. Nominal thickness " +
         boardThickness(b) +

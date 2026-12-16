@@ -122,6 +122,7 @@ export function overview(p: Part, r: Result) {
 }
 
 export const modelTips: Record<Kind, string> = {
+  connector: "Independent external contacts.",
   c: "ESR adds a jump when current changes. Watch the ripple on B, then switch to startup to see the charging current.",
   r: "Set a body temperature above 25 °C to see drift. Tolerance sets the spread in Monte Carlo.",
   l: "Watch winding current as the core saturates. DCR also causes a steady voltage drop.",

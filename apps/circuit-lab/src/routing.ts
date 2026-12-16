@@ -1,8 +1,14 @@
+import { spec } from "./connectors.ts";
 import { isTransistor, isAmp, type Part, type Point, point } from "./model.ts";
 
 export type Segment = [Point, Point];
 type Box = { left: number; right: number; top: number; bottom: number };
 export function obstacle(p: Part): Box {
+  if (p.k === "connector") {
+    const hx = p.rot % 2 ? spec(p).columns * 10 + 4 : 35,
+      hy = p.rot % 2 ? 35 : spec(p).columns * 10 + 4;
+    return { left: p.x - hx, right: p.x + hx, top: p.y - hy, bottom: p.y + hy };
+  }
   if (isAmp(p.k) || isTransistor(p.k)) return { left: p.x - 48, right: p.x + 48, top: p.y - 49, bottom: p.y + 49 };
   const rx = p.k === "bridge" ? 48 : p.rot % 2 ? 29 : 50;
   const ry = p.k === "bridge" ? 86 : p.rot % 2 ? 50 : 70;

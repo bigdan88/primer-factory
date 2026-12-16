@@ -1,5 +1,5 @@
 import { isAmp } from "../../circuit-lab/src/model.ts";
-import { type Design, type Part, library, part, pinNames } from "../../circuit-lab/src/model.ts";
+import { type Design, type Part, library, part, terminalNames } from "../../circuit-lab/src/model.ts";
 import { network, netName } from "../../circuit-lab/src/network.ts";
 import { extent, fitted } from "../../circuit-lab/src/footprints.ts";
 import { footprint, packageSite, mm, type Layout, type Pad } from "../../circuit-lab/src/lands.ts";
@@ -18,13 +18,15 @@ import {
 } from "./outline.ts";
 export { pointGap, gap, type XY } from "./outline.ts";
 export type Position = { x: number; y: number; rot: number; locked?: true };
-export type Layer = 0 | 1;
+import { stack, type Layer } from "./stack.ts";
+export type { Layer } from "./stack.ts";
 export type Leg = { layer: Layer; points: XY[] };
 export type Route = { from: string; to: string; width: number; legs: Leg[] };
 export type Board = {
   design: Design;
   width: number;
   height: number;
+  layers?: 2 | 4;
   outline?: Outline;
   positions: Position[];
   routes: Route[];
@@ -227,6 +229,7 @@ export function visual(b: Board, g: Geo, missed: Link[]): Layout {
     width: b.width,
     height: b.height,
     outline: b.outline,
+    layers: b.layers,
     sites: g.sites,
     pads: g.pads,
     holes: g.holes,
@@ -342,6 +345,29 @@ export function check(b: Board, g = geometry(b)) {
     }
     return i;
   }
+  const enabled = stack(b);
+  b.routes.forEach((r, route) => {
+    const from = g.byKey.get(r.from),
+      to = g.byKey.get(r.to);
+    if (r.legs.some((l) => !enabled.includes(l.layer)))
+      issues.push({
+        route,
+        at: r.legs[0].points[0],
+        title: "Layer unavailable",
+        detail: "Change the stack or reroute this trace on an enabled layer.",
+      });
+    for (const [pad, leg] of [
+      [from, r.legs[0]],
+      [r.from === r.to ? undefined : to, r.legs.at(-1)],
+    ] as const)
+      if (pad?.drill === 0 && leg?.layer !== 0)
+        issues.push({
+          route,
+          at: pt(pad),
+          title: "Surface pad disconnected",
+          detail: "Connect surface pads on top copper, using a via to switch layers.",
+        });
+  });
   const id = (s: Shape) => s.key ?? "#" + s.route;
   const keys = new Map(g.pads.map((p, i) => [p.key, i]));
   for (const pad of g.pads) if (pad.common) parent[keys.get(pad.key)!] = keys.get(pad.common)!;
@@ -391,7 +417,7 @@ export function check(b: Board, g = geometry(b)) {
         at,
         title: (short ? "Short" : "Clearance") + " · " + label + " / " + netName(t),
         detail: short
-          ? "Different nets touch on the same layer. Move the route or use the other layer."
+          ? "Different nets touch on the same layer. Move the route or use another layer."
           : dist.toFixed(2) + " mm apart. This board requires " + b.gap.toFixed(2) + " mm.",
       });
     }
@@ -428,5 +454,5 @@ export type Report = ReturnType<typeof check>;
 export function pinLabel(key: string, d: Design) {
   const [id, i] = key.split(".");
   const p = d.parts.find((p) => p.id === id)!;
-  return id + " · " + pinNames(p.k)[+i.split(":")[0]];
+  return id + " · " + terminalNames(p)[+i.split(":")[0]];
 }

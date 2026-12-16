@@ -280,7 +280,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 860 });
     const launch = new URL("Circuit%20Lab%20examples/index.html", root);
     await page.goto(launch.href);
-    assert.equal(await page.locator("article").count(), 4);
+    assert.equal(await page.locator("article").count(), 5);
     await page
       .locator("article")
       .filter({ hasText: "Op-amp gain stage" })

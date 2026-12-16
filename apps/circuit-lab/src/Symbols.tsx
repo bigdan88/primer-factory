@@ -1,4 +1,5 @@
 import { type Kind, type Part, isFet, isAmp, isBjt, isP, isTransistor, isSpecialDiode, isDiode, isJfet } from "./model";
+import { connectorPins, spec, type Family } from "./connectors";
 const ink = "#19283b",
   coral = "#ff7241",
   cream = "#fff1ce",
@@ -143,7 +144,7 @@ function Package({ kind }: { kind: "bridge" | "triac" | "pwm" }) {
   );
 }
 
-export function PartArt({ kind: k }: { kind: Kind }) {
+export function PartArt({ kind: k, family = "header" }: { kind: Kind; family?: Family }) {
   return (
     <svg
       viewBox="0 0 90 56"
@@ -155,7 +156,48 @@ export function PartArt({ kind: k }: { kind: Kind }) {
       aria-hidden
     >
       <ellipse cx="45" cy="46" rx="29" ry="4" opacity=".13" fill={ink} stroke="none" />
-      {isTransistor(k) || isAmp(k) ? (
+      {k === "connector" ? (
+        <g transform="translate(7 2)">
+          {family === "terminal" ? (
+            [0, 1, 2].map((i) => (
+              <g key={i} transform={"translate(" + i * 23 + " 0)"}>
+                <rect x="2" y="15" width="23" height="30" rx="3" fill="#29897b" />
+                <path d="M3 16l6-7h22l-6 7" fill="#8dcbb2" />
+                <rect x="8" y="28" width="11" height="11" rx="2" fill={ink} />
+                <circle cx="14" cy="20" r="5" fill={cream} />
+                <path d="M11 23l6-6" />
+              </g>
+            ))
+          ) : (
+            <>
+              <rect
+                x="3"
+                y={family === "boxed" ? 10 : 20}
+                width="69"
+                height={family === "boxed" ? 29 : 17}
+                rx="3"
+                fill={family === "wire" ? cream : slate}
+              />
+              {[11, 24, 37, 50, 63].map((x) => (
+                <g key={x}>
+                  <path d={"M" + x + " 37v9"} strokeWidth="4" />
+                  <path d={"M" + x + " 37v9"} strokeWidth="2" stroke="#d8ae56" />
+                  {family === "socket" || family === "boxed" ? (
+                    <>
+                      <rect x={x - 3} y="23" width="6" height="6" fill="#101e2b" stroke={cream} strokeWidth="1" />
+                      {family === "boxed" && (
+                        <rect x={x - 3} y="14" width="6" height="6" fill="#101e2b" stroke={cream} strokeWidth="1" />
+                      )}
+                    </>
+                  ) : (
+                    <rect x={x - 2} y="5" width="4" height="21" rx="1" fill="#ffcd71" strokeWidth="1.4" />
+                  )}
+                </g>
+              ))}
+            </>
+          )}
+        </g>
+      ) : isTransistor(k) || isAmp(k) ? (
         <ChipArt k={k} />
       ) : k === "bridge" || k === "triac" || k === "pwm" ? (
         <Package kind={k} />
@@ -257,6 +299,42 @@ export function PartArt({ kind: k }: { kind: Kind }) {
 
 export function SymbolBody({ p, lit, closed }: { p: Part; lit: boolean; closed?: boolean }) {
   const k = p.k;
+  if (k === "connector") {
+    const s = spec(p),
+      h = s.columns * 10 + 3;
+    return (
+      <g stroke="var(--wire)" strokeWidth="2.2" fill="none">
+        <rect x="-30" y={-h} width="60" height={h * 2} rx="5" fill="var(--sheet)" />
+        {connectorPins(s).map(([x, y], i) => {
+          const side = Math.sign(x);
+          return (
+            <g key={i}>
+              <path d={"M" + x + " " + y + "H" + side * 21} />
+              <rect
+                x={side * 19 - 3}
+                y={y - 3}
+                width="6"
+                height="6"
+                fill={i ? "var(--sheet)" : "var(--signal)"}
+                strokeWidth="1.6"
+              />
+              <text
+                transform={"translate(" + (s.rows === 2 ? side * 8 : 2) + " " + y + ") rotate(" + -90 * p.rot + ")"}
+                fill="var(--ink)"
+                stroke="none"
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={12}
+                fontWeight="700"
+              >
+                {i + 1}
+              </text>
+            </g>
+          );
+        })}
+      </g>
+    );
+  }
   if (isAmp(k) || isTransistor(k)) return <ActiveSymbol k={k} rot={p.rot} />;
   const tone =
     (

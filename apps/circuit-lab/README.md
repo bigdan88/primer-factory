@@ -2,6 +2,12 @@
 
 Run `npm run dev -w apps/circuit-lab` at the repo root. Select a starting example or Blank sheet. Click or drag parts onto the grid and connect dots by dragging or clicking pairs. Reuse a dot to make a branch. Crossings are unconnected. Click a wire to cut it. Select a part to change its value, press R to rotate, or Delete to remove. The browser remembers the current circuit. The Power Supplies links get separate saved workspaces.
 
+## Connector boards
+
+Add a pin header, socket, keyed box header, shrouded wire header or screw terminal from **Parts → Connectors**. Use **Configure pins** to select the pitch and contact count. A two-row header has odd pins on one side and even pins on the other. Click a pin in the preview to jump to its row. Connect individual pins to existing terminals, or match a whole group. Labels name the nets. Matching label text alone does not connect two pins.
+
+For a complete example, choose **Ribbon cable breakout · 4 layers** from the circuit selector and click **Open PCB**. On a sheet containing only connectors, the pin map shows each net, its contacts and its routing status. Click a row, then choose **Show net on PCB**. Connector contacts add no load. Supply a voltage source and load to simulate a powered circuit.
+
 ## From simulation to layout
 
 1. In **Explore → PCB projects**, try **MOSFET switch**. These four examples have selected models enabled. On your own schematic, check **Additional parameters** on a component and choose a part number. The preview shows the nominal package, land pattern and pad functions.

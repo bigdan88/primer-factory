@@ -19,11 +19,15 @@ import {
 } from "./model";
 import { logStops, nearestStop } from "./scale";
 import { simulate } from "./solver";
+import { connectorExample } from "../../pcb-design-lab/src/routedExamples";
+import { ConnectorDialog } from "./ConnectorDialog";
+import { spec, families, connectorLabel, connectorsOnly } from "./connectors";
 import { PartArt } from "./Symbols";
 import { Library } from "./Library";
 import { Bench } from "./Bench";
 import type { View } from "./viewport";
 import { Export } from "./Export";
+import { PinMapView } from "./PinMapView";
 import { Plot } from "./Plot";
 import "./circuit.css";
 import "./workbench.css";
@@ -218,6 +222,7 @@ function Inspector({
 }) {
   const update = (patch: Partial<Part>) =>
     change({ ...d, parts: d.parts.map((o) => (o === p ? { ...o, ...patch } : o)) });
+  const [config, configure] = useState(false);
   const external = p?.k === "triac" && d.wires.flat().includes(p.id + ".2");
   const [name, , unit, , min, max, step, info] = devices[p?.k ?? "r"];
   const label = primaryLabel(p);
@@ -228,10 +233,10 @@ function Inspector({
       {p ? (
         <>
           <div className="part-title">
-            <PartArt kind={p.k} />
+            <PartArt kind={p.k} family={p.connector?.type} />
             <div>
               <small>{p.id} · Properties</small>
-              <h2>{name}</h2>
+              <h2>{p.k === "connector" ? families[spec(p).type].name : name}</h2>
             </div>
           </div>
           {family && (
@@ -254,7 +259,23 @@ function Inspector({
               </select>
             </label>
           )}
-          {p.k === "sw" ? (
+          {p.k === "connector" ? (
+            <div className="connector-open">
+              <strong>{connectorLabel(spec(p))}</strong>
+              <button onClick={() => configure(true)}>Configure pins →</button>
+              {config && (
+                <ConnectorDialog
+                  d={d}
+                  part={p}
+                  close={() => configure(false)}
+                  apply={(next) => {
+                    change(next);
+                    configure(false);
+                  }}
+                />
+              )}
+            </div>
+          ) : p.k === "sw" ? (
             <button className="action" onClick={() => update({ v: 1 - p.v })}>
               {p.v ? "Open switch" : "Close switch"}
             </button>
@@ -300,15 +321,17 @@ function Inspector({
               }}
             />
           )}
-          <ModelSwitch p={p} r={result} edit={edit} update={update} />
+          {p.k !== "connector" && <ModelSwitch p={p} r={result} edit={edit} update={update} />}
           <div className="part-actions">
-            <button
-              onClick={() => change(assign(d, "output", p.id))}
-              aria-pressed={p.id === d.output && !d.probes?.output}
-            >
-              <Icon name="wave" size={16} />
-              {d.output === p.id && !d.probes?.output ? "On B" : "Plot B"}
-            </button>
+            {!connectorsOnly(d) && (
+              <button
+                onClick={() => change(assign(d, "output", p.id))}
+                aria-pressed={p.id === d.output && !d.probes?.output}
+              >
+                <Icon name="wave" size={16} />
+                {d.output === p.id && !d.probes?.output ? "On B" : "Plot B"}
+              </button>
+            )}
             <button title="Rotate clockwise (R)" onClick={rotate}>
               ↻ Rotate
             </button>
@@ -352,19 +375,21 @@ function Inspector({
             </div>
           )}
           <div className="condition">
-            {p.k !== "sw" && <span>±{tolerance(p)}% tolerance</span>}
+            {p.k !== "connector" && p.k !== "sw" && <span>±{tolerance(p)}% tolerance</span>}
             {p.fault && (
               <button onClick={() => update({ fault: undefined })}>{p.fault.toUpperCase()} · Restore</button>
             )}
           </div>
           <p>
-            {p.advanced?.enabled
-              ? modelTips[p.k]
-              : p.pulseShape
-                ? "Imported pulse from " +
-                  p.pulseShape.low +
-                  " V. Changing frequency preserves duty and relative edge times."
-                : info}
+            {connectorsOnly(d)
+              ? "Each contact is independent. Choose a net in the pin map to trace its connections. Add a source and load to see the scope."
+              : p.advanced?.enabled
+                ? modelTips[p.k]
+                : p.pulseShape
+                  ? "Imported pulse from " +
+                    p.pulseShape.low +
+                    " V. Changing frequency preserves duty and relative edge times."
+                  : info}
             {isAmp(p.k)
               ? " Plot B measures OUT relative to V−."
               : isBjt(p.k)
@@ -429,6 +454,7 @@ function App() {
   const [tuning, tune] = useState("");
   const editing = d.parts.find((o) => o.id === tuning && (pcb.active || o.advanced?.enabled));
   const directSwap = useRef(false);
+  const contactSheet = connectorsOnly(d);
   const detail = d.parts.filter((o) => o.advanced?.enabled).length;
   const help = useRef<HTMLDialogElement>(null);
   const lastEdit = useRef({ key: "", time: 0 });
@@ -604,6 +630,11 @@ function App() {
           key={d.layoutKey + "-" + pcb.revision}
           link={{
             board: pcb.board,
+            syncDesign: (next: Design) => {
+              change(next);
+              select(next.focus);
+              camera.current = undefined;
+            },
             session: pcb.session,
             store: pcb.store,
             selected,
@@ -708,9 +739,18 @@ function App() {
             <select
               aria-label="Example circuit"
               value={d.name}
-              onChange={(e) => load(library.find((o) => o.name === e.target.value)!)}
+              onChange={(e) => {
+                if (e.target.value === "routed=connectors") {
+                  const b = connectorExample();
+                  load(b.design, b);
+                  go("Schematic");
+                } else load(library.find((o) => o.name === e.target.value)!);
+              }}
             >
               {!original && <option>{d.name}</option>}
+              <optgroup label="Connector boards">
+                <option value="routed=connectors">Ribbon cable breakout · 4 layers</option>
+              </optgroup>
               {Object.entries(groups).map(([label, list]) => (
                 <optgroup key={label} label={label}>
                   {list.map((o) => (
@@ -752,17 +792,19 @@ function App() {
         <Modes mode={mode} go={go} faults={d.parts.filter((p) => p.fault).length} />
         <Projects
           extra={
-            <button
-              className="mc-nav"
-              title="Review component models, ratings and settings"
-              aria-label="Circuit models"
-              onClick={() => showReview(true)}
-            >
-              <Icon name="chip" size={17} /> Models{" "}
-              <b>
-                {detail}/{d.parts.length}
-              </b>
-            </button>
+            !contactSheet && (
+              <button
+                className="mc-nav"
+                title="Review component models, ratings and settings"
+                aria-label="Circuit models"
+                onClick={() => showReview(true)}
+              >
+                <Icon name="chip" size={17} /> Models{" "}
+                <b>
+                  {detail}/{d.parts.filter((p) => p.k !== "connector").length}
+                </b>
+              </button>
+            )
           }
           d={{ ...d, focus: selected }}
           board={pcb.board}
@@ -808,16 +850,20 @@ function App() {
             remove={remove}
             rotate={rotate}
           />
-          <Plot
-            capture={capture}
-            d={d}
-            r={result}
-            change={change}
-            cycles={cycles}
-            setCycles={setCycles}
-            startup={startup}
-            setStartup={setStartup}
-          />
+          {contactSheet ? (
+            <PinMapView d={d} board={pcb.pending ? undefined : pcb.board} highlight={highlight} spot={spot} />
+          ) : (
+            <Plot
+              capture={capture}
+              d={d}
+              r={result}
+              change={change}
+              cycles={cycles}
+              setCycles={setCycles}
+              startup={startup}
+              setStartup={setStartup}
+            />
+          )}
         </Bench>
       ) : !d.parts.length ? (
         <div className="studio box summary">
@@ -947,7 +993,8 @@ function App() {
           Bode sweeps frequency between two selected pins. Monte Carlo varies component values across repeated
           simulations. Thermal estimates heating from average loss. Faults persist until restored. Choose Design
           PCB to place and route parts in PCB Design Lab. A selected model supplies its footprint. Sources use
-          connectors. Choose Schematic to return, then Update PCB to review changes with your placements intact.
+          connectors. Add headers from the Connectors family, then choose Configure pins to map each contact.
+          Choose Schematic to return, then Update PCB to review changes with your placements intact.
         </p>
         <p>
           Projects saves named copies, downloads JSON or creates a link containing a snapshot. Shared copies

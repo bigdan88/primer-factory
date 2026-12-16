@@ -1,3 +1,4 @@
+import { stack, layerNames, opposite, type Layer } from "./stack";
 import { boardThickness } from "./outline";
 import { useEffect, useRef, useMemo, useState } from "react";
 import { mountBoard, type Viewpoint } from "../../circuit-lab/src/renderBoard";
@@ -10,6 +11,7 @@ import { Identification, Signal } from "./Navigator";
 export function Assembly({ b, g, report, sel, select }: Props) {
   const el = useRef<HTMLDivElement>(null),
     api = useRef<ReturnType<typeof mountBoard>>();
+  const [only, solo] = useState(-1);
   const [bare, hide] = useState(false),
     [flat, fallback] = useState(false);
   const board = useMemo(() => visual(b, g, report.missing), [b, g, report]);
@@ -23,8 +25,9 @@ export function Assembly({ b, g, report, sel, select }: Props) {
       id: sel.id ?? "",
       net: sel.net ?? (sel.route === undefined ? -1 : (g.node.get(b.routes[sel.route]?.from) ?? -1)),
       copper: bare,
+      isolate: bare && b.layers === 4 ? only : -1,
     });
-  }, [sel, b, board, bare]);
+  }, [sel, b, board, bare, only]);
   return (
     <div className="assembly">
       <div className="toolrow">
@@ -40,6 +43,16 @@ export function Assembly({ b, g, report, sel, select }: Props) {
                 Copper
               </button>
             </div>
+            {bare && b.layers === 4 && (
+              <select aria-label="Inspect copper layer" value={only} onChange={(e) => solo(+e.target.value)}>
+                <option value={-1}>All copper</option>
+                {stack(b).map((i) => (
+                  <option key={i} value={i}>
+                    {layerNames[i]}
+                  </option>
+                ))}
+              </select>
+            )}
             {(["Orbit", "Top", "Bottom"] as Viewpoint[]).map((k) => (
               <button key={k} onClick={() => api.current?.view(k)}>
                 {k}
@@ -50,7 +63,7 @@ export function Assembly({ b, g, report, sel, select }: Props) {
       </div>
       <div ref={el} className="webgl" />
       <div className="layers">
-        {flat ? "Both layers viewed from above." : "Drag to orbit · Scroll to zoom · Click a part to inspect"}
+        {flat ? "Copper layers viewed from above." : "Drag to orbit · Scroll to zoom · Click a part to inspect"}
       </div>
     </div>
   );
@@ -251,13 +264,19 @@ export function Inspect({
   report,
   hint,
   editing,
+  configureConnector,
   outline,
   back,
   result,
   locate,
   position,
   plot,
-}: Props & { editing: boolean; outline: () => void; locate?: (id: string) => void }) {
+}: Props & {
+  editing: boolean;
+  configureConnector: (id: string) => void;
+  outline: () => void;
+  locate?: (id: string) => void;
+}) {
   const i = sel.route ?? -1,
     r = b.routes[i],
     s = g.sites.find((s) => s.p.id === sel.id),
@@ -348,6 +367,38 @@ export function Inspect({
               DC loss<b>{(current ** 2 * res * 1e3).toFixed(2)} mW</b>
             </span>
           </div>
+          {b.layers === 4 &&
+            r.legs.map((leg, i) => (
+              <label key={i} className="leg-level">
+                {" "}
+                {r.legs.length === 1 ? "Trace layer" : "Segment " + (i + 1)}
+                <select
+                  aria-label={"Trace layer " + (i + 1)}
+                  value={leg.layer}
+                  onChange={(e) =>
+                    update({
+                      legs: r.legs.map((l, j) => (j === i ? { ...l, layer: +e.target.value as Layer } : l)),
+                    })
+                  }
+                >
+                  {stack(b).map((l) => (
+                    <option
+                      key={l}
+                      value={l}
+                      disabled={
+                        l === r.legs[i - 1]?.layer ||
+                        l === r.legs[i + 1]?.layer ||
+                        (l !== 0 &&
+                          ((i === 0 && g.byKey.get(r.from)?.drill === 0) ||
+                            (i === r.legs.length - 1 && g.byKey.get(r.to)?.drill === 0)))
+                      }
+                    >
+                      {layerNames[l]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
           <p>At 20 °C with {b.foil} µm copper. Excludes via barrels, contacts and parallel paths.</p>
           <div className="inline">
             <button
@@ -357,7 +408,7 @@ export function Inspect({
                   ? "Surface pads require top copper. Use a via to continue on the bottom."
                   : "Move this trace to the opposite face"
               }
-              onClick={() => update({ legs: r.legs.map((l) => ({ ...l, layer: l.layer === 1 ? 0 : 1 })) })}
+              onClick={() => update({ legs: r.legs.map((l) => ({ ...l, layer: opposite(l.layer) })) })}
             >
               Swap layer
             </button>
@@ -381,6 +432,11 @@ export function Inspect({
             </span>
           </div>
           <Identification site={s} back={back} locate={locate ? () => locate(p.id) : undefined} />
+          {p.k === "connector" && (
+            <button className="cta" onClick={() => configureConnector(p.id)}>
+              Configure pins →
+            </button>
+          )}
           {s.fit && editing && (
             <div className="pos-fields">
               {(["x", "y"] as const).map((axis) => (
@@ -451,7 +507,7 @@ export function Inspect({
               </button>
             </div>
           )}
-          {s.fit && <Signal r={result} part={p} />}
+          {s.fit && p.k !== "connector" && <Signal r={result} part={p} />}
           {s.fit && <b className="pin-label">Physical pads</b>}
           {s.pads.map((q) => (
             <button className="padLink" key={q.key} onClick={() => select({ net: q.net })}>
@@ -528,7 +584,9 @@ export function Inspect({
             <strong>
               {b.width} × {b.height} mm
             </strong>
-            <span>2 layers · {boardThickness(b)} mm</span>
+            <span>
+              {b.layers ?? 2} layers · {boardThickness(b)} mm
+            </span>
           </div>
           <label className="between">
             Copper{" "}

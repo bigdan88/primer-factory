@@ -1,0 +1,368 @@
+.circuit .connector-open {
+  display: grid;
+  gap: 9px;
+  margin-block: 14px;
+}
+.circuit .contact-list {
+  padding: 16px 18px 10px;
+  gap: 12px;
+  min-width: 0;
+  background: linear-gradient(125deg, #1c364c, #102438);
+  color: #ecf5ff;
+}
+.contact-list header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.contact-list header h2 {
+  font: 700 17px var(--display);
+  letter-spacing: -0.03em;
+  color: inherit;
+  margin: 0;
+}
+.contact-list header span,
+.contact-list footer,
+.contact-grid p {
+  margin-right: auto;
+  font: 500 12px/1.4 var(--font-body);
+  color: #b6d0df;
+}
+.circuit .contact-list :is(button, select) {
+  background: #ffffff08;
+  border: 1px solid #9ac7da45;
+  color: #ebf7ff;
+  border-radius: 8px;
+  padding: 7px 11px;
+  font: 600 12px var(--font-body);
+  cursor: pointer;
+}
+.contact-list option {
+  background: #142f44;
+  color: white;
+}
+.contact-grid {
+  flex: 1;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(min(238px, 100%), 1fr));
+  grid-auto-rows: minmax(44px, 1fr);
+  align-content: start;
+  overflow: auto;
+  min-height: 0;
+}
+.circuit .contact-grid button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  font: 500 12px var(--technical);
+  max-height: 74px;
+}
+.circuit .contact-list :is(button, select):hover,
+.circuit .contact-list button[aria-pressed="true"] {
+  background: #195357;
+  border-color: #7bd9c3;
+  color: white;
+}
+.contact-grid b,
+.contact-grid button > span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.contact-grid b {
+  max-width: 30%;
+  color: #89e8ca;
+}
+.contact-grid button > span {
+  flex: 1;
+  text-align: left;
+}
+.contact-grid button small {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  font: 500 10px var(--font-body);
+  color: #c2ddec;
+}
+.contact-grid [data-state="Unrouted"] small,
+.contact-grid [data-state="Open"] small {
+  color: #ffbf79;
+}
+.contact-grid i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+}
+@media (max-width: 810px) {
+  .circuit .contact-list {
+    max-height: 410px;
+  }
+  .contact-list header {
+    gap: 6px;
+  }
+  .contact-list header span {
+    flex-basis: 54%;
+  }
+}
+.circuit .connector-open strong {
+  font: 600 13px var(--technical);
+}
+.circuit .connector-open > button {
+  background: #10766e;
+  color: white;
+  padding: 10px;
+  border-radius: 9px;
+}
+:is(.circuit, .pcb) dialog.port-dialog[open] {
+  --tint: color-mix(in srgb, var(--accent) 11%, var(--card));
+  width: min(900px, 96vw);
+  max-width: 96vw;
+  max-height: 94dvh;
+  overflow: hidden;
+  margin: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  color: var(--ink);
+  background: var(--sheet);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: 0 28px 100px #08192c44;
+  font: 500 13px/1.5 var(--font-body);
+}
+dialog.port-dialog::backdrop {
+  background: #061c31a1;
+  backdrop-filter: blur(7px);
+}
+dialog.port-dialog :is(button, select, input:not([type="checkbox"])) {
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  min-width: 0;
+  min-height: 33px;
+  font: 600 12px var(--font-body);
+  border-radius: 8px;
+  padding: 7px 9px;
+  float: none;
+  text-overflow: ellipsis;
+}
+dialog.port-dialog :is(input:not([type="checkbox"]), select) {
+  width: 100%;
+}
+dialog.port-dialog button:is([aria-pressed="true"], :enabled:hover) {
+  background: var(--tint);
+  border-color: var(--accent);
+  color: var(--ink);
+}
+dialog.port-dialog button.cta {
+  background: #10766e;
+  border-color: transparent;
+  color: white;
+}
+dialog.port-dialog button.cta:enabled:hover {
+  background: #07554f;
+  color: white;
+}
+dialog.port-dialog :is(header, footer),
+.port-right > div:first-child,
+.port-preview section,
+.port-quick > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+dialog.port-dialog :is(header, footer) {
+  flex-shrink: 0;
+  justify-content: space-between;
+  padding: 15px 22px;
+  background: var(--card);
+}
+dialog.port-dialog header {
+  border-bottom: 1px solid var(--line);
+}
+dialog.port-dialog footer {
+  border-top: 1px solid var(--line);
+}
+dialog.port-dialog header small {
+  font: 650 10px var(--technical);
+  color: var(--ink-2);
+  letter-spacing: 0.09em;
+}
+dialog.port-dialog header button {
+  font-size: 20px;
+  line-height: 0.9;
+}
+dialog.port-dialog h2 {
+  margin: 3px 0 0;
+  font: 750 22px var(--display);
+  letter-spacing: -0.03em;
+}
+dialog.port-dialog p {
+  margin: 0;
+  font: 500 12px/1.5 var(--font-body);
+  color: var(--ink-2);
+}
+dialog.port-dialog p[role="alert"],
+.port-warning {
+  padding: 8px 20px;
+  background: var(--card);
+  color: var(--ink);
+  border-left: 4px solid #e39448;
+}
+.port-scroll {
+  overflow: auto;
+  padding: 17px 22px;
+  min-height: 0;
+}
+.port-types,
+.port-dims,
+.port-body,
+.port-left,
+.port-right,
+.port-quick,
+.port-row {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  align-content: start;
+}
+.port-types {
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+}
+dialog.port-dialog .port-types button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  align-items: center;
+  justify-content: center;
+  white-space: normal;
+  padding: 7px 2px;
+  line-height: 1.2;
+  border-radius: 11px;
+}
+.port-types svg {
+  width: 64px;
+  height: 44px;
+  display: block;
+}
+.port-body {
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.22fr);
+  gap: 22px;
+  margin-top: 18px;
+}
+.port-preview {
+  background: radial-gradient(ellipse at 15% 0%, #20485a, #0b2033);
+  color: #f1fafb;
+  padding: 12px 14px;
+  border-radius: 12px;
+}
+.port-preview svg {
+  display: block;
+  width: 100%;
+  height: 106px;
+}
+.port-preview section {
+  font: 500 11px var(--technical);
+  justify-content: space-between;
+  color: #bfd5df;
+}
+.port-preview b {
+  color: #91ebd5;
+  font-size: 14px;
+}
+.port-dims {
+  grid-template-columns: 1fr 1fr 1.35fr;
+}
+dialog.port-dialog :is(.port-quick, .port-dims) label {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  color: var(--ink-2);
+  font: 650 12px var(--font-body);
+}
+.port-quick {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+}
+.port-quick > div button {
+  flex: 1;
+  white-space: nowrap;
+}
+.port-right > div:first-child strong {
+  font-size: 16px;
+}
+.port-right > div:first-child span,
+dialog.port-dialog footer span {
+  margin-right: auto;
+  color: var(--ink-2);
+  font-size: 12px;
+}
+.port-table {
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  max-height: 352px;
+  overflow: auto;
+  background: var(--card);
+}
+.port-row {
+  grid-template-columns: 32px minmax(0, 1fr) 94px;
+  padding: 5px 9px;
+  gap: 7px;
+  align-items: center;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+}
+.port-row[data-focus="true"] {
+  background: var(--tint);
+}
+.port-row > b:first-child {
+  text-align: center;
+  font: 700 12px var(--technical);
+}
+.port-row:first-child {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--sheet);
+  color: var(--ink-2);
+  padding-block: 8px;
+}
+@media (max-width: 700px) {
+  .port-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 15px;
+  }
+  .port-types {
+    gap: 6px;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  dialog.port-dialog .port-types button {
+    font-size: 11px;
+  }
+  .port-types svg {
+    height: 31px;
+  }
+  .port-scroll,
+  dialog.port-dialog :is(header, footer) {
+    padding: 12px;
+  }
+  dialog.port-dialog footer {
+    justify-content: flex-end;
+  }
+  dialog.port-dialog footer span {
+    display: none;
+  }
+  .port-row {
+    grid-template-columns: 23px minmax(0, 1fr) 77px;
+    padding-inline: 4px;
+    gap: 5px;
+  }
+  .port-preview svg {
+    height: 80px;
+  }
+}

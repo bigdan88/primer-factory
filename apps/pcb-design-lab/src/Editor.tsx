@@ -42,7 +42,7 @@ export type Props = {
   position: (b: Board, id: string) => void;
 };
 type Draft = { from: Pad; legs: Leg[] };
-const colors = ["#ff9368", "#64b9ff"];
+import { layerNames, colors, stack, opposite } from "./stack";
 const origin = { z: 1, x: 0, y: 0 };
 export type CanvasState = {
   view?: typeof origin;
@@ -80,12 +80,14 @@ export function Editor({
   const [draft, draw] = useState<Draft>(),
     [cursor, hover] = useState<XY>(),
     [flip, reverse] = useState(false),
-    [via, arm] = useState(false);
+    [destination, targetVia] = useState<Layer>();
+  const levels = stack(b);
+  const via = destination !== undefined;
   const [layer, side] = useState<Layer>(canvas.layer ?? 0),
     [width, size] = useState(
       () => canvas.width ?? (g.pads.some((p) => p.drill === 0) ? 0.35 : b.legacy ? 1 : 0.8),
     );
-  const [visibility, display] = useState(canvas.visibility ?? [true, true]),
+  const [visibility, display] = useState(canvas.visibility ?? [true, true, true, true]),
     [packages, populate] = useState(canvas.packages ?? true),
     [air, showAir] = useState(canvas.air ?? true);
   const design = useRef(b.design);
@@ -117,6 +119,12 @@ export function Editor({
   const loopView = b.task === "Shrink the loop" ? loop(scene) : undefined;
   const picked = scene.sites.find((s) => s.p.id === sel.id);
   const live = cursor && draft ? latch(draft.legs.at(-1)!.points, cursor, flip) : undefined;
+  useEffect(() => {
+    if (!levels.includes(layer)) side(0);
+  }, [b.layers, layer]);
+  function arm(flag: boolean) {
+    targetVia(flag ? opposite(layer) : undefined);
+  }
   function cancel() {
     draw(undefined);
     arm(false);
@@ -215,10 +223,11 @@ export function Editor({
   }
   function changeLayer(l: Layer) {
     if (draft && l !== layer) {
-      arm(true);
-      hint("Click an empty spot to place a via and switch layers.");
+      targetVia(l);
+      hint("Click an empty spot for a through via to " + layerNames[l] + ".");
       return;
     }
+    arm(false);
     side(l);
     display(visibility.map((v, i) => (i === l ? true : v)));
   }
@@ -247,10 +256,10 @@ export function Editor({
     }
     const legs = [...draft.legs.slice(0, -1), { ...last, points: latch(last.points, p, flip) }];
     if (swap) {
-      const next = layer === 1 ? 0 : 1;
+      const next = destination ?? opposite(layer);
       legs.push({ layer: next, points: [p] });
       side(next);
-      display([true, true]);
+      display(visibility.map((v, i) => i === next || i === layer || v));
       arm(false);
     }
     draw({ ...draft, legs });
@@ -283,9 +292,9 @@ export function Editor({
       hint("Different net. Finish at a highlighted gold pad.");
       return;
     }
-    if (p.drill === 0 && layer === 1) {
+    if (p.drill === 0 && layer !== 0) {
       hint("Surface pad on the top layer. Place a via before connecting.");
-      arm(true);
+      targetVia(0);
       return;
     }
     if (via) {
@@ -400,7 +409,7 @@ export function Editor({
       ? collision.title
       : draft
         ? via
-          ? "Click to drop a via"
+          ? "Click for a via to " + layerNames[destination!]
           : terminal(draft.from.key, g) + " → highlighted pad · Click to bend · Esc cancels"
         : mode === "Route"
           ? "Click a gold pad to start. Click the board to add bends."
@@ -581,10 +590,10 @@ export function Editor({
               pointerEvents="none"
             />
           )}
-          {[1 - layer, layer].map(
+          {[...levels.filter((l) => l !== layer).reverse(), layer].map(
             (l) =>
               visibility[l] && (
-                <g key={l} strokeLinecap="round" strokeLinejoin="round" fill="none">
+                <g key={l} data-copper={layerNames[l]} strokeLinecap="round" strokeLinejoin="round" fill="none">
                   {copper.map((r, i) =>
                     r.legs
                       .filter((k) => k.layer === l)
@@ -605,7 +614,7 @@ export function Editor({
                           >
                             <title>
                               {g.names[g.node.get(r.from)!]} · {terminal(r.from, g)} → {terminal(r.to, g)} ·{" "}
-                              {r.width} mm
+                              {r.width} mm · {layerNames[l]}
                             </title>
                             <polyline
                               points={path(leg.points)}
@@ -793,7 +802,7 @@ export function Editor({
               >
                 <title>
                   {terminal(p.key, g)} · {p.function} · {g.names[p.net]} ·{" "}
-                  {p.drill === 0 ? "Top" : "Both layers"}
+                  {p.drill === 0 ? "Top" : b.layers === 4 ? "All layers" : "Both layers"}
                 </title>
                 <PadArt pad={p} on={on} />
                 {view.z >= 2.2 && p.number && (
@@ -834,20 +843,23 @@ export function Editor({
         <span className={"tip" + (warning || collision ? " invalid" : "")}>{tip}</span>
       </div>
       <div className="layers">
-        {["Top", "Bottom"].map((label, i) => (
-          <div className="layer" key={i}>
-            <button aria-pressed={layer === i} onClick={() => changeLayer(i as Layer)}>
-              <i style={{ background: colors[i] }} />
-              {label}
-            </button>
-            <input
-              type="checkbox"
-              aria-label={"Show " + label}
-              checked={visibility[i]}
-              onChange={() => display(visibility.map((v, k) => (k === i ? !v : v)))}
-            />
-          </div>
-        ))}
+        {levels.map((i) => {
+          const label = layerNames[i];
+          return (
+            <div className="layer" data-via={destination === i} key={i}>
+              <button aria-pressed={layer === i} onClick={() => changeLayer(i as Layer)}>
+                <i style={{ background: colors[i] }} />
+                {label}
+              </button>
+              <input
+                type="checkbox"
+                aria-label={"Show " + label}
+                checked={visibility[i]}
+                onChange={() => display(visibility.map((v, k) => (k === i ? !v : v)))}
+              />
+            </div>
+          );
+        })}
         <label>
           <input type="checkbox" checked={packages} onChange={() => populate(!packages)} />
           Parts

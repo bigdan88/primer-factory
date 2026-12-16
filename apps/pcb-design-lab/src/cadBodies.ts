@@ -1,3 +1,4 @@
+import { connectorBodies, finishes } from "../../circuit-lab/src/connectorBodies.ts";
 import type { Pattern } from "../../circuit-lab/src/footprints.ts";
 import type { Site } from "../../circuit-lab/src/lands.ts";
 import type { XY } from "./board.ts";
@@ -46,7 +47,11 @@ export function bodiesFor(site: Site, pattern: Pattern): BodyVolume[] {
   }
   const cap = (x: number, y: number, a: number, z: number, t: number, color: number) =>
     box(x, y, a, a, z, t, color, true);
-  if (style === "terminal") {
+  if (style === "connector") {
+    connectorBodies(site.p, pattern, (x, y, w, d, low, high, finish, round) =>
+      box(x, y, w, d, low, high, finishes[finish], round),
+    );
+  } else if (style === "terminal") {
     box(0, 0, w, d, 0, h - 0.35, 0x197c96);
     for (const { x, y } of lands) {
       cap(x, y, 3.8, h - 0.35, h - 0.2, 0x15475d);

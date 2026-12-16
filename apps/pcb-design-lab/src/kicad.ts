@@ -11,7 +11,7 @@ import { cadParts, exportNames } from "./cadBoard.ts";
 const quote = (value: string) => JSON.stringify(value.replace(/[\x00-\x1f\x7f]/g, " "));
 const metric = (x: number) => String(mm(x));
 const pair = ([x, y]: XY) => metric(x) + " " + metric(y);
-const layers = ["F.Cu", "B.Cu"];
+import { stack, dielectrics, kicadLayers as layers } from "./stack.ts";
 function local(s: Site, x: number, y: number): XY {
   let a = x - s.x,
     b = y - s.y;
@@ -64,20 +64,28 @@ export function kicadPCB(b: Board) {
       quote(b.design.name) +
       ') (comment 1 "Teaching layout - verify board rules and footprints before fabrication"))',
   );
-  line('(layers\n    (0 "F.Cu" signal)\n    (31 "B.Cu" signal)');
+  line("(layers");
+  for (const i of stack(b)) line("  (" + [0, 31, 1, 2][i] + " " + quote(layers[i]) + " signal)");
   for (const [i, l] of technical) line("  (" + i + " " + quote(l) + " user)");
   line(")");
   line("(setup (stackup");
   line('  (layer "F.SilkS" (type "Top Silk Screen"))');
   line('  (layer "F.Paste" (type "Top Solder Paste"))');
   line('  (layer "F.Mask" (type "Top Solder Mask") (thickness 0.01))');
-  line('  (layer "F.Cu" (type "copper") (thickness ' + thick + "))");
-  line(
-    '  (layer "dielectric 1" (type "core") (thickness ' +
-      metric(boardThickness(b) - (2 * b.foil) / 1000) +
-      ') (material "FR4"))',
-  );
-  line('  (layer "B.Cu" (type "copper") (thickness ' + thick + "))");
+  const dielectric = dielectrics(b);
+  stack(b).forEach((l, i) => {
+    if (i)
+      line(
+        '  (layer "dielectric ' +
+          i +
+          '" (type "' +
+          (i === Math.ceil(dielectric.length / 2) ? "core" : "prepreg") +
+          '") (thickness ' +
+          metric(dielectric[i - 1]) +
+          ') (material "FR4"))',
+      );
+    line("  (layer " + quote(layers[l]) + ' (type "copper") (thickness ' + thick + "))");
+  });
   line('  (layer "B.Mask" (type "Bottom Solder Mask") (thickness 0.01))');
   line('  (layer "B.Paste" (type "Bottom Solder Paste"))');
   line('  (layer "B.SilkS" (type "Bottom Silk Screen")))');

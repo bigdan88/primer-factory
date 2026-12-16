@@ -1,3 +1,4 @@
+import { stack } from "./stack.ts";
 import {
   bend,
   check,
@@ -124,10 +125,12 @@ export function routeOne(
       if (points.slice(1).every((p, i) => clear(points[i], p, l))) return points;
     }
   }
-  const order = [first, 1 - first] as Layer[];
+  const available = stack(b);
+  if (!available.includes(first)) first = first === 3 ? 1 : 0;
+  const order = [first, ...available.filter((l) => l !== first)];
   const build = (legs: Route["legs"]): Route => ({ from: from.key, to: to.key, width, legs });
   for (const layer of order) {
-    if (surface && layer === 1) continue;
+    if (surface && layer !== 0) continue;
     const path = walk(start, end, layer);
     if (path) return build([{ layer, points: path }]);
   }
@@ -161,11 +164,11 @@ export function routeOne(
         cost,
         prev,
         head,
-        estimate: cost + Math.max(dx, dy) + 0.4142 * Math.min(dx, dy) + (to.drill === 0 && layer === 1 ? 8 : 0),
+        estimate: cost + Math.max(dx, dy) + 0.4142 * Math.min(dx, dy) + (to.drill === 0 && layer !== 0 ? 8 : 0),
       });
     };
     for (const layer of order) {
-      if ((from.drill === 0 && layer === 1) || !clear(start, start, layer)) continue;
+      if ((from.drill === 0 && layer !== 0) || !clear(start, start, layer)) continue;
       for (let i = -1; i <= 1; i++)
         for (let j = -1; j <= 1; j++) {
           const next: XY = [(Math.round(start[0] / step) + i) * step, (Math.round(start[1] / step) + j) * step];
@@ -209,19 +212,24 @@ export function routeOne(
         if (value >= (best.get(key(next, layer)) ?? Infinity) - 1e-7 || !clear(at, next, layer)) continue;
         add(next, layer, value, tip);
       }
-      const other = layer === 1 ? 0 : 1;
+      const targets = order.filter(
+        (other) => other !== layer && cost + 8 < (best.get(key(at, other)) ?? Infinity),
+      );
       if (
         allowVias &&
-        cost + 8 < (best.get(key(at, other)) ?? Infinity) &&
+        targets.length &&
         clear(at, at, -1, 0.68) &&
         all.every(
           (s) => (!s.key && s.layer !== -1) || copperGap(s, { a: at, b: at, layer: -1, net, r: 0.68 }) > 0.15,
         )
       )
-        add(at, other, cost + 8, tip);
+        for (const other of targets) add(at, other, cost + 8, tip);
     }
   }
-  return search(1, 7500, false) ?? (b.legacy ? undefined : search(0.5, 14000, true));
+  return (
+    search(1, b.layers === 4 ? 15000 : 7500, false) ??
+    (b.legacy && b.layers !== 4 ? undefined : search(0.5, b.layers === 4 ? 28000 : 14000, true))
+  );
 }
 export function complete(board: Board, width = 0.8, only?: number) {
   const g = geometry(board);
@@ -250,6 +258,16 @@ export function reconnect(before: Board, moved: Board) {
   return b;
 }
 
+export function changeStack(b: Board, layers: 2 | 4, auto = true) {
+  if ((b.layers ?? 2) === layers) return { next: b, affected: 0 };
+  const next: Board = {
+    ...b,
+    layers,
+    routes: layers === 4 ? b.routes : b.routes.filter((r) => r.legs.every((l) => l.layer < 2)),
+  };
+  const affected = b.routes.length - next.routes.length;
+  return { next: auto && affected ? reconnect(b, next) : next, affected };
+}
 export const tasks = [
   "Finish the board",
   "Shrink the loop",

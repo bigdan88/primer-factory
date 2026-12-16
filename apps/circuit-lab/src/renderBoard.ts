@@ -1,3 +1,5 @@
+import { connectorBodies, finishes, type Finish } from "./connectorBodies";
+import { colors } from "../../pcb-design-lab/src/stack";
 import { isSpecialDiode, isAmp } from "./model";
 import { boardThickness, border, drillSize } from "../../pcb-design-lab/src/outline";
 import { extent } from "./footprints";
@@ -7,7 +9,7 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import type { Layout, Site } from "./pcb";
 import type { Part } from "./model";
 
-type Style = { id: string; net: number; heat?: Map<string, number>; copper: boolean };
+type Style = { id: string; net: number; heat?: Map<string, number>; isolate?: number; copper: boolean };
 export type Viewpoint = "Orbit" | "Top" | "Bottom";
 const tau = Math.PI * 2;
 
@@ -85,13 +87,22 @@ function mask(board: Layout, layer: number, style: Style) {
     c.stroke();
   };
   for (const track of board.tracks) {
+    if ((style.isolate ?? -1) >= 0 && track.layer !== style.isolate) continue;
     if (track.layer !== layer && !style.copper) continue;
-    const other = track.layer !== layer;
+    const other = track.layer !== layer && (style.isolate ?? -1) < 0;
     if (other) c.setLineDash([0.55, 0.35]);
     stroke(track.points, "#05282488", (track.width ?? 0.51) + 0.28);
     stroke(
       track.points,
-      style.net === track.net ? "#ffdc65" : other ? "#78b4ed" : style.copper ? "#eda75f" : "#27887a",
+      style.net === track.net
+        ? "#ffdc65"
+        : board.layers === 4 && style.copper
+          ? colors[track.layer]
+          : other
+            ? "#78b4ed"
+            : style.copper
+              ? "#eda75f"
+              : "#27887a",
       track.width ?? 0.51,
     );
     c.setLineDash([]);
@@ -330,7 +341,23 @@ function component(site: Site, thickness: number) {
         );
       } else cyl(r, stand + 0.6, lead, x, stand / 2 + 0.23, z);
     }
-    if (style === "axis") {
+    if (style === "connector") {
+      const materials = new Map<Finish, T.Material>();
+      connectorBodies(p, f, (x, z, width, depth, low, high, finish, round) => {
+        const metallic = finish === "gold" || finish === "steel";
+        const m =
+          materials.get(finish) ??
+          material(
+            "#" + finishes[finish].toString(16).padStart(6, "0"),
+            metallic ? 0.55 : 0.05,
+            metallic ? 0.24 : 0.41,
+          );
+        materials.set(finish, m);
+        const y = (high + low) / 2;
+        if (round) cyl(width / 2, high - low, m, x, y, z);
+        else box(width, high - low, depth, m, x, y, z, metallic ? 0.05 : 0.12);
+      });
+    } else if (style === "axis") {
       const band = (x: number, rad: number, len: number, m: T.Material) => {
         cyl(rad, len, m, x, stand + h / 2, 0).rotation.z = Math.PI / 2;
       };

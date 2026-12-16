@@ -5,12 +5,23 @@ export type View = Point & { zoom: number; expanded?: boolean };
 const home = { x: 400, y: 180, zoom: 1 };
 const stops = [0.1, 0.15, 0.2, 0.25, 0.33, 0.5, 0.67, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
 const clamp = (z: number) => Math.max(0.1, Math.min(4, z));
+import { connectorBox } from "./connectors";
 function fit(parts: Part[], width: number, height: number, initial = false): View {
   if (!parts.length) return home;
-  const left = Math.min(...parts.map((p) => p.x)) - 92,
-    top = Math.min(...parts.map((p) => p.y)) - 106;
-  const right = Math.max(...parts.map((p) => p.x)) + 92,
-    bottom = Math.max(...parts.map((p) => p.y)) + 106;
+  const extra = parts
+    .filter((p) => p.k === "connector")
+    .flatMap((p) => {
+      const { x, y } = connectorBox(p);
+      return [
+        { x: p.x - x, y: p.y - y },
+        { x: p.x + x, y: p.y + y },
+      ];
+    });
+  const bounds = [...parts, ...extra];
+  const left = Math.min(...bounds.map((p) => p.x)) - 92,
+    top = Math.min(...bounds.map((p) => p.y)) - 106;
+  const right = Math.max(...bounds.map((p) => p.x)) + 92,
+    bottom = Math.max(...bounds.map((p) => p.y)) + 106;
   if (initial && left >= -16 && right <= 816 && top >= -16 && bottom <= 376) return home;
   const zoom = Math.min(width / (right - left), height / (bottom - top), 1.5);
   return { x: (left + right) / 2, y: (top + bottom) / 2, zoom: Math.min(zoom, Math.floor(zoom * 100) / 100 || zoom) };

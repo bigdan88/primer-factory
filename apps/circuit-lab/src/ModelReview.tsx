@@ -22,12 +22,14 @@ export function ModelReview({ d, r, edit, update, close, locate }: Props) {
   const [term, search] = useState("");
   const rows = useMemo(
     () =>
-      d.parts.map((p) => ({
-        p,
-        name: devices[p.k][0],
-        ref: profileOf(p),
-        status: p.advanced?.enabled ? overview(p, r) : undefined,
-      })),
+      d.parts
+        .filter((p) => p.k !== "connector")
+        .map((p) => ({
+          p,
+          name: devices[p.k][0],
+          ref: profileOf(p),
+          status: p.advanced?.enabled ? overview(p, r) : undefined,
+        })),
     [d, r],
   );
   const detail = rows.filter((x) => x.status).length,
@@ -47,7 +49,7 @@ export function ModelReview({ d, r, edit, update, close, locate }: Props) {
           <Icon name="chip" size={26} />
         </div>
         <div>
-          <span className="mc-kicker">Circuit Lab · {d.parts.length} components</span>
+          <span className="mc-kicker">Circuit Lab · {rows.length} components</span>
           <h2>Circuit models</h2>
         </div>
         <button className="mc-close" aria-label="Close circuit models" onClick={close}>

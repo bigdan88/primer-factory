@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type RefObject } from "react";
 import { caption, devices, pins, type Point, type Part } from "../../circuit-lab/src/model";
+import { connectorBox, families, spec } from "../../circuit-lab/src/connectors";
 import { SymbolBody } from "../../circuit-lab/src/Symbols";
 import { obstacle, route } from "../../circuit-lab/src/routing";
 import type { Result } from "../../circuit-lab/src/solver";
@@ -10,7 +11,11 @@ import { download, netList, partsList } from "./files";
 
 export type CrossProbe = (id?: string, pin?: string, edit?: boolean, keepView?: boolean) => void;
 const partLabel = (s: Site) =>
-  s.fit?.reference?.id ?? (s.p.advanced?.enabled ? s.p.advanced.nickname : undefined) ?? devices[s.p.k][0];
+  s.p.k === "connector"
+    ? families[spec(s.p).type].name
+    : (s.fit?.reference?.id ??
+      (s.p.advanced?.enabled ? s.p.advanced.nickname : undefined) ??
+      devices[s.p.k][0]);
 function status(s: Site) {
   const state = s.fit?.status ?? "Generic";
   return (
@@ -23,10 +28,11 @@ function status(s: Site) {
 function CircuitMap({ b, g, sel, select }: Props) {
   const d = b.design;
   const { box, paths, terms } = useMemo(() => {
-    const left = Math.min(...d.parts.map((p) => p.x)) - 100,
-      top = Math.min(...d.parts.map((p) => p.y)) - 104;
-    const width = Math.max(...d.parts.map((p) => p.x)) + 100 - left,
-      height = Math.max(...d.parts.map((p) => p.y)) + 120 - top;
+    const limits = [...d.parts, ...d.parts.filter((p) => p.k === "connector").flatMap(pins)];
+    const left = Math.min(...limits.map((p) => p.x)) - 100,
+      top = Math.min(...limits.map((p) => p.y)) - 104;
+    const width = Math.max(...limits.map((p) => p.x)) + 100 - left,
+      height = Math.max(...limits.map((p) => p.y)) + 120 - top;
     const boxes = d.parts.map(obstacle),
       used: [Point, Point][] = [];
     const terms = d.parts.flatMap(pins);
@@ -102,7 +108,7 @@ function CircuitMap({ b, g, sel, select }: Props) {
             </g>
             <text
               x="0"
-              y="90"
+              y={p.k === "connector" ? connectorBox(p).y + 38 : 90}
               fontSize="31"
               textAnchor="middle"
               fontWeight="800"
@@ -237,7 +243,9 @@ export function LayoutNavigator({
                   <span>
                     {partLabel(s)}
                     <small>
-                      {caption(s.p)} · {s.fit?.pattern.code ?? "Generic"}
+                      {s.p.k === "connector"
+                        ? caption(s.p)
+                        : caption(s.p) + " · " + (s.fit?.pattern.code ?? "Generic")}
                     </small>
                   </span>
                   <i title={s.fit?.status} data-status={s.fit?.status} />
@@ -355,7 +363,7 @@ export function Identification({ site, back, locate }: { site: Site; back?: Cros
             Zoom
           </button>
         )}
-        {back && (
+        {back && p.k !== "connector" && (
           <button onClick={() => back(p.id, undefined, true)}>
             {p.advanced?.enabled ? "Edit model" : "Choose part"} →
           </button>

@@ -32,17 +32,19 @@ import {
 import { SymbolBody } from "./Symbols";
 import { watts, type Result } from "./solver";
 
+import { connectorBox, type Connector, connectorsOnly } from "./connectors";
 type Pin = ReturnType<typeof pins>[number];
 type Drag = { p: Part; start: Point; offset?: Point; next?: Point };
 function wire(a: Point, b: Point) {
   const x = (a.x + b.x) / 2;
   return "M" + a.x + " " + a.y + "H" + x + "V" + b.y + "H" + b.x;
 }
-function makePart(k: Kind, d: Design) {
+function makePart(k: Kind, d: Design, connector?: Connector) {
   let n = 1;
   const prefix = devices[k][1];
   while (d.parts.some((p) => p.id.toUpperCase() === prefix + n)) n++;
-  return part(k, prefix + n, 0, 0);
+  const p = part(k, prefix + n, 0, 0);
+  return connector ? { ...p, connector } : p;
 }
 type Props = {
   highlight?: string;
@@ -78,9 +80,17 @@ export function Bench({
 
   const [blocksOpen, showBlocks] = useState(false);
   const [target, aim] = useState<Channel>("output");
+  const contactSheet = connectorsOnly(d);
   const [tool, arm] = useState<"V" | "ΔV" | "I" | "Net">();
   const [positive, first] = useState<string>();
   const [flow, setFlow] = useState(false);
+  useEffect(() => {
+    if (contactSheet) {
+      setFlow(false);
+      arm(undefined);
+      first(undefined);
+    }
+  }, [contactSheet]);
   const [tick, setTick] = useState(0);
   const [fixed, freeze] = useState<number>();
   const currents = useMemo(
@@ -341,8 +351,8 @@ export function Bench({
           <Blocks d={d} drop={addBlock} />
         ) : (
           <Palette
-            start={(e, k) => start(e, makePart(k, d))}
-            place={(k) => place(makePart(k, d))}
+            start={(e, k, c) => start(e, makePart(k, d, c))}
+            place={(k, c) => place(makePart(k, d, c))}
             drop={addBlock}
           />
         )}
@@ -351,54 +361,58 @@ export function Bench({
         <div className="draw-head">
           <h2>Schematic</h2>
           <div className="probe-tools" aria-label="Probe tools">
-            <div>
-              {channels.map((id) => (
+            {!contactSheet && (
+              <>
+                <div>
+                  {channels.map((id) => (
+                    <button
+                      key={id}
+                      data-channel={id}
+                      aria-pressed={target === id}
+                      title={"Send probe to " + (id === "input" ? "A" : "B")}
+                      onClick={() => {
+                        aim(id);
+                        first(undefined);
+                        setGuide("");
+                      }}
+                    >
+                      {id === "input" ? "A" : "B"}
+                    </button>
+                  ))}
+                </div>
+                {(["V", "ΔV", "I"] as const).map((mode) => (
+                  <button
+                    key={mode}
+                    aria-pressed={tool === mode}
+                    title={
+                      mode === "V"
+                        ? "Voltage to reference"
+                        : mode === "I"
+                          ? "Current through a wire, terminal or part"
+                          : "Voltage between two points"
+                    }
+                    onClick={() => {
+                      cancel();
+                      arm(tool === mode ? undefined : mode);
+                    }}
+                  >
+                    {mode}
+                    {mode === "ΔV" ? "" : " probe"}
+                  </button>
+                ))}
                 <button
-                  key={id}
-                  data-channel={id}
-                  aria-pressed={target === id}
-                  title={"Send probe to " + (id === "input" ? "A" : "B")}
+                  aria-pressed={flow}
+                  title="Animate conventional current over the simulated time window"
                   onClick={() => {
-                    aim(id);
-                    first(undefined);
+                    setFlow(!flow);
                     setGuide("");
                   }}
                 >
-                  {id === "input" ? "A" : "B"}
+                  <Icon name="wave" size={14} />
+                  Flow
                 </button>
-              ))}
-            </div>
-            {(["V", "ΔV", "I"] as const).map((mode) => (
-              <button
-                key={mode}
-                aria-pressed={tool === mode}
-                title={
-                  mode === "V"
-                    ? "Voltage to reference"
-                    : mode === "I"
-                      ? "Current through a wire, terminal or part"
-                      : "Voltage between two points"
-                }
-                onClick={() => {
-                  cancel();
-                  arm(tool === mode ? undefined : mode);
-                }}
-              >
-                {mode}
-                {mode === "ΔV" ? "" : " probe"}
-              </button>
-            ))}
-            <button
-              aria-pressed={flow}
-              title="Animate conventional current over the simulated time window"
-              onClick={() => {
-                setFlow(!flow);
-                setGuide("");
-              }}
-            >
-              <Icon name="wave" size={14} />
-              Flow
-            </button>
+              </>
+            )}
             <button
               aria-label="Inspect net"
               aria-pressed={tool === "Net" || traced !== undefined}
@@ -563,24 +577,38 @@ export function Bench({
                   (o) =>
                     o.id !== p.id && o.rot % 2 === 1 && Math.abs(o.x - p.x) < 202 && Math.abs(o.y - p.y) < 85,
                 );
-              const tx = isAmp(p.k) ? (p.rot % 2 ? 0 : 35) : vertical && !stacked ? (p.x > 600 ? -39 : 39) : 0,
-                ty = stacked
-                  ? -78
-                  : vertical
-                    ? -4
-                    : bridge
-                      ? -68
-                      : multi
-                        ? isAmp(p.k)
-                          ? p.rot % 2
-                            ? -79
-                            : -38
-                          : -61
-                        : -52;
+              const con = p.k === "connector" ? connectorBox(p) : undefined;
+              const tx = con
+                  ? 0
+                  : isAmp(p.k)
+                    ? p.rot % 2
+                      ? 0
+                      : 35
+                    : vertical && !stacked
+                      ? p.x > 600
+                        ? -39
+                        : 39
+                      : 0,
+                ty = con
+                  ? -con.y - 15
+                  : stacked
+                    ? -78
+                    : vertical
+                      ? -4
+                      : bridge
+                        ? -68
+                        : multi
+                          ? isAmp(p.k)
+                            ? p.rot % 2
+                              ? -79
+                              : -38
+                            : -61
+                          : -52;
               const trace = result.traces[p.id],
                 active = selected === p.id;
-              const marked =
-                !d.probes?.output && p.id === d.output
+              const marked = contactSheet
+                ? ""
+                : !d.probes?.output && p.id === d.output
                   ? "B"
                   : !d.probes?.input && source?.id === p.id
                     ? "A"
@@ -607,10 +635,10 @@ export function Bench({
                       </title>
                     )}
                     <rect
-                      x={-box}
-                      y={-box}
-                      width={box * 2}
-                      height={box * 2}
+                      x={con ? -con.x - 3 : -box}
+                      y={con ? -con.y - 3 : -box}
+                      width={con ? con.x * 2 + 6 : box * 2}
+                      height={con ? con.y * 2 + 6 : box * 2}
                       rx={12}
                       fill={active ? "var(--selection)" : "transparent"}
                       stroke={active ? "var(--signal)" : "transparent"}
@@ -647,21 +675,23 @@ export function Bench({
                       <text
                         x={isAmp(p.k) && !(p.rot % 2) ? 17 : tx}
                         y={
-                          stacked
-                            ? 87
-                            : vertical
-                              ? ty + 20
-                              : bridge
-                                ? 78
-                                : multi
-                                  ? isAmp(p.k)
-                                    ? p.rot % 2
-                                      ? 82
-                                      : 47
-                                    : 69
-                                  : p.k === "triac"
-                                    ? 64
-                                    : 51
+                          con
+                            ? con.y + 23
+                            : stacked
+                              ? 87
+                              : vertical
+                                ? ty + 20
+                                : bridge
+                                  ? 78
+                                  : multi
+                                    ? isAmp(p.k)
+                                      ? p.rot % 2
+                                        ? 82
+                                        : 47
+                                      : 69
+                                    : p.k === "triac"
+                                      ? 64
+                                      : 51
                         }
                         className="value"
                       >
@@ -675,7 +705,7 @@ export function Bench({
                     </g>
                     {marked && (
                       <g
-                        transform={`translate(${vertical ? (p.x > 600 ? 48 : -48) : -38} ${vertical ? 0 : bridge || multi ? -73 : -57})`}
+                        transform={`translate(${con ? -38 : vertical ? (p.x > 600 ? 48 : -48) : -38} ${con ? ty - 4 : vertical ? 0 : bridge || multi ? -73 : -57})`}
                       >
                         <rect
                           x="-12"
@@ -701,6 +731,12 @@ export function Bench({
               );
             })}
             {terminals.map((q) => {
+              const connector = all.find((p) => p.k === "connector" && q.key.startsWith(p.id + "."));
+              const right = connector
+                ? connector.rot % 2
+                  ? q.y > connector.y
+                  : q.x > connector.x
+                : q.key.endsWith(".1");
               const on =
                 positive === q.key || link?.key === q.key || (link && end && nearest(end)?.key === q.key);
               return (
@@ -734,14 +770,15 @@ export function Bench({
                         paintOrder: "stroke",
                         pointerEvents: "none",
                       }}
-                      x={q.key.endsWith(".1") ? 9 : -9}
-                      y={-13}
-                      textAnchor={q.key.endsWith(".1") ? "start" : "end"}
+                      x={right ? 11 : -11}
+                      y={connector ? 4 : -13}
+                      transform={connector && connector.rot % 2 ? "rotate(90)" : undefined}
+                      textAnchor={right ? "start" : "end"}
                     >
                       {d.nodeLabels[q.key]}
                     </text>
                   )}
-                  <circle r="14" fill="transparent" />
+                  <circle r={connector ? 9.8 : 14} fill="transparent" />
                   <circle
                     r={on ? 8 : 5}
                     strokeWidth="2.4"
@@ -757,44 +794,45 @@ export function Bench({
                 </g>
               );
             })}
-            {channels.map((id) => {
-              const p = d.probes?.[id];
-              if (!p) return null;
-              return [p.a, p.b].map((key, n) => {
-                const q = terminals.find((v) => v.key === key);
-                if (!q) return null;
-                const dx = id === "input" ? -26 : 26,
-                  dy = q.y > canvas.view.y ? 26 : -26;
-                const label =
-                  (id === "input" ? "A" : "B") +
-                  (p.kind === "ΔV" ? (n ? "−" : "+") : p.kind === "wire" ? (n ? "2" : "1") : "");
-                const color = id === "input" ? "#ff9964" : "#62eed1";
-                return (
-                  <g
-                    key={id + n}
-                    transform={`translate(${q.x} ${q.y})`}
-                    pointerEvents="none"
-                    stroke="#18283d"
-                    strokeWidth="1.8"
-                  >
-                    <circle r="7" fill={color} />
-                    <path d={`M0 0 L${dx} ${dy}`} strokeWidth="3" />
-                    <rect x={dx - 16} y={dy - 12} width="32" height="24" rx="7" fill={color} />
-                    <text
-                      x={dx}
-                      y={dy + 5}
-                      textAnchor="middle"
-                      fontWeight="bold"
-                      fontSize="14"
-                      stroke="none"
-                      fill="#18283d"
+            {!contactSheet &&
+              channels.map((id) => {
+                const p = d.probes?.[id];
+                if (!p) return null;
+                return [p.a, p.b].map((key, n) => {
+                  const q = terminals.find((v) => v.key === key);
+                  if (!q) return null;
+                  const dx = id === "input" ? -26 : 26,
+                    dy = q.y > canvas.view.y ? 26 : -26;
+                  const label =
+                    (id === "input" ? "A" : "B") +
+                    (p.kind === "ΔV" ? (n ? "−" : "+") : p.kind === "wire" ? (n ? "2" : "1") : "");
+                  const color = id === "input" ? "#ff9964" : "#62eed1";
+                  return (
+                    <g
+                      key={id + n}
+                      transform={`translate(${q.x} ${q.y})`}
+                      pointerEvents="none"
+                      stroke="#18283d"
+                      strokeWidth="1.8"
                     >
-                      {label}
-                    </text>
-                  </g>
-                );
-              });
-            })}
+                      <circle r="7" fill={color} />
+                      <path d={`M0 0 L${dx} ${dy}`} strokeWidth="3" />
+                      <rect x={dx - 16} y={dy - 12} width="32" height="24" rx="7" fill={color} />
+                      <text
+                        x={dx}
+                        y={dy + 5}
+                        textAnchor="middle"
+                        fontWeight="bold"
+                        fontSize="14"
+                        stroke="none"
+                        fill="#18283d"
+                      >
+                        {label}
+                      </text>
+                    </g>
+                  );
+                });
+              })}
           </svg>
           {!all.length && !drag && <div className="bare">Drag your first component here</div>}
         </div>

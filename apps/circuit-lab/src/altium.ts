@@ -1,4 +1,5 @@
 import { profileOf, modified } from "./catalog.ts";
+import { connectorBox, connectorPins, spec } from "./connectors.ts";
 import { fitted } from "./footprints.ts";
 import { network, netName } from "./network.ts";
 import { altiumNames, altiumText } from "./cadNames.ts";
@@ -209,19 +210,23 @@ function symbol(
     k === "diode" || k === "led" ? ["A", "K"] : k === "dc" || k === "pulse" ? ["+", "-"] : undefined;
   pins(p).forEach((t, i) => {
     const orient =
-      ((isAmp(k)
-        ? [0, 3, 2, 2, 1][i]
-        : isTransistor(k)
-          ? [0, 0, 2][i]
-          : i === 2 && k === "triac"
-            ? 3
-            : k === "bridge"
-              ? i < 2
-                ? 2
-                : 0
-              : i === 0
-                ? 2
-                : 0) -
+      ((k === "connector"
+        ? spec(p).rows === 2 && i % 2
+          ? 0
+          : 2
+        : isAmp(k)
+          ? [0, 3, 2, 2, 1][i]
+          : isTransistor(k)
+            ? [0, 0, 2][i]
+            : i === 2 && k === "triac"
+              ? 3
+              : k === "bridge"
+                ? i < 2
+                  ? 2
+                  : 0
+                : i === 0
+                  ? 2
+                  : 0) -
         p.rot +
         4) %
       4;
@@ -244,6 +249,17 @@ function symbol(
     });
   });
   switch (k) {
+    case "connector": {
+      const s = spec(p),
+        h = s.columns * 10 + 3;
+      line([-30, -h], [30, -h], [30, h], [-30, h], [-30, -h]);
+      for (const [x, y] of connectorPins(s)) {
+        const a = Math.sign(x);
+        line([a * 30, y], [a * 23, y]);
+        circle(a * 20, y, 3);
+      }
+      break;
+    }
     case "r":
       line(
         [-30, 0],
@@ -449,8 +465,13 @@ function symbol(
   const vertical = p.rot % 2 === 1,
     bridge = k === "bridge" || isAmp(k) || isTransistor(k);
   function parameter(name: string, text: string, offset: number, hidden = false) {
-    const x = vertical && !bridge ? 32 : -16;
-    const y = vertical && !bridge ? offset - 7 : offset - (bridge ? 94 : k === "led" ? 50 : 45);
+    const x = k === "connector" ? -28 : vertical && !bridge ? 32 : -16;
+    const y =
+      k === "connector"
+        ? offset - connectorBox(p).y - 34
+        : vertical && !bridge
+          ? offset - 7
+          : offset - (bridge ? 94 : k === "led" ? 50 : 45);
     put(name === "Designator" ? 34 : 41, {
       OwnerIndex: owner,
       IndexInSheet: -1,
@@ -531,10 +552,13 @@ export function altiumLinks(d: Design) {
 
 // An Altium version 5 schematic uses an OLE compound file with a FileHeader
 // stream. OwnerIndex starts at the sheet (record zero), after the header.
+function terminalsForSize(d: Design) {
+  return d.parts.filter((p) => p.k === "connector").flatMap(pins);
+}
 export function exportSchDoc(d: Design, numbering: Numbering = "selected") {
   if (!d.parts.length) throw Error("Add a part to the sheet before exporting.");
   const nets = connections(d);
-  const bounds = [...d.parts, ...nets.wires.flat()];
+  const bounds = [...terminalsForSize(d), ...d.parts, ...nets.wires.flat()];
   const left = Math.min(...bounds.map((p) => p.x)),
     right = Math.max(...bounds.map((p) => p.x)),
     top = Math.min(...bounds.map((p) => p.y)),

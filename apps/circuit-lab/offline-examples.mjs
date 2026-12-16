@@ -4,12 +4,13 @@ import { fileURLToPath } from "node:url";
 import { writeFileSync, mkdirSync, readFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { starters, starterDesign } from "./src/boardExamples.ts";
+import { colors } from "../pcb-design-lab/src/stack.ts";
 import { geometry, check } from "../pcb-design-lab/src/board.ts";
 import { routedExamples } from "../pcb-design-lab/src/routedExamples.ts";
 import { cadPack } from "../pcb-design-lab/src/cadPack.ts";
 import { drillSize, shapeNames } from "../pcb-design-lab/src/outline.ts";
 import { encodeLayout } from "../pcb-design-lab/src/links.ts";
-import { saveBoard, partsList } from "../pcb-design-lab/src/files.ts";
+import { saveBoard, partsList, netList } from "../pcb-design-lab/src/files.ts";
 import { extent } from "./src/footprints.ts";
 import { saveFile, readFile, encodeShare } from "./src/projects.ts";
 import { simulate, mean, span } from "./src/solver.ts";
@@ -43,15 +44,14 @@ const configs = {
   },
 };
 
-// A thumbnail of the actual solved board, including pad locations and both
-// layers. These four documents come exclusively from the built-in starters.
+// Draw the solved board using its pad locations and copper layers.
 function boardArt(b) {
   const { width: w, height: h } = b,
     g = geometry(b);
   return `<svg aria-hidden="true" viewBox="-1 -1 ${w + 2} ${h + 2}">
     <path d="${g.edge.path}" fill-rule="evenodd" fill="#0e4949" stroke="#73c4ad" stroke-width=".35"/>
     ${g.holes.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${drillSize(b) / 2}" fill="#142e40" stroke="#dfb66f" stroke-width=".46"/>`).join("")}
-    ${b.routes.flatMap((r) => r.legs.map((leg) => `<polyline points="${leg.points.map((p) => p.join(",")).join(" ")}" stroke="${leg.layer ? "#65c1ff" : "#ff9e70"}" stroke-linejoin="round" fill="none" stroke-width="${Math.max(0.55, r.width)}"/>`)).join("")}
+    ${b.routes.flatMap((r) => r.legs.map((leg) => `<polyline points="${leg.points.map((p) => p.join(",")).join(" ")}" stroke="${colors[leg.layer]}" stroke-linejoin="round" fill="none" stroke-width="${Math.max(0.55, r.width)}"/>`)).join("")}
     ${g.sites
       .map((s) => {
         const { w, h } = extent(s.fit.pattern, s.p.rot);
@@ -64,38 +64,41 @@ function boardArt(b) {
     ${[...g.pads, ...g.spares].map((p) => (p.drill ? `<circle cx="${p.x}" cy="${p.y}" r="${p.w / 2}" fill="#ffd68a"/>` : `<rect x="${p.x - p.w / 2}" y="${p.y - p.h / 2}" width="${p.w}" height="${p.h}" fill="${p.net < 0 ? "#64898e" : "#ffd68a"}"/>`)).join("")}
   </svg>`;
 }
-for (const c of starters) {
-  const d = starterDesign(c);
-  assert.equal(d.parts.filter((p) => p.advanced).length, Object.keys(c.parts).length);
+for (const row of routedExamples) {
+  const b = row.make();
+  const c = starters.find((x) => x.id === row.id);
+  const d = c ? starterDesign(c) : b.design;
+  if (c) assert.equal(d.parts.filter((p) => p.advanced).length, Object.keys(c.parts).length);
   const file = saveFile(d);
   const valid = readFile(file);
   const r = simulate(valid);
-  assert.deepEqual(r.warnings, []);
-  for (const p of d.parts) assert.deepEqual(exceeded(assess(p, r)), []);
-  writeFileSync(join(dir, c.id + ".circuit.json"), file);
-  writeFileSync(join(dir, c.id + ".csv"), modelReport(valid, r));
-  const label = configs[c.id].metric(r);
-  const b = routedExamples.find((a) => a.id === c.id).make();
+  if (c) {
+    assert.deepEqual(r.warnings, []);
+    for (const p of d.parts) assert.deepEqual(exceeded(assess(p, r)), []);
+  }
+  writeFileSync(join(dir, row.id + ".circuit.json"), file);
+  writeFileSync(join(dir, row.id + ".csv"), c ? modelReport(valid, r) : netList(b));
+  const label = c ? configs[row.id].metric(r) : "16 signals on four copper layers";
   const report = check(b);
   assert.equal(report.issues.length + report.missing.length, 0);
-  writeFileSync(join(dir, c.id + ".pcb.json"), saveBoard(b));
-  writeFileSync(join(dir, c.id + "-parts.csv"), partsList(b));
+  writeFileSync(join(dir, row.id + ".pcb.json"), saveBoard(b));
+  writeFileSync(join(dir, row.id + "-parts.csv"), partsList(b));
   const pack = cadPack(b);
   assert.equal(pack.warning, "");
-  writeFileSync(join(dir, c.id + "-CAD.zip"), pack.bytes);
+  writeFileSync(join(dir, row.id + "-CAD.zip"), pack.bytes);
   const app = "../circuit-lab/index.html";
-  console.log(c.name, label, b.routes.length + " traces");
+  console.log(row.name, label, b.routes.length + " traces");
   cards.push(`<article>
     <div class="index">0${cards.length + 1}　/　${shapeNames[b.outline.kind]}　/　${b.width} × ${b.height} mm</div>
-    <h2>${c.name}</h2>
+    <h2>${row.name}</h2>
     <div class="preview">${boardArt(b)}<div class="metric">${label}</div></div>
-    <p>${configs[c.id].prompt}</p>
-    <div class="actions"><a class="open" href="${app}${encodeShare(valid)}">Simulate <span>→</span></a>
+    <p>${c ? configs[row.id].prompt : "Select J1 to inspect the 16-pin ribbon header. Follow the odd pins to J2 and the even pins to J3. Switch to Copper in the 3D view to isolate each layer."}</p>
+    <div class="actions"><a class="open" href="${app}${encodeShare(valid)}">${c ? "Simulate" : "Pin map"} <span>→</span></a>
     <a class="open board" href="${app}#layout=${encodeLayout(b)}&amp;view=pcb">Routed PCB <span>→</span></a></div>
     <div class="files">
-      <a class="cad" href="${c.id}-CAD.zip" download>CAD ZIP ↓</a>
-      <a href="${c.id}.circuit.json" download>Project JSON</a><a href="${c.id}.pcb.json" download>PCB JSON</a>
-      <a href="${c.id}.csv" download>Model CSV</a><a href="${c.id}-parts.csv" download>Parts CSV</a>
+      <a class="cad" href="${row.id}-CAD.zip" download>CAD ZIP ↓</a>
+      <a href="${row.id}.circuit.json" download>Project JSON</a><a href="${row.id}.pcb.json" download>PCB JSON</a>
+      <a href="${row.id}.csv" download>${c ? "Model CSV" : "Pin map CSV"}</a><a href="${row.id}-parts.csv" download>Parts CSV</a>
     </div></article>`);
 }
 writeFileSync(

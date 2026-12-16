@@ -111,6 +111,7 @@ export function bode(
     im.fill(0);
     for (let k = 0; k < n; k++) re[k * s + k] = 1e-9;
     for (const { p, net, bias, model, aux, current } of parts) {
+      if (p.k === "connector" && !p.fault) continue;
       const [a, b] = net;
       const off = model ? 0 : 1e-9;
       if (p.fault === "open") continue;

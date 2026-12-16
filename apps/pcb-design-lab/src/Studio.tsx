@@ -12,16 +12,22 @@ import { Editor, type Selection, type CanvasState } from "./Editor";
 import { Guide, Inspect, Checks, Nets, Assembly, focusFor } from "./Review";
 import { isBuck, linkPCB } from "./emc";
 import { encodeLayout, listPairs, newKey, readPair, readPairFile, validKey, writePair } from "./links";
-import { signature } from "./changes";
+import { connectorsOnly } from "../../circuit-lab/src/connectors";
+import { ConnectorDialog } from "../../circuit-lab/src/ConnectorDialog";
+import { propose, signature } from "./changes";
 import { LayoutNavigator, Bill, type CrossProbe } from "./Navigator";
 import { download, saveBoard, openBoard, partsList, netList, artwork } from "./files";
 import "./style.css";
 import "./connected.css";
+import { reshape } from "./reshape";
 import { ShapeDialog, ShapeIcon } from "./ShapeDialog";
 import { shapeNames } from "./outline";
 import { routedExamples } from "./routedExamples";
 import { ExportCAD, DownloadIcon } from "./ExportCAD";
 import "./mechanical.css";
+import { StackDialog } from "./StackDialog";
+import { stack, layerNames } from "./stack";
+import "./prototype.css";
 
 type Connection = {
   board: Board;
@@ -32,6 +38,7 @@ type Connection = {
   saved: boolean;
   dark: boolean;
   theme: (next: boolean) => void;
+  syncDesign: (next: Design) => void;
   store: (b: Board) => void;
   load: (source: Design, b: Board) => void;
   back: CrossProbe;
@@ -122,7 +129,20 @@ export function PCBStudio({ link }: { link?: Connection }) {
         }
       : undefined);
   const [session] = useState(() => link?.session ?? layoutSession());
-  const [modal, dialog] = useState<"outline" | "cad">();
+  const [modal, dialog] = useState<"outline" | "cad" | "stack" | "connector">();
+  const [editConnector, configure] = useState<string>();
+  const [freshBoard, startNew] = useState(false);
+  const startFresh = !!b.legacy || freshBoard;
+  const sourceUpdate = useRef<Design>();
+  function updateSource(next: Design) {
+    if (paired) {
+      const source = readPair(labStorage, direct)?.source;
+      if (!source || signature(source) !== signature(b.design))
+        throw Error("The schematic changed. Reopen it in Circuit Lab before editing connectors.");
+      sourceUpdate.current = next;
+    }
+    link?.syncDesign(next);
+  }
   const last = useRef({ field: "", time: 0 });
   const g = useMemo(() => geometry(b), [b]),
     report = useMemo(() => check(b, g), [b, g]);
@@ -137,8 +157,9 @@ export function PCBStudio({ link }: { link?: Connection }) {
     if (paired) {
       try {
         const pair = readPair(labStorage, direct);
-        if (pair && !first.note) writePair(labStorage, direct, b, pair.source);
+        if (pair && !first.note) writePair(labStorage, direct, b, sourceUpdate.current ?? pair.source);
         else save(false);
+        sourceUpdate.current = undefined;
       } catch {
         save(false);
       }
@@ -192,9 +213,19 @@ export function PCBStudio({ link }: { link?: Connection }) {
   function travel(undo: boolean) {
     const q = (undo ? session.past : session.future).pop();
     if (!q) return;
+    const schematic = (paired || !!link) && signature(q.b.design) !== signature(b.design);
+    if (schematic) {
+      try {
+        updateSource(q.b.design);
+      } catch (e) {
+        (undo ? session.past : session.future).push(q);
+        hint((e as Error).message);
+        return;
+      }
+    }
     last.current.field = "";
     (undo ? session.future : session.past).push({ b, sel });
-    set(link ? { ...q.b, design: b.design } : q.b);
+    set(link && !schematic ? { ...q.b, design: b.design } : q.b);
     select(q.sel);
     hint("");
   }
@@ -268,8 +299,8 @@ export function PCBStudio({ link }: { link?: Connection }) {
     commit,
     hint,
     back,
-    plot: link?.plot,
-    result: link?.result,
+    plot: connectorsOnly(b.design) ? undefined : link?.plot,
+    result: connectorsOnly(b.design) ? undefined : link?.result,
     position,
     step: navigator ? step : 1,
   };
@@ -282,7 +313,7 @@ export function PCBStudio({ link }: { link?: Connection }) {
         <GalleryMark slug="pcb-design-lab" />
         <div className="heading">
           <h1>PCB Design Lab</h1>
-          <p>{navigator ? "Layout studio · 2 layers" : "Interactive layout studio"}</p>
+          <p>{navigator ? "Layout studio · " + (b.layers ?? 2) + " layers" : "Interactive layout studio"}</p>
         </div>
         <div className="switchboard">
           {linked ? (
@@ -326,6 +357,12 @@ export function PCBStudio({ link }: { link?: Connection }) {
               onChange={(e) => {
                 const v = e.target.value;
                 if (v === "custom") return;
+                if (v === "new-connector") {
+                  configure(undefined);
+                  startNew(true);
+                  dialog("connector");
+                  return;
+                }
                 const sample = routedExamples.find((item) => v === "routed=" + item.id);
                 if (sample) {
                   if (inSuite && !presenting) location.assign("../circuit-lab/index.html#" + v + "&view=pcb");
@@ -360,6 +397,7 @@ export function PCBStudio({ link }: { link?: Connection }) {
                   ))}
                 </optgroup>
               )}
+              <option value="new-connector">＋ Start a connector board</option>
               <optgroup label="Buck supply · Guided practice">
                 {tasks.map((t, i) => (
                   <option value={t} key={t}>
@@ -443,11 +481,38 @@ export function PCBStudio({ link }: { link?: Connection }) {
         </div>
         <button
           className="edit-shape"
+          aria-label="Add connector"
+          onClick={() => {
+            configure(undefined);
+            startNew(false);
+            dialog("connector");
+          }}
+          title={b.legacy ? "Start a new connector board" : "Add a connector and map its pins"}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round">
+            <rect x="2" y="7" width="20" height="10" rx="2" />
+            <path d="M7 11v2m5-2v2m5-2v2" />
+          </svg>
+          + Connector
+        </button>
+        <button
+          className="edit-shape"
           onClick={() => dialog("outline")}
           title={"Board shape and size · " + b.width + " × " + b.height + " mm"}
         >
           <ShapeIcon kind={b.outline?.kind ?? "rounded"} />
           Board shape
+        </button>
+        <button
+          className="edit-shape"
+          aria-label="Layer stack"
+          title="Configure copper layers"
+          onClick={() => dialog("stack")}
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.55" strokeLinejoin="round">
+            <path d="M2 7L12 2L22 7L12 12ZM2 12L12 17L22 12M2 17L12 22L22 17" />
+          </svg>
+          {b.layers ?? 2} layers
         </button>
         {linked ? (
           <div className="place-controls">
@@ -571,6 +636,11 @@ export function PCBStudio({ link }: { link?: Connection }) {
         </div>
         <aside className="right">
           <Inspect
+            configureConnector={(id) => {
+              configure(id);
+              startNew(false);
+              dialog("connector");
+            }}
             {...props}
             editing={!three}
             outline={() => dialog("outline")}
@@ -592,6 +662,44 @@ export function PCBStudio({ link }: { link?: Connection }) {
         </button>
       )}
       <Bill {...props} modal={bill} />
+      {modal === "connector" && (
+        <ConnectorDialog
+          d={
+            startFresh
+              ? {
+                  ...library.find((d) => !d.parts.length)!,
+                  name: "Connector board",
+                  hint: "Add a second connector, then match its pins to the first. Route the airwires in PCB layout.",
+                }
+              : b.design
+          }
+          part={b.design.parts.find((p) => p.id === editConnector)}
+          fresh={startFresh}
+          close={() => dialog(undefined)}
+          apply={(design) => {
+            if (startFresh) {
+              const initial = { ...base(design), layers: b.layers, foil: b.foil, gap: b.gap };
+              const frame = b.legacy ? reshape(initial, b) : undefined;
+              if (frame?.blocked) throw Error(frame.blocked);
+              const board = frame?.next ?? initial;
+              if (inSuite && !presenting) {
+                location.assign("../circuit-lab/index.html#layout=" + encodeLayout(board) + "&view=pcb");
+                return;
+              }
+              load(board);
+              select({ id: design.focus });
+            } else {
+              const plan = propose(b, design);
+              const next = smart ? reconnect(b, plan.next) : plan.next;
+              updateSource(next.design);
+              commit(next, { id: next.design.focus });
+              const n = check(next).missing.length;
+              if (n) hint(n + " open links · Choose Auto-route or click pads to lay copper.");
+            }
+            dialog(undefined);
+          }}
+        />
+      )}
       {modal === "outline" && (
         <ShapeDialog
           b={b}
@@ -601,6 +709,17 @@ export function PCBStudio({ link }: { link?: Connection }) {
             session.canvas.view = undefined;
             dialog(undefined);
             hint(summary);
+          }}
+        />
+      )}
+      {modal === "stack" && (
+        <StackDialog
+          b={b}
+          close={() => dialog(undefined)}
+          apply={(next) => {
+            commit(next);
+            dialog(undefined);
+            hint(next.layers + " layers · " + check(next).missing.length + " open links");
           }}
         />
       )}
@@ -670,19 +789,22 @@ export function PCBStudio({ link }: { link?: Connection }) {
           >
             Altium, KiCad &amp; DXF →
           </button>
-          {["Top", "Bottom"].map((k, i) => (
-            <button
-              key={k}
-              onClick={() => download(artwork(b, i), k.toLowerCase() + "-copper.svg", "image/svg+xml")}
-            >
-              {k} SVG
-            </button>
-          ))}
+          {stack(b).map((i) => {
+            const k = layerNames[i];
+            return (
+              <button
+                key={k}
+                onClick={() => download(artwork(b, i), k.toLowerCase() + "-copper.svg", "image/svg+xml")}
+              >
+                {k} SVG
+              </button>
+            );
+          })}
           <button onClick={() => download(partsList(b), "board-parts.csv", "text/csv")}>Parts CSV</button>
           <button onClick={() => download(netList(b), "board-nets.csv", "text/csv")}>Nets CSV</button>
         </div>
         <p>
-          Both layers use the view from above. These drawings are for discussion. Real boards require verified
+          All layers use the view from above. These drawings are for discussion. Real boards require verified
           footprints, manufacturing rules and fabrication files.
         </p>
         {emcLink && (
@@ -721,10 +843,12 @@ export function PCBStudio({ link }: { link?: Connection }) {
         </p>
         <h3>Place and route</h3>
         <p>
-          Board shape sets the size and edge profile in millimetres. Draw a custom outline, import a DXF, add
-          slots or place mounting holes. The preview shows affected traces as dashes. Apply the outline in one
-          undoable change. Export CAD downloads the editable board, a separate Altium schematic or a mechanical
-          drawing.
+          Add a connector to choose its pitch and pin count. Match contacts to another header or to individual
+          circuit terminals. On a guided practice board, this starts a separate project. Select a connector and
+          choose Configure pins to edit its mapping. Board shape sets the size and edge profile in millimetres.
+          Draw a custom outline, import a DXF, add slots or place mounting holes. The preview shows affected
+          traces as dashes. Apply the outline in one undoable change. Export CAD downloads the editable board, a
+          separate Altium schematic or a mechanical drawing.
         </p>
         <p>
           Drag a part or press R to rotate it. In linked layouts, Reconnect on move tries to restore its
@@ -733,9 +857,10 @@ export function PCBStudio({ link }: { link?: Connection }) {
           trace to inspect or delete it.
         </p>
         <p>
-          A surface pad connects on top only. A plated pad joins both copper layers. To change layers along a
-          trace, choose Via and click a grid point or press V at the pointer. A via is a plated hole connecting
-          the traces on opposite faces. Auto-route fills missing links and leaves any link it cannot place open.
+          A surface pad connects on top only. A plated pad spans every copper layer. Choose Layer stack for two
+          or four routable layers. To change layers along a trace, choose Via and click a grid point or press V
+          at the pointer. A via is a plated hole connecting the traces on opposite faces. Auto-route fills
+          missing links and leaves any link it cannot place open.
         </p>
         <h3>Check the result</h3>
         <p>

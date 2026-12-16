@@ -251,6 +251,7 @@ const jf = { gateMax: 30, idss: 8, cin: 5, cfb: 2, forward: 0.68, rb: 10, volt: 
 const diode = { ...junction, series: 0.15, reference: 0, strayC: 15, shunt: 50, volt: 100, amp: 1 };
 const switchModel = { series: 0.04, shunt: 100, strayC: 10, volt: 30, amp: 1 };
 export const defaults: Record<Kind, Values> = {
+  connector: {},
   ac: { series: 0.6, phase: 0, offset: 0, amp: 1 },
   dc: { series: 0.2, ramp: 0, amp: 2 },
   current: { shunt: 1, tcr: 0, temp: 25, volt: 24, amp: 0 },

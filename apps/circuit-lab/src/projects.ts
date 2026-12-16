@@ -1,3 +1,4 @@
+import { readConnector } from "./connectors.ts";
 import { catalog } from "./catalog.ts";
 import { keys, bounds, binary, type Advanced, type Field } from "./parameters.ts";
 import { type Design, type Part, type Probe, type Wire, type Kind, devices, partLimit } from "./model.ts";
@@ -38,6 +39,8 @@ export function validPart(p: Part) {
     hz: number(p.hz, 0.01, 1e9),
     v: number(p.v, lo, hi),
   };
+  if (k === "connector" && p.connector !== undefined) result.connector = readConnector(p.connector);
+  if (k === "connector" && p.advanced) fail("Connector pins have no active component model.");
   if (!Number.isInteger(p.rot) || (k === "sw" && p.v !== 0 && p.v !== 1)) fail("Invalid rotation or switch state.");
   if (p.fault !== undefined) {
     if (p.fault !== "short" && p.fault !== "open") fail("Unknown fault.");

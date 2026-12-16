@@ -6,7 +6,7 @@ import { complete } from "../../pcb-design-lab/src/routing";
 import { download, partsList } from "../../pcb-design-lab/src/files";
 import { mountBoard, type Viewpoint } from "./renderBoard";
 import { Panel, Stats, Pick, fmt, partOptions, type ToolProps } from "./Instruments";
-import { devices, caption, pinNames } from "./model";
+import { devices, caption, terminalNames } from "./model";
 import { temperatures } from "./studies";
 import { network, netName } from "./network";
 
@@ -98,7 +98,7 @@ export function Board({
                 show("Copper");
               }}
             >
-              Pad {pad.number ?? i + 1} · {pad.function ?? pinNames(p.k)[i]}　→　{netName(labels, pad.net)}
+              Pad {pad.number ?? i + 1} · {pad.function ?? terminalNames(p)[i]}　→　{netName(labels, pad.net)}
             </button>
           ))}
           {net >= 0 && board.nets[net] && (
@@ -107,7 +107,7 @@ export function Board({
                 {board.nets[net]
                   .map((k) => {
                     const [id, i] = k.split(".");
-                    return id + "." + pinNames(d.parts.find((p) => p.id === id)!.k)[+i.split(":")[0]];
+                    return id + "." + terminalNames(d.parts.find((p) => p.id === id)!)[+i.split(":")[0]];
                   })
                   .join("　•　")}
               </p>

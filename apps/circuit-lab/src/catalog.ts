@@ -1063,7 +1063,7 @@ const junctions = {
     ),
   ],
 };
-export const catalog: Record<Kind, Profile[]> = { ...passive, ...semis, ...junctions };
+export const catalog: Record<Kind, Profile[]> = { ...passive, ...semis, ...junctions, connector: [] };
 export function profileOf(p: Part) {
   return catalog[p.k].find((c) => c.id === p.advanced?.preset);
 }

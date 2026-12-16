@@ -4,13 +4,21 @@ Use **Files → Test layout in EMI / EMC Lab** on a buck exercise in the gallery
 
 Start with `npm run dev -w apps/circuit-lab`. The **Design PCB** button opens this editor in place, with no file handoff. Run `npm run dev -w apps/pcb-design-lab` for the standalone practice app. The full gallery also lists linked projects from the same browser and origin. Private browsing and separate local HTML files may have separate storage. Use a JSON file to move a project across devices.
 
+## Connector boards and layer stack
+
+- Choose **Start a connector board** or open **Routed boards → Ribbon cable breakout**. The example uses a 16-pin box header and two 8-pin headers. J2 is rotated 180° and takes the odd pins in reverse order. J3 takes the even pins.
+- Use **+ Connector** on a linked board to add to the current schematic. From a guided exercise this opens a separate project with the same board outline and stack. **Configure pins** edits a selected connector. Pick the pitch, rows and columns. Headers support up to 40 pins. The triangular marker identifies pin 1 in top view.
+- Choose **1 to 1**, **Reverse**, **Odd** or **Even** under **Match pins from**, then adjust individual contacts. Choose **Open** for an unconnected pin. Use **Auto-route** to fill the missing copper or route from pad to pad. Recheck the pin map when changing a connector family.
+- The layer count opens **Layer stack**. Two layers are the default. Four layers add **Inner 1** and **Inner 2** as routable copper. Select a layer to start tracing. During a trace, choose another layer and click an empty position for a through via. Toggle visibility with the checkboxes. **3D board → Copper** isolates a layer.
+- Reducing the stack previews how many traces are affected. Choose automatic rerouting or leave the affected links open. **Undo** restores the previous stack and routing. The nominal dielectric split is a teaching example. No solid planes, blind vias or buried vias are generated. Verify the actual stack, footprint and mating clearance before fabrication.
+
 ## Linked boards
 
 - In [Circuit Lab](../circuit-lab/README.md), choose **Explore → PCB projects** for four populated examples, or enable **Additional parameters** and select a reference on your own sheet. A generic part is allowed. After simulation, choose **Design PCB**.
 - The editor starts with a proposed placement and yellow dashed lines for open connections. Select a symbol or wire on the mini schematic to find the component or net. Search by reference, package or part number. Double-click a part in the list to zoom.
 - Select a pad from the inspector or an existing trace to view its simulated voltage. **Plot voltage on B** opens that measurement in Circuit Lab. The scope uses the source model. Resistance and loss calculations in the trace inspector are independent estimates.
 - **Choose part** and **Edit model** in a linked layout preview the effect on both documents. Compare the current and proposed copper before accepting. Selecting **Schematic** also lets you edit several parts before a single **Update PCB**. Matching designators keep their placement. A trace requires compatible endpoint positions, nets and copper layers. You can preview rerouting affected traces.
-- **BOM** groups matching parts and flags generic, edited, external and equivalent models. **Parts CSV** lists individual placements and selected manufacturer references. **Pin map CSV** includes spare pins and connections common inside a component. Bottom and top SVG files share a view from above.
+- **BOM** groups matching parts and flags generic, edited, external and equivalent models. **Parts CSV** lists individual placements and selected manufacturer references. **Pin map CSV** includes spare pins and connections common inside a component. Copper SVG files show each layer from above.
 - **Files → Save layout** includes the schematic and routed board in one file. **Projects → Download JSON** in Circuit Lab can also keep pending schematic edits alongside the last applied layout. Imported files create independent workspaces in Circuit Lab. The original version 1 boards retain their old hole locations when opened in PCB Design Lab.
 
 ## Custom board outlines
@@ -49,7 +57,7 @@ Choose an unrouted starter, open a project through **Files**, or continue a link
 
 - Drag the component body or its reference. A click on a pad starts a route. In linked boards, drag a small component by its pad. Use the arrow keys to nudge by a grid step, Shift for five steps and R to rotate. Enter coordinates in millimeters, then lock the part to protect its position. **Reconnect on move** tries to rebuild only the attached traces at the original widths. Undo and redo cover whole layout states.
 - Start on a pad, click grid points for bends and finish at another pad on the same net. Space switches bend order. V drops a via at the pointer. Escape cancels. X selects Route.
-- Select a segment to inspect the whole pad-to-pad trace, adjust its width, change layers or erase it. Through-hole pads connect both layers. Surface pads connect on top. Vias connect consecutive legs.
+- Select a segment to inspect the whole pad-to-pad trace, adjust its width, change layers or erase it. Through-hole pads connect every copper layer. Surface pads connect on top. Vias connect consecutive legs.
 - The automatic router keeps existing routes, tries two bend orders and searches a grid with a bend penalty when necessary. It tries both faces and leaves unresolved links open for manual work with vias.
 - The connection count merges touching copper on the same net. Dashed links form a minimum spanning forest between disconnected groups. Short and clearance checks compare segment distances including radii, layer and through-hole contacts. Other checks cover mounting holes, simple package bounds and board edges.
 - **3D board** uses the exact layout and nominal surface-mount and through-hole packages shared with Circuit Lab. Without WebGL 2 the viewer shows flat copper artwork. **Files** exports top and bottom SVG images viewed from above and a CSV placement and parts list.

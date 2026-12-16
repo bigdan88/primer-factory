@@ -1,0 +1,75 @@
+.pcb .stack-dialog {
+  width: min(550px, 94vw);
+  gap: 18px;
+  padding: 24px;
+}
+.pcb .stack-dialog .toggle button {
+  flex: 1;
+}
+.pcb .stack-preview {
+  border-radius: 14px;
+  background: #112b40;
+  padding: 14px 18px;
+  color: #d5e5ef;
+  font: 12px var(--technical);
+}
+.pcb .cu-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 9px 0;
+}
+.pcb .cu-row b:first-child {
+  min-width: 95px;
+}
+.pcb .cu-row span {
+  color: #b7d2e5;
+  font-size: 11px;
+}
+.pcb .core-row {
+  padding: 8px;
+  text-align: center;
+  font-size: 11px;
+  color: #b4cedb;
+  border-block: 1px solid #59879c66;
+  background: repeating-linear-gradient(130deg, #8fb1bb14 0 2px, transparent 2px 6px);
+}
+.pcb .leg-level {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 12px;
+}
+.pcb .layers .layer[data-via="true"] {
+  box-shadow: 0 0 0 2px var(--good);
+}
+.pcb .layers:has(.layer:nth-child(4)) {
+  gap: 5px;
+  padding-inline: 9px;
+}
+.pcb .layers:has(.layer:nth-child(4)) .layer button {
+  padding-inline: 5px;
+}
+.pcb .stack-dialog .mech-foot {
+  flex-wrap: wrap;
+}
+@media (max-width: 550px) {
+  .pcb .stack-dialog {
+    padding: 15px;
+  }
+  .pcb .stack-preview {
+    padding: 8px;
+  }
+  .pcb .cu-row {
+    font-size: 10px;
+  }
+  .pcb .cu-row b:first-child {
+    min-width: 0;
+  }
+  .pcb .cu-row span {
+    font-size: 9px;
+  }
+}

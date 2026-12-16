@@ -1,5 +1,8 @@
 import { starters, starterDesign } from "../../circuit-lab/src/boardExamples.ts";
-import { base } from "./board.ts";
+import { part, type Design } from "../../circuit-lab/src/model.ts";
+import { presets } from "../../circuit-lab/src/connectors.ts";
+import { stack } from "./stack.ts";
+import { base, geometry, pt, type Board } from "./board.ts";
 import { complete } from "./routing.ts";
 import { reshape, type Frame } from "./reshape.ts";
 
@@ -31,4 +34,58 @@ export const routedExamples = starters.map((starter) => {
       return complete(plan.next);
     },
   };
+});
+export function connectorExample() {
+  const parts = [
+    { ...part("connector", "J1", 400, 220), connector: { ...presets.boxed, columns: 8 } },
+    { ...part("connector", "J2", 160, 220, 2), connector: { ...presets.header, columns: 8 } },
+    { ...part("connector", "J3", 640, 220), connector: presets.socket },
+  ];
+  const d: Design = {
+    name: "Ribbon cable breakout",
+    focus: "J1",
+    input: "J1",
+    output: "J3",
+    parts,
+    hint: "J1 breaks out a 16-way ribbon cable. Follow the odd contacts to J2 and the even contacts to J3. J2 faces the opposite way, so its numbering runs in reverse.",
+    wires: Array.from({ length: 16 }, (_, i) => [
+      "J1." + i,
+      i % 2 ? "J3." + Math.floor(i / 2) : "J2." + (7 - i / 2),
+    ]),
+    nodeLabels: Object.fromEntries(
+      Array.from({ length: 16 }, (_, i) => ["J1." + i, "IO" + String(i + 1).padStart(2, "0")]),
+    ),
+  };
+  const b: Board = {
+    ...base(d),
+    layers: 4,
+    width: 50,
+    height: 38,
+    outline: { kind: "rounded", radius: 4, drill: 3.2 },
+    positions: [
+      { x: 25, y: 19, rot: 0 },
+      { x: 25, y: 6, rot: 2 },
+      { x: 25, y: 32, rot: 0 },
+    ],
+  };
+  const g = geometry(b);
+  const layers = stack(b);
+  b.routes = d.wires.map(([from, to], i) => ({
+    from,
+    to,
+    width: 0.5,
+    legs: [
+      {
+        layer: layers[(Math.floor(i / 2) + (i % 2) * 2) % 4],
+        points: [pt(g.byKey.get(from)!), pt(g.byKey.get(to)!)],
+      },
+    ],
+  }));
+  return b;
+}
+routedExamples.push({
+  id: "connectors",
+  name: "Ribbon cable breakout · 4 layers",
+  kind: "rounded",
+  make: connectorExample,
 });

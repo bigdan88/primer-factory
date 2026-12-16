@@ -112,8 +112,8 @@ export function ExportCAD({
               <Artwork panel={b} b={b} g={g} />
             </svg>
             <div>
-              {b.width} × {b.height} × {boardThickness(b)} mm · {g.sites.length} parts · {g.nets.length} nets ·{" "}
-              {report.viaCount} {report.viaCount === 1 ? "via" : "vias"}
+              {b.width} × {b.height} × {boardThickness(b)} mm · {b.layers ?? 2} layers · {g.sites.length} parts
+              · {g.nets.length} nets · {report.viaCount} {report.viaCount === 1 ? "via" : "vias"}
             </div>
           </div>
           <div className="cad-actions">

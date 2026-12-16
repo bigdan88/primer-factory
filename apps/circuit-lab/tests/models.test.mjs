@@ -60,9 +60,13 @@ test("The checkbox is per instance and disabled settings bypass the model exactl
   assert.equal(c.v, 220);
 });
 
-test("Every device has editable parameters and multiple bounded, source-linked profiles", () => {
+test("Every electrical model has editable parameters and multiple bounded, source-linked profiles", () => {
   assert.deepEqual(Object.keys(catalog).sort(), Object.keys(devices).sort());
   for (const [k, choices] of Object.entries(catalog)) {
+    if (k === "connector") {
+      assert.deepEqual(choices, []);
+      continue;
+    }
     assert.ok(keys(k).length >= 3);
     assert.ok(choices.length >= 2);
     assert.equal(new Set(choices.map((q) => q.id)).size, choices.length);
@@ -127,6 +131,7 @@ test("All library circuits remain solvable with every checkbox on, including the
 
 test("All catalog entries work in a connected circuit and conserve terminal current", () => {
   for (const [kind, refs] of Object.entries(catalog)) {
+    if (kind === "connector") continue;
     let d = library.find((d) => d.parts.some((p) => p.k === kind)),
       previous = kind;
     if (kind === "current") d = loop(device("r", 100, "R1"), device(kind, 1, "V1"));

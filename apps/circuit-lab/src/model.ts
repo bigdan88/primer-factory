@@ -1,5 +1,16 @@
 import type { Advanced } from "./parameters.ts";
+import { connectorLabel, connectorNames, connectorPins, connectorBox, spec, type Connector } from "./connectors.ts";
 export const devices = {
+  connector: [
+    "Connector",
+    "J",
+    "",
+    0,
+    0,
+    0,
+    1,
+    "Each pin is independent. Use a voltage probe on a pin or connect an external source and load. Plot B shows pin 1 relative to pin 2.",
+  ],
   ac: ["AC source", "V", "V RMS", 12, 1, 48, 0.5, "A sine wave. Its peak is √2 times the RMS setting."],
   dc: ["DC source", "V", "V", 12, 0.5, 48, 0.5, "Supplies a constant voltage. The marked end is positive."],
   r: ["Resistor", "R", "Ω", 100, 1, 100000, 1, "A higher resistance draws less current at the same voltage."],
@@ -251,6 +262,7 @@ export const devices = {
 export type Kind = keyof typeof devices;
 export type Fault = "open" | "short";
 export type Part = {
+  connector?: Connector;
   advanced?: Advanced;
   fault?: Fault;
   tolerance?: number;
@@ -313,41 +325,46 @@ export const pinNames = (k: Kind) =>
               : isDiode(k)
                 ? ["A", "K"]
                 : ["1", "2"];
+export const terminalNames = (p: Part) => (p.k === "connector" ? connectorNames(spec(p)) : pinNames(p.k));
 export function pins(p: Part) {
-  const local = isTransistor(p.k)
-    ? [
-        [60, -40],
-        [60, 40],
-        [-60, 0],
-      ]
-    : isAmp(p.k)
-      ? [
-          [60, 0],
-          [0, 60],
-          [-60, -20],
-          [-60, 20],
-          [0, -60],
-        ]
-      : p.k === "bridge"
+  const names = terminalNames(p);
+  const local =
+    p.k === "connector"
+      ? connectorPins(spec(p))
+      : isTransistor(p.k)
         ? [
-            [-60, -40],
-            [-60, 40],
             [60, -40],
             [60, 40],
+            [-60, 0],
           ]
-        : p.k === "triac"
+        : isAmp(p.k)
           ? [
-              [-60, 0],
               [60, 0],
-              [20, 40],
+              [0, 60],
+              [-60, -20],
+              [-60, 20],
+              [0, -60],
             ]
-          : [
-              [-60, 0],
-              [60, 0],
-            ];
+          : p.k === "bridge"
+            ? [
+                [-60, -40],
+                [-60, 40],
+                [60, -40],
+                [60, 40],
+              ]
+            : p.k === "triac"
+              ? [
+                  [-60, 0],
+                  [60, 0],
+                  [20, 40],
+                ]
+              : [
+                  [-60, 0],
+                  [60, 0],
+                ];
   return local.map(([x, y], i) => {
     for (let j = 0; j < p.rot; j++) [x, y] = [-y, x];
-    return { x: p.x + x, y: p.y + y, key: p.id + "." + i, name: pinNames(p.k)[i] };
+    return { x: p.x + x, y: p.y + y, key: p.id + "." + i, name: names[i] };
   });
 }
 export const part = (
@@ -360,13 +377,15 @@ export const part = (
   hz = k === "pwm" ? 1000 : 50,
 ): Part => ({ k, id, x, y, rot, v, hz });
 export const caption = (p: Part) =>
-  p.k === "sw"
-    ? p.v
-      ? "Closed"
-      : "Open"
-    : p.k === "r" && p.v >= 1000
-      ? +(p.v / 1000).toPrecision(6) + " kΩ"
-      : +p.v.toPrecision(6) + " " + devices[p.k][2];
+  p.k === "connector"
+    ? connectorLabel(spec(p))
+    : p.k === "sw"
+      ? p.v
+        ? "Closed"
+        : "Open"
+      : p.k === "r" && p.v >= 1000
+        ? +(p.v / 1000).toPrecision(6) + " kΩ"
+        : +p.v.toPrecision(6) + " " + devices[p.k][2];
 const ac = part("ac", "V1", 120, 180, 1);
 const dc = part("dc", "V1", 120, 180, 1);
 const cap = part("c", "C1", 460, 180, 1, 220);
@@ -899,7 +918,12 @@ export const blocks: Block[] = [
   section("Full-wave + reservoir", "Full-wave power supply", ["B1", "C1"], "AC to left pins · DC across C"),
   section("Half-wave rectifier", "Half-wave rectifier", ["D1", "R1"], "One silicon diode + load · AC at A and return"),
   section("Full-wave rectifier", "Full-wave bridge rectifier", ["B1", "R1"], "Four diodes + load · both halves"),
-  section("Center-tapped rectifier", "Center-tapped full-wave rectifier", ["D1", "D2", "R1"], "Opposite AC phases · tap at load return"),
+  section(
+    "Center-tapped rectifier",
+    "Center-tapped full-wave rectifier",
+    ["D1", "D2", "R1"],
+    "Opposite AC phases · tap at load return",
+  ),
   section("NPN driver", "NPN low-side switch", ["R1", "Q1", "R2"], "Base resistor, transistor and load"),
   section("MOSFET driver", "N-MOSFET gate drive", ["R1", "M1", "R2"], "Gate resistor, N-channel switch and load"),
   section("Op-amp gain stage", "Non-inverting op-amp", ["U1", "R1", "R2"], "Wire IN+, both rails and R2 return"),
@@ -949,7 +973,13 @@ export function placement(existing: Part[], group: Part[], target: Point): Point
   const x = snap(target.x - cx),
     y = snap(target.y - cy);
   const clear = (dx: number, dy: number) =>
-    group.every((p) => existing.every((q) => Math.abs(dx + p.x - q.x) >= 160 || Math.abs(dy + p.y - q.y) >= 180));
+    group.every((p) =>
+      existing.every((q) => {
+        const a = p.k === "connector" ? connectorBox(p) : { x: 60, y: 60 },
+          b = q.k === "connector" ? connectorBox(q) : { x: 60, y: 60 };
+        return Math.abs(dx + p.x - q.x) >= a.x + b.x + 40 || Math.abs(dy + p.y - q.y) >= a.y + b.y + 60;
+      }),
+    );
   if (clear(x, y)) return { x, y };
   for (let radius = 20; ; radius += 20) {
     for (let diff = 0; diff <= radius; diff += 20) {

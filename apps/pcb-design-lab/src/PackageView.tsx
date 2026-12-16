@@ -1,3 +1,4 @@
+import { spec } from "../../circuit-lab/src/connectors";
 import type { Pattern } from "../../circuit-lab/src/footprints";
 import type { Part } from "../../circuit-lab/src/model";
 import type { Pad } from "../../circuit-lab/src/lands";
@@ -66,6 +67,78 @@ export function PackageView({ part: p, pattern: f }: { part: Part; pattern: Patt
       {text}
     </text>
   );
+  if (style === "connector") {
+    const { type, pitch, rows } = spec(p);
+    const wire = type === "wire",
+      shroud = wire || type === "boxed",
+      terminal = type === "terminal";
+    return (
+      <g>
+        {block(wire ? "#efe9d5" : terminal ? "#228e82" : "url(#black)")}
+        {shroud && (
+          <>
+            <rect
+              x={-w / 2 + 0.86}
+              y={-d / 2 + 0.86}
+              width={w - 1.72}
+              height={d - 1.72}
+              fill={wire ? "#bcb7a9" : "#111823"}
+              stroke="#84929b"
+              strokeWidth=".1"
+              rx=".27"
+            />
+            <path d={"M-2 " + (d / 2 - 0.86) + "h4v.86h-4Z"} fill={wire ? "#ddd8c7" : "#111823"} />
+          </>
+        )}
+        {lands.map(({ x, y, number }, i) => {
+          const face = rows === 2 ? (i % 2 ? 1 : -1) : p.rot === 2 ? -1 : 1;
+          const textY =
+            face *
+            (rows === 2 ? (shroud ? d / 2 - 1.06 : d / 2 + 0.86) : terminal || wire ? d / 2 - 1 : d / 2 + 0.94);
+          return (
+            <g key={i}>
+              {!shroud && (
+                <rect
+                  x={x - pitch / 2 + 0.035}
+                  y={y - (terminal ? d : pitch) / 2 + 0.035}
+                  width={pitch - 0.07}
+                  height={(terminal ? d : pitch) - 0.07}
+                  rx={terminal ? 0.15 : 0.36}
+                  stroke={terminal ? "#8fe2d3" : "#657584"}
+                  strokeWidth=".085"
+                  fill={type === "socket" ? "#0b1621" : "none"}
+                />
+              )}
+              {terminal && (
+                <rect
+                  x={x - pitch * 0.34}
+                  y={d / 2 - 0.9}
+                  width={pitch * 0.68}
+                  height=".76"
+                  fill="#092a30"
+                  rx=".1"
+                />
+              )}
+              <text
+                transform={"translate(" + x + " " + textY + ") rotate(" + -p.rot * 90 + ")"}
+                fontWeight="750"
+                fontSize={pitch >= 2.5 ? 1.23 : 1.04}
+                fill={i ? "#f3f9eb" : "#ffda74"}
+                paintOrder="stroke"
+                strokeWidth=".34"
+                stroke="#0b2830"
+                textAnchor="middle"
+                dominantBaseline="central"
+              >
+                {number}
+              </text>
+            </g>
+          );
+        })}
+        <path d={"M" + (-w / 2 - 1.15) + " " + (lands[0].y - 0.58) + "v1.16l.84-.58Z"} fill="#ffda74" />
+      </g>
+    );
+  }
   if (style === "terminal")
     return (
       <>

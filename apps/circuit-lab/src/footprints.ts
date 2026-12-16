@@ -1,3 +1,4 @@
+import { connectorPattern, spec } from "./connectors.ts";
 import { isAmp, isBjt, isTransistor, pinNames, type Part } from "./model.ts";
 import { profileOf, modified, type Profile } from "./catalog.ts";
 
@@ -16,6 +17,7 @@ export type Land = {
   drill: number;
 };
 export type Style =
+  | "connector"
   | "axis"
   | "cement"
   | "chip"
@@ -325,7 +327,7 @@ function make(p: Part, ref?: Profile): Pattern {
 
 export function fitted(p: Part): Fitted {
   const reference = p.advanced?.enabled ? profileOf(p) : undefined;
-  const pattern = make(p, reference);
+  const pattern = p.k === "connector" ? connectorPattern(spec(p)) : make(p, reference);
   const status: PartStatus =
     reference?.mode === "equivalent"
       ? "Module"
@@ -338,17 +340,20 @@ export function fitted(p: Part): Fitted {
             : modified(p) || p.fault
               ? "Edited"
               : "Selected";
-  const message = p.fault
-    ? "Simulation fault enabled · " +
-      p.fault +
-      ". Restore the component in Circuit Lab before finalizing the parts list."
-    : status === "Edited"
-      ? "The model differs from the reference. Check the value and ratings before ordering."
-      : status === "Generic"
-        ? "Suggested footprint. Choose a part in Circuit Lab to attach its manufacturer reference."
-        : status === "Illustrative"
-          ? "Illustrative model with no purchasable part number."
-          : (pattern.note ?? "");
+  const message =
+    p.k === "connector"
+      ? ""
+      : p.fault
+        ? "Simulation fault enabled · " +
+          p.fault +
+          ". Restore the component in Circuit Lab before finalizing the parts list."
+        : status === "Edited"
+          ? "The model differs from the reference. Check the value and ratings before ordering."
+          : status === "Generic"
+            ? "Suggested footprint. Choose a part in Circuit Lab to attach its manufacturer reference."
+            : status === "Illustrative"
+              ? "Illustrative model with no purchasable part number."
+              : (pattern.note ?? "");
   return {
     pattern,
     status,

@@ -148,7 +148,7 @@ function BoardFace({ fx, s, scan, showMap }: { fx: Fixture; s: Settings; scan: S
             <polyline
               key={j}
               points={l.points.join(" ")}
-              stroke={l.layer ? "#6caab9" : "#64c8ab"}
+              stroke={["#64c8ab","#6caab9","#62dfb0","#d6a0ff"][l.layer]}
               strokeLinecap="round"
               strokeLinejoin="round"
               strokeWidth={r.width}

@@ -10,6 +10,10 @@ import { exportSchDoc } from "../src/altium.ts";
 import { blocks, library, part, partLimit, pins, insertBlock } from "../src/model.ts";
 
 const blank = library.find((d) => d.parts.length === 0);
+import { connectorExample } from "../../pcb-design-lab/src/routedExamples.ts";
+test("Breakout contacts keep 16 independent nets in the exported Altium schematic", () => {
+  check(connectorExample().design);
+});
 function records(bytes) {
   const file = CFB.read(bytes, { type: "array" });
   const buf = Buffer.from(CFB.find(file, "/FileHeader").content);
