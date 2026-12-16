@@ -1,4 +1,5 @@
 import { profileOf, modified } from "./catalog.ts";
+import { fitted } from "./footprints.ts";
 import * as CFB from "cfb";
 import {
   isAmp,
@@ -51,7 +52,10 @@ function stream(records: Fields[]) {
 const same = (a: Point, b: Point) => a.x === b.x && a.y === b.y;
 function contains([a, b]: Segment, p: Point) {
   return (
-    p.x >= Math.min(a.x, b.x) && p.x <= Math.max(a.x, b.x) && p.y >= Math.min(a.y, b.y) && p.y <= Math.max(a.y, b.y)
+    p.x >= Math.min(a.x, b.x) &&
+    p.x <= Math.max(a.x, b.x) &&
+    p.y >= Math.min(a.y, b.y) &&
+    p.y <= Math.max(a.y, b.y)
   );
 }
 // Crossings are safe only in the interior of two unrelated wire segments.
@@ -171,7 +175,10 @@ function symbol(
     primitive(8, { ...xy(local(x, y)), Radius: r, SecondaryRadius: r, LineWidth: 1, Color: body });
   }
   const k = p.k;
-  const names = k === "diode" || k === "led" ? ["A", "K"] : k === "dc" || k === "pulse" ? ["+", "-"] : undefined;
+  const footprint = p.advanced?.enabled && profileOf(p) ? fitted(p).pattern : undefined;
+  const padFor = (i: number) => footprint?.lands.find((l) => l.terminal === i)?.number.replaceAll("−", "-");
+  const names =
+    k === "diode" || k === "led" ? ["A", "K"] : k === "dc" || k === "pulse" ? ["+", "-"] : undefined;
   pins(p).forEach((t, i) => {
     const orient =
       ((isAmp(k)
@@ -205,12 +212,23 @@ function symbol(
       PinLength: len,
       ...xy(point(tip.x - dir[0] * len, tip.y - dir[1] * len)),
       Name: names?.[i] ?? (t.name === "−" ? "-" : t.name),
-      Designator: i + 1,
+      Designator: padFor(i) ?? i + 1,
     });
   });
   switch (k) {
     case "r":
-      line([-30, 0], [-24, 0], [-20, -10], [-12, 10], [-4, -10], [4, 10], [12, -10], [20, 10], [24, 0], [30, 0]);
+      line(
+        [-30, 0],
+        [-24, 0],
+        [-20, -10],
+        [-12, 10],
+        [-4, -10],
+        [4, 10],
+        [12, -10],
+        [20, 10],
+        [24, 0],
+        [30, 0],
+      );
       break;
     case "c":
       for (const sign of [-1, 1]) {
@@ -256,7 +274,12 @@ function symbol(
       line([-30, 0], [gate, 0]);
       line([gate, -19], [gate, 19]);
       for (const sign of [-1, 1]) {
-        line([30, 40 * sign], [20, 40 * sign], [20, (bjt ? 27 : 17) * sign], [bjt ? -8 : 0, (bjt ? 8 : 17) * sign]);
+        line(
+          [30, 40 * sign],
+          [20, 40 * sign],
+          [20, (bjt ? 27 : 17) * sign],
+          [bjt ? -8 : 0, (bjt ? 8 : 17) * sign],
+        );
       }
       if (bjt) {
         const tip = ptype ? [2, 15] : [16, 24];
@@ -301,7 +324,8 @@ function symbol(
           line([18, 14], [18, 9]);
         }
       }
-      if (k === "photo") for (const x of [-8, 3]) line([x, -21], [x, -16], [x + 11, -27], [x, -16], [x + 5, -16]);
+      if (k === "photo")
+        for (const x of [-8, 3]) line([x, -21], [x, -16], [x + 11, -27], [x, -16], [x + 5, -16]);
       if (k === "led")
         for (const x of [-5, 7]) {
           line([x, -14], [x + 10, -24], [x + 10, -19]);
@@ -386,7 +410,11 @@ function symbol(
                 [7, 7],
                 [15, 7],
               ];
-        primitive(6, { LineWidth: 1, Color: body, ...points(wave.map(([x, y]) => at(point(p.x + x, p.y + y)))) });
+        primitive(6, {
+          LineWidth: 1,
+          Color: body,
+          ...points(wave.map(([x, y]) => at(point(p.x + x, p.y + y)))),
+        });
       }
       break;
   }
@@ -421,10 +449,26 @@ function symbol(
     }
     parameter(
       "Lab Model",
-      ref ? (ref.mode === "mirror" ? "Hypothetical P-channel" : ref.id + (exact ? "" : " (reference only)")) : "Custom",
+      ref
+        ? ref.mode === "mirror"
+          ? "Hypothetical P-channel"
+          : ref.id + (exact ? "" : " (reference only)")
+        : "Custom",
       70,
       true,
     );
+    if (footprint) {
+      parameter("Lab Package", footprint.code.replaceAll("Ø", "D").replaceAll("·", "/"), 84, true);
+      parameter(
+        "Lab Pad Map",
+        footprint.lands
+          .map((l) => l.number + " " + l.function + (l.terminal === undefined ? " (unused)" : ""))
+          .join(", ")
+          .replaceAll("−", "-"),
+        98,
+        true,
+      );
+    }
   }
   put(44, { OwnerIndex: owner });
 }
@@ -451,14 +495,19 @@ export function exportSchDoc(d: Design) {
   const style = sizes.findIndex(([w, h]) => w >= spanX + 320 && h >= spanY + 320);
   const [width, height] = sizes[style] ?? [spanX + 340, spanY + 340];
   const at = ({ x, y }: Point) =>
-    point(Math.round((width - spanX) / 20) * 10 + x - left, Math.round((height - spanY) / 20) * 10 + bottom - y);
+    point(
+      Math.round((width - spanX) / 20) * 10 + x - left,
+      Math.round((height - spanY) / 20) * 10 + bottom - y,
+    );
   const records: Fields[] = [];
   const put = (kind: number, data: Fields) => records.push({ RECORD: kind, ...data }) - 1;
   const ids = new Set<string>();
   function uid() {
     let id: string;
     do {
-      id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => String.fromCharCode(65 + (x % 26))).join("");
+      id = Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) =>
+        String.fromCharCode(65 + (x % 26)),
+      ).join("");
     } while (ids.has(id));
     ids.add(id);
     return id;
@@ -490,7 +539,8 @@ export function exportSchDoc(d: Design) {
   }
   item(41, { Name: "Title", Text: d.name, FontID: 1, IsHidden: "T" });
   for (const p of d.parts) {
-    const ref = "CL_" + p.k.toUpperCase();
+    const model = p.advanced?.enabled ? profileOf(p) : undefined;
+    const ref = "CL_" + p.k.toUpperCase() + (model ? "_" + model.id.replace(/[^A-Za-z0-9]/g, "_") : "");
     const owner = item(1, {
       LibReference: ref,
       ComponentDescription: devices[p.k][0],

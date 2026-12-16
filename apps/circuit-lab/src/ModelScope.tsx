@@ -76,7 +76,11 @@ function ScopeChart({
         >
           Δ only
         </button>
-        <select aria-label="Compare measurement" value={metric} onChange={(e) => setMetric(e.target.value as Metric)}>
+        <select
+          aria-label="Compare measurement"
+          value={metric}
+          onChange={(e) => setMetric(e.target.value as Metric)}
+        >
           {(Object.keys(stats) as Metric[]).map((m) => (
             <option key={m}>{m}</option>
           ))}
@@ -129,11 +133,15 @@ function ScopeChart({
       <div className="mc-readout">
         <div>
           {before}
-          <strong>{precision(first, unit, Math.abs(diff) < Math.abs(first) * 0.0005 && diff !== 0 ? 6 : 4)}</strong>
+          <strong>
+            {precision(first, unit, Math.abs(diff) < Math.abs(first) * 0.0005 && diff !== 0 ? 6 : 4)}
+          </strong>
         </div>
         <div>
           Preview
-          <strong>{precision(second, unit, Math.abs(diff) < Math.abs(first) * 0.0005 && diff !== 0 ? 6 : 4)}</strong>
+          <strong>
+            {precision(second, unit, Math.abs(diff) < Math.abs(first) * 0.0005 && diff !== 0 ? 6 : 4)}
+          </strong>
         </div>
         <div>
           {at !== undefined ? precision(at * dt, "s") + " · Δ" : "Change in " + metric}
@@ -149,6 +157,7 @@ function ScopeChart({
 
 export function ModelScope({
   d,
+  onBoard,
   p,
   draft,
   r,
@@ -157,6 +166,7 @@ export function ModelScope({
   setStartup,
 }: {
   d: Design;
+  onBoard?: boolean;
   p: Part;
   draft: Part;
   r: Result;
@@ -168,7 +178,7 @@ export function ModelScope({
   const [specs, showSpecs] = useState(false);
   const [choice, pick] = useState<string>();
   const [target, watch] = useState<Target>(d.output || d.probes?.output ? "output" : "volts");
-  const [compare, versus] = useState<Comparison>("basic");
+  const [compare, versus] = useState<Comparison>(onBoard ? "before" : "basic");
   const [metric, setMetric] = useState<Metric>(p.k === "c" ? "Pk–pk" : "RMS");
   // For an equal-value comparison only this instance loses its optional
   // model. Other detailed parts and the existing probe definitions stay put.
@@ -224,7 +234,8 @@ export function ModelScope({
           <select aria-label="Preview signal" value={target} onChange={(e) => watch(e.target.value as Target)}>
             {(d.output || probe) && (
               <option value="output">
-                B · {probe ? probeName(probe) + " (" + unitLabel(probeUnit(probe)) + ")" : d.output + " voltage"}
+                B ·{" "}
+                {probe ? probeName(probe) + " (" + unitLabel(probeUnit(probe)) + ")" : d.output + " voltage"}
               </option>
             )}
             <option value="volts">{p.id} voltage</option>
@@ -248,7 +259,15 @@ export function ModelScope({
           {tracer ? (
             <CurveTracer base={refPart} draft={draft} before={before} />
           ) : a?.length && b?.length && a.length === b.length ? (
-            <ScopeChart a={a} b={b} dt={r.dt} unit={unit} before={before} metric={metric} setMetric={setMetric} />
+            <ScopeChart
+              a={a}
+              b={b}
+              dt={r.dt}
+              unit={unit}
+              before={before}
+              metric={metric}
+              setMetric={setMetric}
+            />
           ) : (
             <div className="mc-empty">
               No trace for this signal. Check your connections or choose a different signal.
@@ -316,7 +335,13 @@ function SpecTable({
     ...keys(p.k).map((field) => {
       const { label, unit } = description(p.k, field);
       const fmt = (x: number) =>
-        binary(field) ? (x ? "Yes" : "No") : !x && ratings.includes(field) ? "Off" : +x.toPrecision(6) + " " + unit;
+        binary(field)
+          ? x
+            ? "Yes"
+            : "No"
+          : !x && ratings.includes(field)
+            ? "Off"
+            : +x.toPrecision(6) + " " + unit;
       return { label, a: fmt(a[field]), b: fmt(b[field]), changed: a[field] !== b[field] };
     }),
   ];
@@ -370,8 +395,8 @@ function SpecTable({
         </button>
       </div>
       <p>
-        Highlighted values differ. The table includes fitted assumptions and model settings. Check each data source for
-        measurement conditions.
+        Highlighted values differ. The table includes fitted assumptions and model settings. Check each data
+        source for measurement conditions.
       </p>
     </div>
   );

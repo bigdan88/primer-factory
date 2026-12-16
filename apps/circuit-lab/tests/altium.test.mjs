@@ -1,4 +1,5 @@
 import { choose, catalog } from "../src/catalog.ts";
+import { boardExamples } from "../src/boardExamples.ts";
 import { editValue } from "../src/modelReport.ts";
 import { toggle } from "../src/parameters.ts";
 import test from "node:test";
@@ -49,7 +50,7 @@ function groups(keys, edges) {
 }
 // Rebuild the electrical graph using only serialized pin directions, lengths
 // and wire geometry. Interior crossings do not connect without a junction.
-function check(d) {
+function check(d, physical = {}) {
   const { bytes, filename } = exportSchDoc(d);
   const sheet = readSchDoc(bytes, filename);
   assert.deepEqual(
@@ -82,7 +83,9 @@ function check(d) {
         tip.every((v, i) => v >= 0 && v <= sheet.size[i]),
         name + " out of bounds",
       );
-      map.set(name + "." + (+r.Designator - 1), key(tip));
+      const idx = physical[name] ? physical[name].indexOf(r.Designator) : +r.Designator - 1;
+      assert.ok(idx >= 0, "Bad pad number on " + name);
+      map.set(name + "." + idx, key(tip));
     } else if (r.RECORD === "27") {
       let last;
       for (let i = 1; i <= +r.LocationCount; i++) {
@@ -166,6 +169,21 @@ test("Altium comments and hidden frequency keep edited values", () => {
     ["10.5 uF", "36 %"],
   );
   assert.equal(rec.find((r) => r.Name === "Frequency").Text, "2800 Hz");
+});
+test("the four PCB starters keep physical pad IDs, model references and schematic connectivity in SchDoc", () => {
+  const numbers = {
+    B1: ["AC1", "AC2", "+", "-"],
+    M1: ["2", "3", "1"],
+    LED1: ["A", "K"],
+    U1: ["1", "4", "3", "2", "8"],
+  };
+  for (const design of boardExamples) {
+    check(design, numbers);
+    const rec = records(exportSchDoc(design).bytes);
+    const count = design.parts.filter((p) => p.advanced?.enabled).length;
+    assert.equal(rec.filter((r) => r.Name === "Lab Package").length, count);
+    assert.equal(rec.filter((r) => r.Name === "Lab Pad Map").length, count);
+  }
 });
 test("Altium only receives manufacturer fields for active, unmodified part references", () => {
   const sample = library.find((d) => d.name === "Full-wave power supply");

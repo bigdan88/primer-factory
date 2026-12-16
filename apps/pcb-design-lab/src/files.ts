@@ -1,10 +1,19 @@
 import { readDesign, readFile } from "../../circuit-lab/src/projects.ts";
 import { devices, caption } from "../../circuit-lab/src/model.ts";
+import { mm } from "../../circuit-lab/src/lands.ts";
 import { base, geometry, pt, equal, type Board, type XY, type Route } from "./board.ts";
 import { tasks } from "./routing.ts";
 
 export function saveBoard(board: Board) {
-  return JSON.stringify({ format: "pcb-design-lab", version: 1, board }, null, 2);
+  return JSON.stringify(
+    {
+      format: "pcb-design-lab",
+      version: board.legacy ? 1 : 2,
+      board: { ...board, design: readDesign(board.design) },
+    },
+    null,
+    2,
+  );
 }
 function valid(value: unknown, description: string): asserts value {
   if (!value) throw Error("Invalid " + description + ".");
@@ -12,8 +21,14 @@ function valid(value: unknown, description: string): asserts value {
 export function openBoard(raw: string): Board {
   valid(raw.length <= 1000000, "file size");
   const doc = JSON.parse(raw);
-  if (doc.format === "circuit-lab") return base(readFile(raw));
-  valid(doc.format === "pcb-design-lab" && doc.version === 1 && doc.board, "PCB project");
+  if (doc?.format === "circuit-lab") {
+    const { layout, ...circuit } = doc;
+    const d = readFile(JSON.stringify(circuit));
+    if (!layout) return base(d);
+    valid(layout.format === "pcb-design-lab", "embedded layout");
+    return openBoard(JSON.stringify(layout));
+  }
+  valid(doc.format === "pcb-design-lab" && [1, 2].includes(doc.version) && doc.board, "PCB project");
   const d = doc.board as Board,
     design = readDesign(d.design);
   const number = (x: number, min: number, max: number) => Number.isFinite(x) && x >= min && x <= max;
@@ -27,19 +42,29 @@ export function openBoard(raw: string): Board {
     "board settings",
   );
   valid(Array.isArray(d.positions) && d.positions.length === design.parts.length, "part count");
-  const positions = d.positions.map(({ x, y, rot }) => {
-    valid(grid(x, 0, d.width) && grid(y, 0, d.height) && grid(rot, 0, 3), "placement");
-    return { x, y, rot };
+  const positions = d.positions.map(({ x, y, rot, locked }) => {
+    const scale = doc.version === 1 ? 1 : 100;
+    valid(
+      number(x, 0, d.width) &&
+        number(y, 0, d.height) &&
+        mm(x * scale) === Math.round(x * scale) &&
+        mm(y * scale) === Math.round(y * scale) &&
+        grid(rot, 0, 3),
+      "placement",
+    );
+    valid(locked === undefined || locked === true, "placement lock");
+    return { x, y, rot, ...(locked ? { locked: true as const } : {}) };
   });
   const b: Board = {
     design,
+    ...(doc.version === 1 ? { legacy: true as const } : {}),
     positions,
     width: d.width,
     height: d.height,
     foil: d.foil,
     gap: d.gap,
     routes: [],
-    task: tasks.includes(d.task) ? d.task : "Free layout",
+    task: doc.version === 1 && tasks.includes(d.task) ? d.task : "Free layout",
   };
   const g = geometry(b);
   valid(Array.isArray(d.routes) && d.routes.length <= 300, "route count");
@@ -55,6 +80,11 @@ export function openBoard(raw: string): Board {
       "route",
     );
     let last = pt(g.byKey.get(from)!);
+    valid(
+      (g.byKey.get(from)?.drill !== 0 || legs[0].layer === 0) &&
+        (g.byKey.get(to)?.drill !== 0 || legs.at(-1)?.layer === 0),
+      "surface pad layer",
+    );
     const clean = legs.map(({ layer, points }, i) => {
       valid(
         (layer === 0 || layer === 1) &&
@@ -68,12 +98,16 @@ export function openBoard(raw: string): Board {
       valid(total <= 2500, "point count");
       const coords = points.map((p, j): XY => {
         valid(
-          Array.isArray(p) && p.length === 2 && grid(p[0], -6, d.width + 6) && grid(p[1], -6, d.height + 6),
+          Array.isArray(p) &&
+            p.length === 2 &&
+            number(p[0], -25, d.width + 25) &&
+            number(p[1], -25, d.height + 25) &&
+            p.every((v) => mm(v) === v),
           "trace point",
         );
         const dx = Math.abs(p[0] - last[0]),
           dy = Math.abs(p[1] - last[1]);
-        valid(!j || ((dx || dy) && (!dx || !dy || dx === dy)), "trace angle");
+        valid(!j || ((dx || dy) && (!dx || !dy || Math.abs(dx - dy) < 1e-7)), "trace angle");
         last = p;
         return [p[0], p[1]];
       });
@@ -92,11 +126,58 @@ export function download(data: string, name: string, type = "application/json") 
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 3000);
 }
+// Quoting covers names, labels and library values that may contain commas.
+// Prefix spreadsheet formulas when a name came from an imported project.
+const csvRow = (row: (number | string | undefined)[]) =>
+  row
+    .map((value) => {
+      let v = String(value ?? "");
+      if (typeof value === "string" && /^\s*[=+@-]./.test(v)) v = "'" + v;
+      return /[,"\r\n]/.test(v) ? '"' + v.replaceAll('"', '""') + '"' : v;
+    })
+    .join(",");
 export function partsList(b: Board) {
+  const g = geometry(b);
   return [
-    "Reference,Device,Value,X_mm,Y_mm,Rotation_deg",
-    ...b.design.parts.map((p, i) =>
-      [p.id, devices[p.k][0], caption(p), b.positions[i].x, b.positions[i].y, b.positions[i].rot * 90].join(","),
+    "Reference,Device,Value,X_mm,Y_mm,Rotation_deg,Manufacturer,Manufacturer_part_number,Footprint,Mount,Status,Model_reference,Pin_map,Datasheet,Notes",
+    ...g.sites.map(({ p, x, y, fit, pads, spares }) =>
+      csvRow([
+        p.id,
+        devices[p.k][0],
+        caption(p),
+        x,
+        y,
+        p.rot * 90,
+        fit?.mpn ? fit.reference?.maker : "",
+        fit?.mpn,
+        fit?.pattern.code ?? "Generic (legacy)",
+        fit?.mount ?? "Through-hole",
+        fit?.status ?? "Generic",
+        fit?.reference?.id ?? p.advanced?.nickname,
+        [...pads, ...(spares ?? [])]
+          .map((a, i) => (a.number ?? i + 1) + " " + (a.function ?? "") + " = " + (g.names[a.net] ?? "unused"))
+          .join(" / "),
+        fit?.reference?.source,
+        fit?.message,
+      ]),
+    ),
+  ].join("\r\n");
+}
+export function netList(b: Board) {
+  const g = geometry(b);
+  return [
+    "Net,Reference,Pad,Function,Terminal,Layer",
+    ...g.sites.flatMap(({ p, pads, spares }) =>
+      [...pads, ...(spares ?? [])].map((a, i) =>
+        csvRow([
+          g.names[a.net] ?? "Unused",
+          p.id,
+          a.number ?? i + 1,
+          a.function,
+          a.net < 0 ? "" : (a.common ?? a.key),
+          a.drill === 0 ? "Top" : "Both",
+        ]),
+      ),
     ),
   ].join("\r\n");
 }
@@ -108,7 +189,7 @@ export function artwork(b: Board, layer: number) {
  <rect width="100%" height="100%" rx="2" fill="#103e3c"/>
  ${b.routes.flatMap((r) => r.legs.filter((l) => l.layer === layer).map((l) => `<polyline points="${l.points.join(" ")}" fill="none" stroke="#ffbc70" stroke-width="${r.width}" stroke-linecap="round" stroke-linejoin="round"/>`)).join("")}
  ${g.holes.map((h) => dot(h, 1.95, "#e7ba6c") + dot(h, 1.45, "#132537")).join("")}
- ${g.pads.map((p) => dot(pt(p), 1, "#ffd377") + dot(pt(p), 0.42, "#132537")).join("")}
+ ${[...g.pads, ...g.spares].map((p) => (p.drill === 0 ? (layer ? "" : `<rect x="${mm(p.x - p.w! / 2)}" y="${mm(p.y - p.h! / 2)}" width="${p.w}" height="${p.h}" fill="#ffd377"/>`) : dot(pt(p), (p.w ?? 2) / 2, "#ffd377") + dot(pt(p), (p.drill ?? 0.84) / 2, "#132537"))).join("")}
  ${b.routes.flatMap((r) => r.legs.slice(1).map((l) => dot(l.points[0], 0.68, "#ffd377") + dot(l.points[0], 0.28, "#132537"))).join("")}
  </svg>`;
 }

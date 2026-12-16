@@ -1,7 +1,16 @@
 import { labStorage } from "@primer/kit";
 import { useState, useRef, type ChangeEvent } from "react";
 import { type Design, devices, caption } from "./model";
-import { encodeShare, readFile, saveFile } from "./projects";
+import { encodeShare } from "./projects";
+import type { Board } from "../../pcb-design-lab/src/board";
+import {
+  encodeLayout,
+  listPairs,
+  readPair,
+  readPairFile,
+  savePair,
+  workspaceKey,
+} from "../../pcb-design-lab/src/links";
 import { decks, importSpice } from "./spice";
 import { download } from "./Plot";
 
@@ -16,13 +25,29 @@ function saved() {
     return [];
   }
 }
-export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Design; load: (d: Design) => void }) {
+export function Projects({
+  d,
+  load,
+  extra,
+  board,
+}: {
+  extra?: React.ReactNode;
+  d: Design & { layoutKey?: string };
+  board?: Board;
+  load: (d: Design, board?: Board, key?: string) => void;
+}) {
+  const [pairs, refresh] = useState(() => listPairs(labStorage));
+  function openSaved(raw: string) {
+    const { source, board } = readPairFile(raw);
+    load(source, board);
+  }
   const modal = useRef<HTMLDialogElement>(null);
   const [mode, show] = useState<"Projects" | "Import SPICE">("Projects"),
     [msg, tell] = useState(""),
     [names, list] = useState(saved),
     [name, rename] = useState(d.name);
   const [link, setLink] = useState(""),
+    [includePCB, sharePCB] = useState(false),
     [raw, write] = useState<string>(decks["RC low-pass"]),
     [preview, setPreview] = useState<ReturnType<typeof importSpice>>();
   const close = () => modal.current?.close();
@@ -44,13 +69,13 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
     e.target.value = "";
     if (!file) return;
     try {
-      if (file.size > 500000) throw Error("Use a file under 500 kB.");
+      if (file.size > (spice ? 500000 : 1000000)) throw Error("Choose a smaller file.");
       const data = await file.text();
       if (spice) {
         update(data);
         setPreview(importSpice(data));
       } else {
-        load(readFile(data));
+        openSaved(data);
         close();
       }
     } catch (e) {
@@ -61,13 +86,16 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
   const save = () =>
     run(() => {
       if (names.includes(project.name) && !confirm("Replace the saved copy of " + project.name + "?")) return;
-      labStorage.setItem(prefix + project.name, saveFile(project));
+      labStorage.setItem(prefix + project.name, savePair(project, board));
       list(saved());
       tell("Saved on this device as " + project.name + ".");
     });
   const share = () =>
     run(() => {
-      const url = location.href.split("#")[0] + encodeShare(project);
+      const hash =
+        board && includePCB ? "#layout=" + encodeLayout(board, project) + "&view=pcb" : encodeShare(project);
+      const url = location.href.split("#")[0] + hash;
+      if (url.length > 1400000) throw Error("Use Download JSON for this large project.");
       setLink(url);
       if (location.protocol === "file:") {
         tell("This link opens on this machine. Send a project file to share offline.");
@@ -78,7 +106,11 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
         return;
       }
       navigator.clipboard.writeText(url).then(
-        () => tell("Link copied. Anyone with this link can open a copy of your design."),
+        () =>
+          tell(
+            "Link copied. Anyone with it can open an independent copy." +
+              (url.length > 16000 ? " Use JSON if your messaging app shortens the link." : ""),
+          ),
         () => tell("Select and copy the link below."),
       );
     });
@@ -92,8 +124,10 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
             show(x);
             rename(d.name);
             setLink("");
+            sharePCB(false);
             tell("");
             list(saved());
+            refresh(listPairs(labStorage));
             modal.current?.showModal();
           }}
         >
@@ -138,7 +172,7 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
                 onClick={() =>
                   run(() =>
                     download(
-                      saveFile(project),
+                      savePair(project, board),
                       project.name.replace(/[^a-z0-9_-]/gi, "-") + ".circuit.json",
                       "application/json",
                     ),
@@ -153,10 +187,78 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
                 <input type="file" accept=".json" onChange={(e) => openFile(e, false)} />
               </label>
             </div>
+            {board && (
+              <label className="with-layout">
+                <input
+                  type="checkbox"
+                  aria-label="Include PCB in link"
+                  checked={includePCB}
+                  onChange={(e) => {
+                    sharePCB(e.target.checked);
+                    setLink("");
+                    tell("");
+                  }}
+                />
+                Include PCB in link
+                <small>Saved copies and JSON always include the layout.</small>
+              </label>
+            )}
             {link && <input readOnly aria-label="Share link" onFocus={(e) => e.target.select()} value={link} />}
             <p role="status">
               {msg || "Links include the circuit, models, probes, tolerances and faults. No account required."}
             </p>
+            {pairs.length > 0 && (
+              <>
+                <h3>Linked PCB layouts</h3>
+                {pairs.map((row) => (
+                  <div className="rack record" key={row.key}>
+                    <b>
+                      {row.name}
+                      <small style={{ display: "block" }}>
+                        {row.count} parts · {row.traces} traces · {new Date(row.time).toLocaleString()}
+                      </small>
+                    </b>
+                    {row.key === d.layoutKey ? (
+                      <span className="pcb-project-label">Current</span>
+                    ) : (
+                      <>
+                        <button
+                          onClick={() =>
+                            run(() => {
+                              const pair = readPair(labStorage, row.key);
+                              if (!pair) throw Error("This layout is no longer available.");
+                              load(pair.source, pair.board, row.key);
+                              close();
+                            })
+                          }
+                        >
+                          Resume
+                        </button>
+                        <button
+                          aria-label={"Remove saved layout for " + row.name}
+                          onClick={() =>
+                            run(() => {
+                              if (
+                                !confirm(
+                                  "Remove this layout and its linked schematic for " +
+                                    row.name +
+                                    " from this browser? Named copies and files are kept.",
+                                )
+                              )
+                                return;
+                              labStorage.removeItem(workspaceKey(row.key));
+                              refresh(listPairs(labStorage));
+                            })
+                          }
+                        >
+                          Remove
+                        </button>
+                      </>
+                    )}
+                  </div>
+                ))}
+              </>
+            )}
             <h3>Saved on this device</h3>
             {!names.length && <p>Your active circuit autosaves. Save named copies here to revisit them.</p>}
             {names.map((k) => (
@@ -165,7 +267,7 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
                 <button
                   onClick={() =>
                     run(() => {
-                      load(readFile(labStorage.getItem(prefix + k) ?? ""));
+                      openSaved(labStorage.getItem(prefix + k) ?? "");
                       close();
                     })
                   }
@@ -190,14 +292,18 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
         ) : (
           <>
             <p>
-              Paste a netlist or open a file. Supports R, L, C, D, Q, J, M with bulk tied to source, DC current, DC / AC
-              / SIN / PULSE voltage, literal .param and .ac. Use 0 for ground and * for titles. M means milli, Meg means
-              mega.
+              Paste a netlist or open a file. Supports R, L, C, D, Q, J, M with bulk tied to source, DC current,
+              DC / AC / SIN / PULSE voltage, literal .param and .ac. Use 0 for ground and * for titles. M means
+              milli, Meg means mega.
             </p>
             <div className="row">
               <label className="upload">
                 Open netlist
-                <input type="file" accept=".cir,.sp,.spi,.net,.txt,.spice" onChange={(e) => openFile(e, true)} />
+                <input
+                  type="file"
+                  accept=".cir,.sp,.spi,.net,.txt,.spice"
+                  onChange={(e) => openFile(e, true)}
+                />
               </label>
               {Object.entries(decks).map(([k, v]) => (
                 <button key={k} onClick={() => update(v)}>
@@ -227,7 +333,9 @@ export function Projects({ d, load, extra }: { extra?: React.ReactNode; d: Desig
                 <h3>
                   {preview.design.name} · {preview.design.parts.length} parts · {preview.nodes.size} nodes
                 </h3>
-                <p>{preview.design.parts.map((p) => p.id + " " + devices[p.k][0] + " " + caption(p)).join(" · ")}</p>
+                <p>
+                  {preview.design.parts.map((p) => p.id + " " + devices[p.k][0] + " " + caption(p)).join(" · ")}
+                </p>
                 {preview.warnings.map((w) => (
                   <p className="warn" key={w}>
                     {w}

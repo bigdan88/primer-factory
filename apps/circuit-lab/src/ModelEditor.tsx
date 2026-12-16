@@ -11,6 +11,74 @@ import { limits } from "./projects";
 import { editValue, replacePart, reading, modelTips, overview, precision } from "./modelReport";
 import { ModelScope } from "./ModelScope";
 import { PartArt } from "./Symbols";
+import { extent, fitted } from "./footprints";
+
+// Use the same physical lands as the PCB editor. The pin numbers here
+// deliberately describe the package, rather than the simulator's pin order.
+function LandPreview({ part }: { part: Part }) {
+  const { pattern: f, mount, status } = fitted(part);
+  const { w, h } = extent(f);
+  return (
+    <div className="mc-lands">
+      <svg
+        viewBox={[-w - 0.6, -h - 0.6, 2 * w + 1.2, 2 * h + 1.2].join(" ")}
+        aria-label={f.code + " top view"}
+        role="img"
+      >
+        <rect
+          x={-f.width / 2}
+          y={-f.depth / 2}
+          width={f.width}
+          height={f.depth}
+          rx=".23"
+          fill="#326765"
+          stroke="#a6d0c5"
+          strokeWidth=".09"
+        />
+        {f.lands.map((l) => (
+          <g key={l.number} transform={"translate(" + l.x + " " + l.y + ")"}>
+            <title>
+              Pad {l.number} · {l.function}
+            </title>
+            {l.drill ? (
+              <>
+                <circle r={l.w / 2} fill={l.terminal === undefined ? "#7c9094" : "#ffda8a"} />
+                <circle r={l.drill / 2} fill="#112b37" />
+              </>
+            ) : (
+              <rect
+                x={-l.w / 2}
+                y={-l.h / 2}
+                width={l.w}
+                height={l.h}
+                rx=".07"
+                fill={l.terminal === undefined ? "#7c9094" : "#ffda8a"}
+              />
+            )}
+          </g>
+        ))}
+        <circle cx={f.lands[0].x} cy={f.lands[0].y - f.lands[0].h / 2 - 0.29} r=".15" fill="#fff" />
+      </svg>
+      <div>
+        <strong>PCB · {f.code}</strong>
+        <span>
+          {mount} · {f.width} × {f.depth} × {f.height} mm body
+        </span>
+        <span>
+          {f.lands
+            .map(
+              (l) =>
+                l.number +
+                (l.number === l.function ? "" : " " + l.function) +
+                (l.terminal === undefined ? " (unused)" : ""),
+            )
+            .join("　")}
+        </span>
+        {status === "Edited" && <small>Edited · Check the part number before ordering.</small>}
+      </div>
+    </div>
+  );
+}
 
 type Update = (part: Part) => void;
 type InputProps = {
@@ -81,7 +149,9 @@ function FieldRow({
     ? "Edited"
     : ref?.stated.includes(field)
       ? "Sheet"
-      : ref?.values[field] !== undefined || ["vtc", "tcr"].includes(field) || (field === "shunt" && p.k.includes("mos"))
+      : ref?.values[field] !== undefined ||
+          ["vtc", "tcr"].includes(field) ||
+          (field === "shunt" && p.k.includes("mos"))
         ? "Fit"
         : "";
   function set(n: number) {
@@ -220,6 +290,7 @@ export function ModelSwitch({ p, r, update, edit }: { p: Part; r: Result; update
                 </option>
               ))}
             </select>
+            {ref && <span className="mc-footprint-line">PCB · {fitted(p).pattern.code}</span>}
             <button className="mc-open" onClick={edit}>
               <Icon name="wave" size={16} />
               Tune &amp; compare <Icon name="chevron" size={14} />
@@ -304,13 +375,23 @@ function Checks({ data, loss }: { data: Assessment; loss?: number }) {
         </p>
       ))}
       <p>
-        Checks use this time window. Limits flag readings without clipping the waveform. Verify actual ratings and test
-        conditions in the datasheet.
+        Checks use this time window. Limits flag readings without clipping the waveform. Verify actual ratings
+        and test conditions in the datasheet.
       </p>
     </section>
   );
 }
-function Tuner({ p, field, select, update }: { p: Part; field: Field; select: (f: Field) => void; update: Update }) {
+function Tuner({
+  p,
+  field,
+  select,
+  update,
+}: {
+  p: Part;
+  field: Field;
+  select: (f: Field) => void;
+  update: Update;
+}) {
   const { label, unit } = description(p.k, field),
     value = resolve(p)![field];
   const [low, high] = bounds(p.k, field);
@@ -362,14 +443,16 @@ function Tuner({ p, field, select, update }: { p: Part; field: Field; select: (f
 type Props = {
   d: Design;
   p: Part;
+  onBoard?: boolean;
   startup: boolean;
   cycles: number;
   apply: Update;
   close: () => void;
   primary: string;
 };
-export function ModelEditor({ d, p, cycles, startup, apply, close, primary }: Props) {
-  const [draft, update] = useState(p);
+export function ModelEditor({ d, p, cycles, startup, apply, close, primary, onBoard }: Props) {
+  const [draft, update] = useState(() => (p.advanced?.enabled ? p : toggle(p, true)));
+  const [enabled, enable] = useState(!!p.advanced?.enabled);
   const [initial, setInitial] = useState(startup);
   const [generation, refresh] = useState(0);
   const [expanded, expand] = useState(false);
@@ -386,7 +469,9 @@ export function ModelEditor({ d, p, cycles, startup, apply, close, primary }: Pr
   const choices = suggestions(p);
   const more = choices.length > 4;
   const matching = choices.filter((q) =>
-    (q.maker + " " + q.id + " " + q.summary + " " + q.housing).toLowerCase().includes(term.toLowerCase().trim()),
+    (q.maker + " " + q.id + " " + q.summary + " " + q.housing)
+      .toLowerCase()
+      .includes(term.toLowerCase().trim()),
   );
   const visible = expanded ? matching : choices.slice(0, 4);
   if (ref && !expanded && !visible.includes(ref)) visible[3] = ref;
@@ -418,7 +503,7 @@ export function ModelEditor({ d, p, cycles, startup, apply, close, primary }: Pr
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            apply(draft);
+            if (enabled) apply(draft);
           }}
           className="mc-form"
           onInput={(e) => markInvalid(!!e.currentTarget.querySelector("input:invalid"))}
@@ -551,6 +636,7 @@ export function ModelEditor({ d, p, cycles, startup, apply, close, primary }: Pr
                   <p>{modelTips[p.k]}</p>
                 </div>
               )}
+              <LandPreview part={draft} />
               <div className="mc-tools mc-field-heading">
                 <h3>Electrical behavior</h3>
                 {ref && (
@@ -609,12 +695,22 @@ export function ModelEditor({ d, p, cycles, startup, apply, close, primary }: Pr
                 </>
               )}
               <p className="mc-disclaimer">
-                Teaching models approximate selected operating points. They omit production variation, damage and many
-                temperature effects. The schematic pin order and 3D board packages stay generic.
+                Teaching models approximate selected operating points. They omit production variation, damage
+                and many temperature effects. Verify the exact package, pad dimensions and unused pins before
+                fabrication.
               </p>
             </div>
             <div className="mc-insights" aria-busy={s !== draft}>
-              <ModelScope d={d} p={p} draft={s} r={r} startup={initial} cycles={cycles} setStartup={setInitial} />
+              <ModelScope
+                d={d}
+                p={p}
+                draft={s}
+                r={r}
+                startup={initial}
+                cycles={cycles}
+                setStartup={setInitial}
+                onBoard={onBoard}
+              />
               <Tuner key={tuned + generation} p={draft} field={tuned} update={update} select={point} />
               {r.warnings.length > 0 && <p className="mc-note">{r.warnings.join(" ")}</p>}
               <div ref={issues}>
@@ -634,8 +730,15 @@ export function ModelEditor({ d, p, cycles, startup, apply, close, primary }: Pr
                 {p.id} · {modelName(draft)}
               </strong>
               <span>
-                {p.v !== draft.v ? caption(p) + " → " + caption(draft) : "Main value unchanged"} · Only {p.id} changes
+                {p.v !== draft.v ? caption(p) + " → " + caption(draft) : "Main value unchanged"} · Only {p.id}{" "}
+                changes
               </span>
+              {!p.advanced?.enabled && (
+                <label className="mc-enable">
+                  <input type="checkbox" checked={enabled} onChange={(e) => enable(e.target.checked)} />
+                  Enable additional parameters for {p.id}
+                </label>
+              )}
             </div>
             {bad.length > 0 && (
               <button
@@ -663,13 +766,14 @@ export function ModelEditor({ d, p, cycles, startup, apply, close, primary }: Pr
             <button
               className="mc-primary"
               type="submit"
+              disabled={!enabled}
               title={invalid ? "Fix the highlighted values first" : "Apply this preview only to " + p.id}
               onClick={(e) => {
                 if (e.currentTarget.form?.querySelector("input:invalid")) view("settings");
               }}
             >
               <Icon name="check" size={17} />
-              Apply model
+              {onBoard ? "Review PCB change" : "Apply model"}
             </button>
           </footer>
         </form>

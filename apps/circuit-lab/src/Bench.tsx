@@ -1,6 +1,6 @@
 import { modelName } from "./catalog";
 import { overview } from "./modelReport";
-import { network } from "./network";
+import { netName, network } from "./network";
 import { route, obstacle } from "./routing";
 import { useState, useRef, useEffect, useMemo, type PointerEvent, type ReactNode } from "react";
 import { Icon } from "@primer/kit";
@@ -45,6 +45,9 @@ function makePart(k: Kind, d: Design) {
   return part(k, prefix + n, 0, 0);
 }
 type Props = {
+  highlight?: string;
+  highlightNet: (pin?: string) => void;
+  showLayout: () => void;
   camera: { current: View | undefined };
   d: Design;
   selected: string;
@@ -53,7 +56,18 @@ type Props = {
   result: Result;
   children: ReactNode;
 };
-export function Bench({ camera, d, selected, select, change, result, children }: Props) {
+export function Bench({
+  camera,
+  d,
+  selected,
+  select,
+  change,
+  result,
+  children,
+  highlight,
+  highlightNet,
+  showLayout,
+}: Props) {
   const svg = useRef<SVGSVGElement>(null);
   const [drag, setDrag] = useState<Drag>();
   const [link, setLink] = useState<Pin>();
@@ -64,7 +78,7 @@ export function Bench({ camera, d, selected, select, change, result, children }:
 
   const [blocksOpen, showBlocks] = useState(false);
   const [target, aim] = useState<Channel>("output");
-  const [tool, arm] = useState<"V" | "ΔV" | "I">();
+  const [tool, arm] = useState<"V" | "ΔV" | "I" | "Net">();
   const [positive, first] = useState<string>();
   const [flow, setFlow] = useState(false);
   const [tick, setTick] = useState(0);
@@ -90,6 +104,7 @@ export function Bench({ camera, d, selected, select, change, result, children }:
   const sample = length ? (fixed === undefined ? tick % length : Math.round(fixed * (length - 1))) : 0;
   const targetName = target === "input" ? "A" : "B";
   function cancel() {
+    highlightNet();
     first(undefined);
     arm(undefined);
     setLink(undefined);
@@ -97,6 +112,10 @@ export function Bench({ camera, d, selected, select, change, result, children }:
   }
   function probe(key: string, other?: string) {
     if (!tool) return;
+    if (tool === "Net") {
+      highlightNet(key);
+      return;
+    }
     if (tool === "ΔV" && !positive) {
       first(key);
       return;
@@ -146,18 +165,21 @@ export function Bench({ camera, d, selected, select, change, result, children }:
     if (!dest) canvas.reveal(added);
     setGuide(b.name + " added · " + b.hint);
   }
-  const instruction = tool
-    ? targetName +
-      " · " +
-      (tool === "V"
-        ? "Pick a wire or pin · reference " + result.reference
-        : tool === "I"
-          ? "Pick a wire, pin or component for current"
-          : positive
-            ? "Positive " + positive + " · pick the negative point"
-            : "Pick the positive point, then the negative point") +
-      " · Esc cancels"
-    : "";
+  const instruction =
+    tool === "Net"
+      ? "Select a wire or pin to trace the net on both documents · Esc cancels"
+      : tool
+        ? targetName +
+          " · " +
+          (tool === "V"
+            ? "Pick a wire or pin · reference " + result.reference
+            : tool === "I"
+              ? "Pick a wire, pin or component for current"
+              : positive
+                ? "Positive " + positive + " · pick the negative point"
+                : "Pick the positive point, then the negative point") +
+          " · Esc cancels"
+        : "";
   const { all, terminals, paths } = useMemo(() => {
     const all = d.parts.map((p) => (drag?.p.id === p.id && drag.next ? { ...p, ...drag.next } : p));
     const terminals = all.flatMap(pins);
@@ -226,7 +248,10 @@ export function Bench({ camera, d, selected, select, change, result, children }:
     const pos = coords(e);
     if (link) setEnd(nearest(pos) ?? pos);
     if (drag && Math.hypot(drag.start.x - e.clientX, drag.start.y - e.clientY) > 4) {
-      setDrag({ ...drag, next: point(snap(pos.x - (drag.offset?.x ?? 0)), snap(pos.y - (drag.offset?.y ?? 0))) });
+      setDrag({
+        ...drag,
+        next: point(snap(pos.x - (drag.offset?.x ?? 0)), snap(pos.y - (drag.offset?.y ?? 0))),
+      });
     }
   }
   function finish(e: PointerEvent) {
@@ -276,10 +301,12 @@ export function Bench({ camera, d, selected, select, change, result, children }:
     return () => window.removeEventListener("keydown", key);
   }, []);
   const detailed = useMemo(
-    () => Object.fromEntries(d.parts.filter((p) => p.advanced?.enabled).map((p) => [p.id, overview(p, result)])),
+    () =>
+      Object.fromEntries(d.parts.filter((p) => p.advanced?.enabled).map((p) => [p.id, overview(p, result)])),
     [d, result],
   );
   const net = useMemo(() => network(d), [d]);
+  const traced = highlight ? net.node.get(highlight) : undefined;
   const source = all.find((p) => p.id === d.input);
   const drawing = drag?.next && !drag.offset ? [...all, { ...drag.p, ...drag.next }] : all;
   return (
@@ -313,7 +340,11 @@ export function Bench({ camera, d, selected, select, change, result, children }:
         {blocksOpen ? (
           <Blocks d={d} drop={addBlock} />
         ) : (
-          <Palette start={(e, k) => start(e, makePart(k, d))} place={(k) => place(makePart(k, d))} drop={addBlock} />
+          <Palette
+            start={(e, k) => start(e, makePart(k, d))}
+            place={(k) => place(makePart(k, d))}
+            drop={addBlock}
+          />
         )}
       </aside>
       <section className="drawing box">
@@ -368,6 +399,30 @@ export function Bench({ camera, d, selected, select, change, result, children }:
               <Icon name="wave" size={14} />
               Flow
             </button>
+            <button
+              aria-label="Inspect net"
+              aria-pressed={tool === "Net" || traced !== undefined}
+              onClick={() => {
+                cancel();
+                if (tool !== "Net" && traced === undefined) arm("Net");
+              }}
+              title="Highlight a wire or pin, then find its copper on the PCB. Shift-click a wire for a shortcut."
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 18 18"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.7"
+                strokeLinejoin="round"
+              >
+                <circle cx="3" cy="13.5" r="2" />
+                <circle cx="15" cy="4" r="2" />
+                <path d="M5 13.5h4V4h4" />
+              </svg>
+              Net
+            </button>
           </div>
           <div className="small-tools" aria-label="Schematic view">
             <button title="Zoom out" disabled={zoom <= 0.1} onClick={() => canvas.step(-1)}>
@@ -398,7 +453,11 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                 strokeLinejoin="round"
               >
                 <path
-                  d={canvas.expanded ? "M1 5h4V1m6 0v4h4m0 6h-4v4m-6 0v-4H1" : "M1 5V1h4m6 0h4v4m0 6v4h-4m-6 0H1v-4"}
+                  d={
+                    canvas.expanded
+                      ? "M1 5h4V1m6 0v4h4m0 6h-4v4m-6 0v-4H1"
+                      : "M1 5V1h4m6 0h4v4m0 6v4h-4m-6 0H1v-4"
+                  }
                 />
               </svg>
             </button>
@@ -438,21 +497,35 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                 return m?.kind === "wire" && m.a === a && m.b === b;
               });
               const amps = currents[i]?.[sample] ?? 0;
-              const cut = () => (tool ? probe(a, b) : change({ ...d, wires: d.wires.filter((_, j) => i !== j) }));
+              const inspect = tool === "Net" || traced !== undefined;
+              const act = (shortcut: boolean) => {
+                if (inspect || shortcut) highlightNet(a);
+                else if (tool) probe(a, b);
+                else change({ ...d, wires: d.wires.filter((_, j) => i !== j) });
+              };
               return (
                 <g
                   key={a + "/" + b}
                   className="lead"
+                  data-traced={traced !== undefined && traced === net.node.get(a)}
                   data-channel={marked}
                   tabIndex={0}
                   role="button"
-                  aria-label={(tool ? "Probe wire " : "Remove wire ") + a + " to " + b}
-                  onClick={cut}
+                  aria-label={
+                    (inspect ? "Inspect wire " : tool ? "Probe wire " : "Remove wire ") + a + " to " + b
+                  }
+                  onClick={(e) => act(e.shiftKey && !tool)}
                   onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === "Delete") cut();
+                    if (e.key === "Enter" || e.key === "Delete") act(e.shiftKey && !tool);
                   }}
                 >
-                  <title>{tool ? "Probe " + a + " → " + b : "Click to remove this wire"}</title>
+                  <title>
+                    {inspect
+                      ? "Highlight net"
+                      : tool
+                        ? "Probe " + a + " → " + b
+                        : "Click to remove · Shift-click to inspect on PCB"}
+                  </title>
                   <path d={path} stroke="transparent" strokeWidth={15} />
                   <path d={path} strokeWidth={marked ? 5 : 3} />
                   {flow && Math.abs(amps) > 1e-6 && (
@@ -487,7 +560,8 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                 !bridge &&
                 p.y >= 100 &&
                 drawing.some(
-                  (o) => o.id !== p.id && o.rot % 2 === 1 && Math.abs(o.x - p.x) < 202 && Math.abs(o.y - p.y) < 85,
+                  (o) =>
+                    o.id !== p.id && o.rot % 2 === 1 && Math.abs(o.x - p.x) < 202 && Math.abs(o.y - p.y) < 85,
                 );
               const tx = isAmp(p.k) ? (p.rot % 2 ? 0 : 35) : vertical && !stacked ? (p.x > 600 ? -39 : 39) : 0,
                 ty = stacked
@@ -506,7 +580,11 @@ export function Bench({ camera, d, selected, select, change, result, children }:
               const trace = result.traces[p.id],
                 active = selected === p.id;
               const marked =
-                !d.probes?.output && p.id === d.output ? "B" : !d.probes?.input && source?.id === p.id ? "A" : "";
+                !d.probes?.output && p.id === d.output
+                  ? "B"
+                  : !d.probes?.input && source?.id === p.id
+                    ? "A"
+                    : "";
               const box = multi ? 46 : bridge ? 57 : vertical ? 33 : 34;
               return (
                 <g key={p.id} transform={`translate(${p.x} ${p.y})`}>
@@ -518,7 +596,9 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                     onPointerDown={(e) => start(e, p, true)}
                     onKeyDown={(e) => {
                       if (e.key === "Enter")
-                        tool ? probe(p.id + (p.k === "bridge" ? (tool === "I" ? ".3" : ".2") : ".0")) : select(p.id);
+                        tool
+                          ? probe(p.id + (p.k === "bridge" ? (tool === "I" ? ".3" : ".2") : ".0"))
+                          : select(p.id);
                     }}
                   >
                     {detailed[p.id] && (
@@ -621,11 +701,13 @@ export function Bench({ camera, d, selected, select, change, result, children }:
               );
             })}
             {terminals.map((q) => {
-              const on = positive === q.key || link?.key === q.key || (link && end && nearest(end)?.key === q.key);
+              const on =
+                positive === q.key || link?.key === q.key || (link && end && nearest(end)?.key === q.key);
               return (
                 <g
                   key={q.key}
                   className="port"
+                  data-traced={traced !== undefined && traced === net.node.get(q.key)}
                   role="button"
                   tabIndex={0}
                   aria-label={"Terminal " + q.key}
@@ -639,7 +721,8 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                   }}
                 >
                   <title>
-                    {q.key} · {q.name} · {net.labels[net.node.get(q.key)!] || ""} {tool ? "Probe" : "Connect terminal"}
+                    {q.key} · {q.name} · {net.labels[net.node.get(q.key)!] || ""}{" "}
+                    {tool ? "Probe" : "Connect terminal"}
                   </title>
                   {d.nodeLabels?.[q.key] && (
                     <text
@@ -663,7 +746,13 @@ export function Bench({ camera, d, selected, select, change, result, children }:
                     r={on ? 8 : 5}
                     strokeWidth="2.4"
                     stroke="var(--wire)"
-                    fill={on ? "var(--signal)" : d.wires.some((w) => w.includes(q.key)) ? "var(--wire)" : "var(--card)"}
+                    fill={
+                      on
+                        ? "var(--signal)"
+                        : d.wires.some((w) => w.includes(q.key))
+                          ? "var(--wire)"
+                          : "var(--card)"
+                    }
                   />
                 </g>
               );
@@ -711,7 +800,17 @@ export function Bench({ camera, d, selected, select, change, result, children }:
         </div>
         <div className="draw-note" role="status">
           <Icon name="target" size={15} />
-          {guide ||
+          {traced !== undefined ? (
+            <div className="net-actions">
+              <button className="cross-probe" onClick={cancel} title="Clear net highlight">
+                {netName(net.labels, traced)} · {net.nets[traced].length} pins　×
+              </button>
+              <button className="go-net" onClick={showLayout}>
+                Show net on PCB →
+              </button>
+            </div>
+          ) : (
+            guide ||
             instruction ||
             (flow && length
               ? (fixed === undefined ? "Current flow" : "Frozen") +
@@ -722,11 +821,14 @@ export function Bench({ camera, d, selected, select, change, result, children }:
               : "") ||
             (link
               ? "Select another terminal to connect · Esc to cancel"
-              : result.warnings[0] || "Drag the grid to pan · Scroll to zoom · Join two dots to wire")}
+              : result.warnings[0] || "Drag the grid to pan · Scroll to zoom · Join two dots to wire")
+          )}
         </div>
       </section>
       <FreezeTime.Provider value={freeze}>
-        <FlowTime.Provider value={flow && length > 1 ? sample / (length - 1) : undefined}>{children}</FlowTime.Provider>
+        <FlowTime.Provider value={flow && length > 1 ? sample / (length - 1) : undefined}>
+          {children}
+        </FlowTime.Provider>
       </FreezeTime.Provider>
     </div>
   );

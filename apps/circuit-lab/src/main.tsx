@@ -2,9 +2,9 @@ import { labStorage, useDemoAction } from "@primer/kit";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { GalleryMark, ThemeButton, useGalleryTheme, HUB_URL, Icon } from "@primer/kit";
+import { allGroups as groups, allCircuits as library } from "./boardExamples";
+import { signature } from "../../pcb-design-lab/src/changes";
 import {
-  groups,
-  library,
   examples,
   devices,
   reverseDiode,
@@ -31,7 +31,7 @@ import { assign, clean } from "./probes";
 
 import { network } from "./network";
 import { Projects } from "./ProjectDialog";
-import { readDesign, decodeShare, limits } from "./projects";
+import { decodeShare, limits } from "./projects";
 import { Modes, type Mode } from "./Instruments";
 import { Frequency, Thermal, Faults } from "./Analyses";
 import { Monte } from "./Monte";
@@ -42,6 +42,19 @@ import { ModelEditor, ModelSwitch } from "./ModelEditor";
 import { ModelReview } from "./ModelReview";
 import { modelTips, replacePart } from "./modelReport";
 import "./models.css";
+import {
+  useLinkedLayout,
+  LayoutButton,
+  ChangeReview,
+  fromBoard,
+  fromPin,
+  restoreDocument,
+  type Document,
+} from "./LinkedLayout";
+import { newKey } from "../../pcb-design-lab/src/links";
+import { PCBStudio } from "../../pcb-design-lab/src/Studio";
+import type { Board as PCB } from "../../pcb-design-lab/src/board";
+import "./linked.css";
 
 // Lesson links start a separate experiment and leave the main workbench intact.
 const lesson = location.hash.slice(1);
@@ -66,13 +79,19 @@ if (shared) {
   }
 }
 const storage = "circuit-lab:design-v1" + (fromLesson ? ":" + lesson : "");
-function initial(): Design {
+function initial(): Document {
   try {
-    if (shared && !linkError) return decodeShare(location.hash);
-    const saved = labStorage.getItem(storage);
-    return saved ? readDesign(JSON.parse(saved)) : (starter ?? examples[0]);
+    if (shared && !linkError) return { ...decodeShare(location.hash), layoutKey: newKey() };
+    if (fromBoard) {
+      const doc = restoreDocument(starter ?? examples[0]);
+      if (doc.layoutKey !== fromBoard)
+        linkError = "That layout is unavailable on this device. Open the PCB JSON in Projects.";
+      return doc;
+    }
+    return restoreDocument(starter ?? examples[0], labStorage.getItem(storage));
   } catch {
-    return starter ?? examples[0];
+    linkError = "The saved workspace could not be read. Use Projects to open a backup.";
+    return { ...(starter ?? examples[0]), layoutKey: newKey() };
   }
 }
 
@@ -202,7 +221,8 @@ function Inspector({
   const external = p?.k === "triac" && d.wires.flat().includes(p.id + ".2");
   const [name, , unit, , min, max, step, info] = devices[p?.k ?? "r"];
   const label = primaryLabel(p);
-  const family = p && (isAmp(p.k) ? isAmp : isBjt(p.k) ? isBjt : isFet(p.k) ? isFet : isDiode(p.k) ? isDiode : null);
+  const family =
+    p && (isAmp(p.k) ? isAmp : isBjt(p.k) ? isBjt : isFet(p.k) ? isFet : isDiode(p.k) ? isDiode : null);
   return (
     <aside className="inspector box">
       {p ? (
@@ -267,7 +287,14 @@ function Inspector({
                 update({
                   hz,
                   ...(a
-                    ? { pulseShape: { ...a, rise: a.rise * scale, fall: a.fall * scale, width: a.width * scale } }
+                    ? {
+                        pulseShape: {
+                          ...a,
+                          rise: a.rise * scale,
+                          fall: a.fall * scale,
+                          width: a.width * scale,
+                        },
+                      }
                     : {}),
                 });
               }}
@@ -285,8 +312,20 @@ function Inspector({
             <button title="Rotate clockwise (R)" onClick={rotate}>
               ↻ Rotate
             </button>
-            <button className="remove" title="Delete selected part" onClick={remove} aria-label="Delete selected part">
-              <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="1.8" fill="none">
+            <button
+              className="remove"
+              title="Delete selected part"
+              onClick={remove}
+              aria-label="Delete selected part"
+            >
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                fill="none"
+              >
                 <path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 9v9m4-9v9" />
               </svg>
             </button>
@@ -314,7 +353,9 @@ function Inspector({
           )}
           <div className="condition">
             {p.k !== "sw" && <span>±{tolerance(p)}% tolerance</span>}
-            {p.fault && <button onClick={() => update({ fault: undefined })}>{p.fault.toUpperCase()} · Restore</button>}
+            {p.fault && (
+              <button onClick={() => update({ fault: undefined })}>{p.fault.toUpperCase()} · Restore</button>
+            )}
           </div>
           <p>
             {p.advanced?.enabled
@@ -369,13 +410,25 @@ function App() {
   );
   const [monteSession, keepMonte] = useState(-1);
   const [selected, select] = useState(d.focus);
+  const [highlight, spot] = useState<string | undefined>(() =>
+    fromPin && network(d).node.has(fromPin) ? fromPin : undefined,
+  );
+  const pcb = useLinkedLayout(d, selected, notify, (source) => {
+    tune("");
+    set(source);
+    if (!source.parts.some((p) => p.id === selected)) select(source.focus);
+    spot(undefined);
+    prev.current = [];
+    next.current = [];
+  });
   const [cycles, setCycles] = useState(3),
     [startup, setStartup] = useState(false);
-  const prev = useRef<Design[]>([]),
-    next = useRef<Design[]>([]);
+  const prev = useRef<Document[]>([]),
+    next = useRef<Document[]>([]);
   const [review, showReview] = useState(false);
   const [tuning, tune] = useState("");
-  const editing = d.parts.find((o) => o.id === tuning && o.advanced?.enabled);
+  const editing = d.parts.find((o) => o.id === tuning && (pcb.active || o.advanced?.enabled));
+  const directSwap = useRef(false);
   const detail = d.parts.filter((o) => o.advanced?.enabled).length;
   const help = useRef<HTMLDialogElement>(null);
   const lastEdit = useRef({ key: "", time: 0 });
@@ -389,7 +442,7 @@ function App() {
   const p = d.parts.find((o) => o.id === selected);
   const result = useMemo(() => simulate(d, cycles, startup), [d, cycles, startup]);
   useEffect(() => {
-    if (shared && !linkError) return;
+    if (shared || fromBoard || linkError) return;
     try {
       labStorage.setItem(storage, JSON.stringify({ ...d, focus: selected }));
     } catch {
@@ -417,11 +470,15 @@ function App() {
       prev.current = [...prev.current.slice(-79), d];
     lastEdit.current = { key, time };
     next.current = [];
-    set(clean(newDesign));
+    set({ ...clean(newDesign), layoutKey: (newDesign as Document).layoutKey ?? d.layoutKey });
+    spot(undefined);
   }
-  function load(newDesign: Design) {
+  function load(newDesign: Design, layout?: PCB, existingKey?: string) {
+    const layoutKey = existingKey ?? newKey();
+    if (layout) pcb.attach(layoutKey, layout);
     camera.current = undefined;
-    change(newDesign);
+    const document = { ...newDesign, layoutKey };
+    change(document);
     if (mode === "Monte Carlo") keepMonte(session + 1);
     select(newDesign.focus);
     reset((v) => v + 1);
@@ -433,6 +490,7 @@ function App() {
     (undo ? next : prev).current.push(d);
     if (target.name !== d.name) camera.current = undefined;
     set(target);
+    spot(undefined);
     if (mode === "Monte Carlo") keepMonte(session + 1);
     if (!target.parts.some((o) => o.id === selected)) select(target.focus);
     reset((v) => v + 1);
@@ -471,7 +529,12 @@ function App() {
   }
   useEffect(() => {
     function key(e: KeyboardEvent) {
-      if ((e.target as HTMLElement).matches("input,select,textarea") || document.querySelector("dialog[open]")) return;
+      if (
+        pcb.active ||
+        (e.target as HTMLElement).matches("input,select,textarea") ||
+        document.querySelector("dialog[open]")
+      )
+        return;
       if (e.ctrlKey || e.metaKey) {
         if (e.key.toLowerCase() === "z") {
           e.preventDefault();
@@ -524,6 +587,114 @@ function App() {
       }),
   );
   const original = library.find((o) => o.name === d.name);
+  const layoutAction = {
+    active: !!pcb.board,
+    pending: !!pcb.pending,
+    disabled: !d.parts.length,
+    start: pcb.start,
+  };
+  useEffect(() => {
+    document.title = (pcb.active ? "PCB Design Lab · " + d.name : "Circuit Lab 2.0") + " · Primers";
+    window.scrollTo(0, 0);
+  }, [pcb.active]);
+  if (pcb.active && pcb.board)
+    return (
+      <>
+        <PCBStudio
+          key={d.layoutKey + "-" + pcb.revision}
+          link={{
+            board: pcb.board,
+            session: pcb.session,
+            store: pcb.store,
+            selected,
+            pin: highlight,
+            result,
+            saved: pcb.stored,
+            dark,
+            theme: setDark,
+            plot: (pin) => {
+              change(assign(d, "output", "", { kind: "V", a: pin }));
+              directSwap.current = false;
+              camera.current = undefined;
+              spot(pin);
+              pcb.close();
+              go("Schematic");
+            },
+            load: (source, board) => {
+              directSwap.current = false;
+              load(source, board);
+              if (board.legacy || signature(source) !== signature(board.design)) {
+                pcb.close();
+                go("Schematic");
+                notify(
+                  "This project has a previous layout. Use Update PCB to review it against the schematic.",
+                );
+              }
+            },
+            undo: pcb.previous
+              ? () => {
+                  if (directSwap.current) travel(true);
+                  pcb.undo();
+                  directSwap.current = false;
+                  go("Schematic");
+                }
+              : undefined,
+            forget: () => {
+              directSwap.current = false;
+              pcb.forget();
+            },
+            back: (id, net, edit, keepView) => {
+              const match = d.parts.find((o) => o.id === id);
+              if (match) {
+                select(match.id);
+                if (edit) {
+                  tune(match.id);
+                  return;
+                }
+                if (!keepView)
+                  camera.current = { x: match.x, y: match.y, zoom: Math.max(1, camera.current?.zoom ?? 1) };
+              }
+              if (net) camera.current = undefined;
+              spot(net);
+              directSwap.current = false;
+              pcb.close();
+              go("Schematic");
+            },
+          }}
+        />
+        {editing && (
+          <div className="circuit pcb-overlay">
+            <ModelEditor
+              key={editing.id}
+              d={d}
+              p={editing}
+              primary={primaryLabel(editing)}
+              onBoard
+              cycles={cycles}
+              startup={startup}
+              close={() => tune("")}
+              apply={(o) => {
+                if (!pcb.preview({ ...replacePart(d, o), focus: o.id })) tune("");
+              }}
+            />
+            {pcb.proposal && (
+              <ChangeReview
+                plan={pcb.proposal}
+                cancel={pcb.cancel}
+                onBoard
+                apply={(board) => {
+                  change(pcb.proposal!.next.design);
+                  directSwap.current = true;
+                  pcb.apply(board);
+                  tune("");
+                }}
+              />
+            )}
+          </div>
+        )}
+      </>
+    );
+
   return (
     <main className="circuit" data-demo="circuit-lab">
       <header className="lab-head">
@@ -555,6 +726,7 @@ function App() {
             Reset
           </button>
           <Export d={d} />
+          <LayoutButton {...layoutAction} />
         </div>
         <div className="history">
           <button onClick={() => travel(true)} disabled={!prev.current.length} title="Undo" aria-label="Undo">
@@ -564,7 +736,11 @@ function App() {
             ↷
           </button>
         </div>
-        <button className="help-button" title="How to use Circuit Lab" onClick={() => help.current?.showModal()}>
+        <button
+          className="help-button"
+          title="How to use Circuit Lab"
+          onClick={() => help.current?.showModal()}
+        >
           ?
         </button>
         <a className="hub-link" href={HUB_URL}>
@@ -589,12 +765,14 @@ function App() {
             </button>
           }
           d={{ ...d, focus: selected }}
-          load={(design) => {
-            load(design);
+          board={pcb.board}
+          load={(design, board, key) => {
+            load(design, board, key);
             go("Schematic");
           }}
         />
       </div>
+      {pcb.proposal && <ChangeReview plan={pcb.proposal} apply={pcb.apply} cancel={pcb.cancel} />}
       {notice && (
         <div className="export-notice" role="status">
           <button aria-label="Dismiss notice" onClick={() => notify("")}>
@@ -604,7 +782,21 @@ function App() {
         </div>
       )}
       {mode === "Schematic" ? (
-        <Bench key={session} camera={camera} d={d} selected={selected} select={select} change={change} result={result}>
+        <Bench
+          key={session}
+          camera={camera}
+          d={d}
+          selected={selected}
+          highlight={highlight}
+          highlightNet={spot}
+          showLayout={pcb.start}
+          select={(id) => {
+            spot(undefined);
+            select(id);
+          }}
+          change={change}
+          result={result}
+        >
           <Inspector
             result={result}
             edit={() => p && tune(p.id)}
@@ -640,7 +832,14 @@ function App() {
       ) : mode === "Faults" ? (
         <Faults key={session} {...props} />
       ) : mode === "Monte Carlo" ? null : (
-        <Board key={session} {...props} showHeat={heat} />
+        <Board
+          key={session}
+          {...props}
+          actual={pcb.board}
+          pending={!!pcb.pending}
+          start={pcb.start}
+          showHeat={heat}
+        />
       )}
       {!!d.parts.length && (mode === "Monte Carlo" || monteSession === session) && (
         <div key={"batch" + session} style={{ display: mode === "Monte Carlo" ? "contents" : "none" }}>
@@ -683,81 +882,86 @@ function App() {
         </button>
         <h2>Using the workbench</h2>
         <p>
-          Choose a starter or a blank sheet. Drag a part onto the grid, or click to place it automatically. Select it to
-          edit, press R to rotate, or Delete to remove. Changes save in this browser. Undo also restores a previous
-          circuit after switching examples.
+          Choose a starter or a blank sheet. Drag a part onto the grid, or click to place it automatically.
+          Select it to edit, press R to rotate, or Delete to remove. Changes save in this browser. Undo also
+          restores a previous circuit after switching examples.
         </p>
         <p>
-          Scroll or pinch to zoom. Drag the grid to pan. Fit or double-click the grid to show the whole circuit. Click
-          the percentage for 100%. Expand the schematic to hide the scope. The simulator supports up to 48 parts.
+          Scroll or pinch to zoom. Drag the grid to pan. Fit or double-click the grid to show the whole circuit.
+          Click the percentage for 100%. Expand the schematic to hide the scope. The simulator supports up to 48
+          parts.
         </p>
         <p>
-          Export to Altium downloads the whole sheet as an editable .SchDoc, including parts outside the view. It
-          includes generic symbols and wires. Check pin numbering, assign footprints and replace simulation-only devices
-          before laying out a PCB. Scope traces and probes stay in Circuit Lab.
+          Export to Altium downloads the whole sheet as an editable .SchDoc, including parts outside the view.
+          It includes generic symbols and wires. Check pin numbering, assign footprints and replace
+          simulation-only devices before laying out a PCB. Scope traces and probes stay in Circuit Lab.
         </p>
         <p>
-          Drag between terminals or click two dots. Connect multiple wires to the same dot to make a branch. Crossings
-          do not connect. Moving or rotating a component keeps wires attached. Click a wire to cut it.
+          Drag between terminals or click two dots. Connect multiple wires to the same dot to make a branch.
+          Crossings do not connect. Moving or rotating a component keeps wires attached. Click a wire to cut it.
+          Choose Net and click a pin or wire to highlight it. Show net on PCB follows that connection into the
+          layout.
         </p>
         <p>
-          Choose A or B above the drawing. V measures a wire or pin relative to the source return shown in the prompt.
-          ΔV subtracts the second point from the first. I measures current into a terminal or along a wire from its
-          first endpoint to its second. Select a part on the scope to return to ordinary component measurements. Click
-          the plot to pin a time, then click again to release it.
+          Choose A or B above the drawing. V measures a wire or pin relative to the source return shown in the
+          prompt. ΔV subtracts the second point from the first. I measures current into a terminal or along a
+          wire from its first endpoint to its second. Select a part on the scope to return to ordinary component
+          measurements. Click the plot to pin a time, then click again to release it.
         </p>
         <p>
-          Blocks inserts prewired groups with fresh component numbers. Connect the exposed terminals to your design.
-          Save your own sheet as a reusable block in this browser.
+          Blocks inserts prewired groups with fresh component numbers. Connect the exposed terminals to your
+          design. Save your own sheet as a reusable block in this browser.
         </p>
         <p>
-          Channels use the first two pins. BJTs report VCE, FETs report VDS and amplifiers report OUT relative to V−.
-          Current enters the first terminal. A full-wave bridge rectifier reports its DC output voltage and delivered
-          current. Power is the average of voltage times current. Hover to measure. Hold B saves a dashed trace at the
-          same time scale.
+          Channels use the first two pins. BJTs report VCE, FETs report VDS and amplifiers report OUT relative
+          to V−. Current enters the first terminal. A full-wave bridge rectifier reports its DC output voltage
+          and delivered current. Power is the average of voltage times current. Hover to measure. Hold B saves a
+          dashed trace at the same time scale.
         </p>
         <p>
-          Time follows the first AC source, then the switching clock, otherwise 50 Hz. Startup uses zero stored energy
-          unless you set an initial voltage or current. The default skips four cycles (20 with PWM), which may still
-          include settling.
+          Time follows the first AC source, then the switching clock, otherwise 50 Hz. Startup uses zero stored
+          energy unless you set an initial voltage or current. The default skips four cycles (20 with PWM),
+          which may still include settling.
         </p>
         <h3>Additional parameters</h3>
         <p>
-          Select a part and check Additional parameters. Choose a suggested part or open Tune &amp; compare to preview
-          your own values. The small diamond marks a detailed model on the schematic. Open Models to review the whole
-          circuit or export a CSV report.
+          Select a part and check Additional parameters. Choose a suggested part or open Tune &amp; compare to
+          preview your own values. The small diamond marks a detailed model on the schematic. Open Models to
+          review the whole circuit or export a CSV report.
         </p>
         <p>
-          Basic · same value keeps the main value and bypasses the extra settings on this part only. Specs highlights
-          parameter differences between two profiles. Part curve shows the device by itself. My presets keeps a reusable
-          copy in this browser. Before editing compares your preview with the circuit as you opened the editor. Apply
-          model commits your edit. Turning off the checkbox keeps the main value and stores the extra settings for
-          later.
+          Basic · same value keeps the main value and bypasses the extra settings on this part only. Specs
+          highlights parameter differences between two profiles. Part curve shows the device by itself. My
+          presets keeps a reusable copy in this browser. Before editing compares your preview with the circuit
+          as you opened the editor. Apply model commits your edit. Turning off the checkbox keeps the main value
+          and stores the extra settings for later.
         </p>
         <p>
-          Sheet marks published values under specific test conditions. Fit marks an estimate or a value derived from the
-          data. Equivalent circuits model the behavior of a larger setup. Ratings issue warnings only. The Altium export
-          includes reference metadata for unmodified parts and uses generic symbols.
+          Sheet marks published values under specific test conditions. Fit marks an estimate or a value derived
+          from the data. Equivalent circuits model the behavior of a larger setup. Ratings issue warnings only.
+          The Altium export includes reference metadata for unmodified parts and uses generic symbols.
         </p>
         <h3>Analysis views</h3>
         <p>
           Bode sweeps frequency between two selected pins. Monte Carlo varies component values across repeated
-          simulations. Thermal estimates heating from average loss. Faults persist until restored. The board uses
-          generic packages and the same nets as the schematic.
+          simulations. Thermal estimates heating from average loss. Faults persist until restored. Choose Design
+          PCB to place and route parts in PCB Design Lab. A selected model supplies its footprint. Sources use
+          connectors. Choose Schematic to return, then Update PCB to review changes with your placements intact.
         </p>
         <p>
-          Projects saves named copies, downloads JSON or creates a link containing a snapshot. Shared copies open
-          separately. Import SPICE previews a supported subset of netlists before loading.
+          Projects saves named copies, downloads JSON or creates a link containing a snapshot. Shared copies
+          open separately. Import SPICE previews a supported subset of netlists before loading.
         </p>
         <h3>Model limits</h3>
         <p>
-          For teaching only. By default the fixed-step solver uses ideal storage, piecewise-linear diodes, 0.05 Ω source
-          resistance, simplified switches and a resistive lamp. The TRIAC uses synchronized triggering or a
-          high-impedance gate above ±0.9 V. BJTs use a base junction and gain with saturation. FETs use a square-law
-          channel. Op-amps and comparators clip at their supply rails with no bandwidth or slew-rate limit. Only Zener
-          and TVS models have reverse breakdown. Additional parameters can add parasitics, bandwidth, holding current
-          and other effects. These simplified models omit automatic thermal feedback. Delays and fast edges may be
-          smaller than the time step. Do not use these plots to validate physical hardware.
+          For teaching only. By default the fixed-step solver uses ideal storage, piecewise-linear diodes, 0.05
+          Ω source resistance, simplified switches and a resistive lamp. The TRIAC uses synchronized triggering
+          or a high-impedance gate above ±0.9 V. BJTs use a base junction and gain with saturation. FETs use a
+          square-law channel. Op-amps and comparators clip at their supply rails with no bandwidth or slew-rate
+          limit. Only Zener and TVS models have reverse breakdown. Additional parameters can add parasitics,
+          bandwidth, holding current and other effects. These simplified models omit automatic thermal feedback.
+          Delays and fast edges may be smaller than the time step. Do not use these plots to validate physical
+          hardware.
         </p>
       </dialog>
     </main>

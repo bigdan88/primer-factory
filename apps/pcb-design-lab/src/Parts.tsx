@@ -30,7 +30,14 @@ export function PackageArt({ p }: { p: Part }) {
     return (
       <>
         {lead}
-        <rect x="-3.6" y="-1.5" width="7.2" height="3" rx=".72" fill={k === "r" ? "url(#resin)" : "url(#black)"} />
+        <rect
+          x="-3.6"
+          y="-1.5"
+          width="7.2"
+          height="3"
+          rx=".72"
+          fill={k === "r" ? "url(#resin)" : "url(#black)"}
+        />
         {k !== "r" ? (
           <path d="M2.15 -1.5V1.5" stroke="#e4d9b7" strokeWidth=".8" />
         ) : (
@@ -119,7 +126,16 @@ export function PackageArt({ p }: { p: Part }) {
   return (
     <>
       {lead}
-      <rect x="-4.9" y="-2.9" width="9.8" height="5.8" rx=".48" fill="url(#black)" stroke="#657987" strokeWidth=".14" />
+      <rect
+        x="-4.9"
+        y="-2.9"
+        width="9.8"
+        height="5.8"
+        rx=".48"
+        fill="url(#black)"
+        stroke="#657987"
+        strokeWidth=".14"
+      />
       <path d="M-4.8 -2.3h9.6" stroke="url(#steel)" strokeWidth="1" />
       <text
         fontSize="1.36"
@@ -133,7 +149,7 @@ export function PackageArt({ p }: { p: Part }) {
     </>
   );
 }
-export function Defs() {
+export function Defs({ spacing = 2 }: { spacing?: number }) {
   return (
     <defs>
       {Object.entries({
@@ -144,14 +160,34 @@ export function Defs() {
         gold: ["#f9d878", "#fff3bc", "#c88b3c"],
         solder: ["#145452", "#104448", "#113839"],
       }).map(([id, stops]) => (
-        <linearGradient key={id} id={id} x1="0" y1="0" x2={id === "steel" || id === "solder" ? ".47" : ".02"} y2="1">
+        <linearGradient
+          key={id}
+          id={id}
+          x1="0"
+          y1="0"
+          x2={id === "steel" || id === "solder" ? ".47" : ".02"}
+          y2="1"
+        >
           {stops.map((c, i) => (
             <stop key={i} offset={i / 2} stopColor={c} />
           ))}
         </linearGradient>
       ))}
-      <pattern id="lattice" width="2" height="2" patternUnits="userSpaceOnUse">
-        <circle cx=".2" cy=".2" r=".084" fill="#cdffe6" opacity=".36" />
+      <pattern
+        id="lattice"
+        x={-spacing / 2}
+        y={-spacing / 2}
+        width={spacing}
+        height={spacing}
+        patternUnits="userSpaceOnUse"
+      >
+        <circle
+          cx={spacing / 2}
+          cy={spacing / 2}
+          r={Math.min(0.09, spacing * 0.064)}
+          fill="#cdffe6"
+          opacity=".36"
+        />
       </pattern>
       <pattern id="mesh" width="10" height="10" patternUnits="userSpaceOnUse">
         <path d="M0 10V0H10" stroke="#e4ffe6" opacity=".09" fill="none" strokeWidth=".08" />

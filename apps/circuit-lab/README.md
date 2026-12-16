@@ -2,6 +2,16 @@
 
 Run `npm run dev -w apps/circuit-lab` at the repo root. Select a starting example or Blank sheet. Click or drag parts onto the grid and connect dots by dragging or clicking pairs. Reuse a dot to make a branch. Crossings are unconnected. Click a wire to cut it. Select a part to change its value, press R to rotate, or Delete to remove. The browser remembers the current circuit. The Power Supplies links get separate saved workspaces.
 
+## From simulation to layout
+
+1. In **Explore → PCB projects**, try **MOSFET switch**. These four examples have selected models enabled. On your own schematic, check **Additional parameters** on a component and choose a part number. The preview shows the nominal package, land pattern and pad functions.
+2. Use the scope to test the circuit. Then choose **Design PCB** in the main toolbar to open [PCB Design Lab](../pcb-design-lab/README.md) with the same parts, values, models and nets. Board coordinates and rotations are independent of the symbol positions. This works in the gallery, the standalone Circuit Lab dev server and the offline copy.
+3. Drag components, use **Auto-route** or draw copper by clicking pads, and inspect **3D board**. Click a pad in the inspector to see that net. **Plot voltage on B** measures it relative to the simulation reference. This uses the electrical model of the schematic and excludes board parasitics.
+4. Select M1 and choose **Edit model**. Compare the IRLZ44N and 2N7000TA, then **Review PCB change**. Preview the three affected traces, optionally try to reroute them, and update the schematic and board together. **Undo update** restores the earlier state before further layout edits.
+5. Choose **Schematic** to return. **Open PCB** continues the saved layout. If you change a part, wire, ground or net label, **Update PCB** compares the two documents first. Cancel leaves the saved PCB intact. Moving symbols and switching probes leave the copper alone.
+
+Use **Net**, then click a wire or terminal, or Shift-click a wire in normal mode. **Show net on PCB** follows all connected pads and traces. From the PCB, the small schematic also works as a navigator. Click a symbol or wire to select it, or expand the diagram first.
+
 ## Find and compare parts
 
 Choose **Parts** and type a name or filter by family. Click a device or drag it onto the sheet. Use **Swap type** to keep all the wires and change to another diode, BJT, FET or amplifier in the same family. The replacement starts at its default value. **Reverse polarity** exchanges a diode’s terminals while keeping the wire endpoints on the grid. **Rotate** turns a part with its connections attached.
@@ -14,7 +24,7 @@ Choose **Parts** and type a name or filter by family. Click a device or drag it 
 
 ## Offline examples
 
-After `npm run offline` from the repository root, use Node 24 to run `node apps/circuit-lab/offline-examples.mjs`. Open `dist/Primer Suite/Circuit Lab examples/index.html`. The capacitor, MOSFET and LED exercises each include an editable project, a CSV report and a link that opens a separate copy with detailed models already checked. The normal gallery examples keep their original basic settings.
+With Node 24, run `npm run offline` at the repository root. Open `dist/Primer Suite/Circuit Lab examples/index.html`. Each card has an editable simulation and a routed board. Project and board JSON files, a model report and a parts CSV are included. The ordinary lessons keep their original model settings.
 
 ## Try a real component profile
 
@@ -59,7 +69,9 @@ Temperature is a fixed electrical input with a 25 °C reference. Thermal analysi
 
 ## Projects and netlists
 
-**Projects** saves named copies in this browser and reads and writes versioned `.circuit.json` files. The project contains the schematic, probes, individual component models and tolerances, package settings and active faults. Analysis results and run controls are temporary. Use CSV for numerical results. Sharing encodes the project in the link fragment. Anyone with the link can read it. Shared links leave the normal autosaved workspace untouched. For offline use or long links, send the project file instead.
+**Projects** saves named copies in this browser. A downloaded `.circuit.json` contains the schematic, probes, models, tolerances, thermal settings, active faults and any linked PCB snapshot. The saved board can lag pending schematic edits until you choose **Update PCB**. **Files → Save layout** creates a `.pcb.json` with the matching schematic. Either editor can open either file. The **Linked PCB layouts** list resumes local work. A downloaded file opens as an independent project.
+
+**Copy link** shares a schematic snapshot in the URL fragment, including model settings and probes. Check **Include PCB in link** to share the components, placements, traces and vias as well. Anyone with the link can open an independent copy. Use a project file for offline sharing and for long links. Analysis results and run controls are temporary. Export CSV for numerical results.
 
 **Import SPICE** takes pasted text or a local netlist. Use node 0 for the reference. Begin a title with `*` or `.title` to disambiguate it from a part. Preview shows model substitutions and skipped directives before replacing the sheet. Imported node names are attached to a pin on each net.
 
@@ -80,11 +92,13 @@ The reader implements a subset of [ngspice netlist syntax](https://ngspice.sourc
 - **Monte Carlo** runs 2 to 2,000 trials in a local worker. Uniform draws span the tolerance interval. Normal draws use a standard deviation of one third of that interval’s half-width and reject samples beyond three standard deviations. Each part varies independently, subject to its model limits. The seed reproduces the draws. Failed runs are counted separately. Yield is the share of valid results between inclusive limits. Correlations measure linear association with the selected output.
 - **Thermal** uses average loss over the current scope window. With ambient temperature A, loss P, thermal resistance θ and heat capacity C, each package follows T(t) = A + Pθ(1 − exp(−t/(θC))). The defaults are illustrative. For basic inductors and capacitors the resistance only affects the heat estimate. When additional parameters are enabled, editing ESR or DCR also changes the simulated circuit. The model omits coupling and electrical feedback.
 - **Faults** makes an open 1 GΩ or a short 1 mΩ. A full-wave bridge rectifier short connects its DC output pins. Source faults remove the internal drive. Restore individual devices or clear all faults. Faults persist when changing views.
-- **3D PCB** generates generic through-hole packages and routes both layers from terminal connectivity. Click a part, orbit, inspect copper, download a parts list or show heating. Red dashed paths identify unrouted connections. A flat routing view is available without WebGL 2. This is a conceptual board without manufacturing checks or real footprint assignments.
+- **3D PCB** shows the linked board with its actual placement, copper and vias. Before the first layout it suggests a routed preview. Pending schematic changes produce a preview without overwriting the board. Orbit, inspect copper, download the parts list or show heating. Red dashed paths indicate open connections. A flat view is available without WebGL 2.
 
-## Continue with layout
+## Footprints and models
 
-In the bundled gallery, select **3D PCB** and then **Open in PCB Design Lab**. The [layout editor](../pcb-design-lab/README.md) opens the schematic with unrouted footprints. Move components, route traces and add vias there. For separate installations, download a Circuit Lab project and open it in PCB Design Lab using **Files**.
+The [package table](src/footprints.ts) maps schematic terminals to physical lands, including different lead orders on similar transistors and extra pins on op-amp packages. Generic parts get suggested footprints. External sources, batteries, lamps and two-terminal equivalents get connection points. For example, selecting a transformer model brings its secondary terminals to the board. It does not add a transformer or its primary circuit.
+
+Use **BOM** to check edited models, connectors, package choices and unused functions. Only active, unmodified on-board selections with no simulated faults populate the manufacturer part number column. The lab uses nominal teaching geometry. Verify the manufacturer drawing, exact suffix, lead forming, land pattern, unused pins and fabrication rules separately.
 
 ## Working on a large sheet
 
@@ -94,7 +108,7 @@ Drag empty grid space to pan. Scroll or pinch to zoom around the pointer from 10
 
 Select **Export to Altium** to download the entire circuit as a binary `.SchDoc`. Open it directly in Altium Designer. The sheet includes generic components with editable designators, values, electrical pins, wires and junctions. It also includes frequency as a parameter for AC, pulse and PWM parts. Active, unmodified part references without faults can supply manufacturer and part number fields. Edited, equivalent and hypothetical models carry a reference or teaching label only. Verify package, footprint and pin order separately. If the router cannot draw a clear connection, matching net labels join the wire stubs. Separate any coincident pins on different nets before exporting.
 
-Pin 1 corresponds to terminal .0, pin 2 to .1 and so on. Full-wave bridge rectifiers use AC1, AC2, + and −. TRIACs use MT2, MT1 and G. BJTs use C, E, B. FETs use D, S, G. Op-amps and comparators use OUT, V−, IN+, IN−, V+. Replace teaching models such as the clocked switch with appropriate circuitry, verify pin mappings, and assign real parts and footprints before PCB layout. Scope channels, probes, waveforms and simulator models stay in Circuit Lab.
+For selected profiles the symbol uses the first assigned physical pad for each simulated terminal. **Lab Package** and **Lab Pad Map** record the package and additional pin functions. Generic symbols keep the original sequential numbering. Source pin order in the simulator can differ from the physical package. Check the polarity, package suffix and any unused channels when assigning library parts in Altium. The export contains a schematic only. Board routing, probes, simulator behavior and manufacturing data are excluded.
 
 The writer uses the [binary schematic record format](https://dev-docs.kicad.org/en/import-formats/altium/index.html) and aligns wires with [Altium electrical pin ends](https://www.altium.com/documentation/altium-designer/components-libraries/creating-schematic-symbol). Tests read the result with Board Lab and independently reconstruct connectivity from the file.
 
@@ -113,4 +127,4 @@ Each step solves a conductance matrix with Norton source equivalents, backward E
 
 The following settings apply by default to imported and hand-wired circuits. Voltage sources have 0.05 Ω internal resistance. The silicon rectifier and Schottky use a fixed drop with 0.1 Ω series resistance. Amplifiers have a 2 Ω output resistance, ideal inputs, instantaneous gain and rail clipping. The Bode plot linearizes at the selected sample. The lamp is resistive. Switches have 0.02 Ω on resistance. The basic TRIAC has 0.05 Ω on resistance. External gate firing uses an absolute 0.9 V threshold with no gate current. Additional parameters can add the effects described above. Only the Zener and TVS models include reverse breakdown. These models omit reverse recovery, distributed interconnect, automatic temperature feedback, damage and many bias-dependent effects. Features faster than a time step may be lost. Use the simulator for qualitative learning. Manufacturer SPICE models, physical measurements and engineering validation remain necessary for real designs.
 
-Run `npm test -w apps/circuit-lab` with Node 24 for numerical checks. After `npm run offline`, run `node apps/circuit-lab/tests/models.browser.mjs` with Chrome and Playwright available for an offline regression test.
+Run `npm test -w apps/circuit-lab` with Node 24 for numerical checks. After `npm run offline`, run `node apps/circuit-lab/tests/models.browser.mjs` and `node apps/circuit-lab/tests/pcb.browser.mjs` with Chrome and Playwright available. The PCB test also accepts a gallery root URL to check linked tabs over HTTP.

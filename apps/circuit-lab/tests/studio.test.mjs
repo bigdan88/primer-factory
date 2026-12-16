@@ -20,7 +20,14 @@ test("all examples and mixed-language projects round-trip through JSON and links
   }
   const d = circuit("Full-wave power supply");
   d.name = "π · 供電 / ΔV";
-  Object.assign(d.parts[2], { fault: "open", theta: 23, tolerance: 13, heatCapacity: 2, lossR: 0.24, tempLimit: 72 });
+  Object.assign(d.parts[2], {
+    fault: "open",
+    theta: 23,
+    tolerance: 13,
+    heatCapacity: 2,
+    lossR: 0.24,
+    tempLimit: 72,
+  });
   d.probes = { input: { kind: "ΔV", a: "C1.0", b: "C1.1" } };
   assert.deepEqual(decodeShare(encodeShare(d)), d);
 });
@@ -164,13 +171,22 @@ test("every starter PCB routes all terminals and keeps distinct nets isolated", 
       edges.get(b).add(a);
     }
     const pinKey = new Map();
-    for (const { key, x, y, net } of b.pads) {
+    for (const { key, x, y, net, drill } of b.pads) {
+      const a = [x, y, 0].join(),
+        z = [x, y, 1].join();
+      register(a, net);
+      if (drill !== 0) {
+        register(z, net);
+        join(a, z);
+      }
+      pinKey.set(key, a);
+    }
+    for (const { x, y, net } of b.vias ?? []) {
       const a = [x, y, 0].join(),
         z = [x, y, 1].join();
       register(a, net);
       register(z, net);
       join(a, z);
-      pinKey.set(key, a);
     }
     for (const { points, layer, net } of b.tracks) {
       let last;

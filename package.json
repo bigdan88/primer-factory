@@ -8,7 +8,7 @@
     "apps/*"
   ],
   "scripts": {
-    "offline": "npm run build -w apps/primer-hub && node apps/primer-hub/portable.mjs",
+    "offline": "npm run build -w apps/primer-hub && node apps/primer-hub/portable.mjs && node --experimental-strip-types apps/circuit-lab/offline-examples.mjs",
     "dev": "npm run dev -w apps/learn-arduino",
     "build": "npm run build --workspaces --if-present",
     "typecheck": "tsc -p packages/kit --noEmit && npm run typecheck --workspaces --if-present",

@@ -1,9 +1,10 @@
 import { isAmp } from "../../circuit-lab/src/model.ts";
 import { type Design, type Part, library, part, pinNames } from "../../circuit-lab/src/model.ts";
-import { network } from "../../circuit-lab/src/network.ts";
-import { footprint, layout, type Layout, type Pad } from "../../circuit-lab/src/pcb.ts";
+import { network, netName } from "../../circuit-lab/src/network.ts";
+import { extent, fitted } from "../../circuit-lab/src/footprints.ts";
+import { footprint, packageSite, mm, type Layout, type Pad } from "../../circuit-lab/src/lands.ts";
 export type XY = [number, number];
-export type Position = { x: number; y: number; rot: number };
+export type Position = { x: number; y: number; rot: number; locked?: true };
 export type Layer = 0 | 1;
 export type Leg = { layer: Layer; points: XY[] };
 export type Route = { from: string; to: string; width: number; legs: Leg[] };
@@ -16,15 +17,19 @@ export type Board = {
   gap: number;
   foil: number;
   task: string;
+  // Retain exact hole positions for the original five lessons and v1 layouts.
+  legacy?: true;
 };
 export type Issue = { title: string; detail: string; route?: number; part?: string; at: XY };
 export type Link = { net: number; from: Pad; to: Pad };
 export const pt = (p: { x: number; y: number }): XY => [p.x, p.y];
 export const distance = ([x, y]: XY, [u, v]: XY) => Math.hypot(x - u, y - v);
 export const equal = (a: XY, b: XY) => a[0] === b[0] && a[1] === b[1];
-export const terminal = (key: string) => {
+export const terminal = (key: string, g?: Geo) => {
+  const pad = g?.byKey.get(key);
+  if (pad?.number) return key.split(".")[0] + "." + pad.number;
   const [id, i] = key.split(".");
-  return id + "." + (+i + 1);
+  return id + "." + (+i.split(":")[0] + 1);
 };
 export function bend(a: XY, b: XY, flip: boolean): XY[] {
   const [x, y] = a,
@@ -35,22 +40,56 @@ export function bend(a: XY, b: XY, flip: boolean): XY[] {
   if (!n || Math.abs(dx) === Math.abs(dy)) return [b];
   const u = Math.sign(dx) * n,
     v = Math.sign(dy) * n;
-  return [flip ? [b[0] - u, b[1] - v] : [x + u, y + v], b];
+  const corner: XY = flip ? [mm(b[0] - u), mm(b[1] - v)] : [mm(x + u), mm(y + v)];
+  return equal(corner, b) || equal(corner, a) ? [b] : [corner, b];
 }
 export const length = (r: Route) =>
   r.legs.reduce((sum, l) => sum + l.points.slice(1).reduce((s, p, i) => s + distance(l.points[i], p), 0), 0);
 export const resistance = (len: number, width: number, foil: number) => (0.01724 * len) / (width * foil);
 export function base(d: Design): Board {
   if (!d.parts.length) throw Error("Add at least one part in Circuit Lab first.");
-  const original = layout(d);
-  const positions = d.parts.map((p) => {
-    const site = original.sites.find((s) => s.p.id === p.id)!;
-    return { x: site.x + 3, y: site.y + 3, rot: p.rot };
-  });
+  // Read the drawing left-to-right within rows, sizing the shelves from the
+  // fitted courtyards. Large cement resistors and bridges must fit on day one.
+  let cols = d.parts.length <= 4 ? d.parts.length : Math.ceil(Math.sqrt(d.parts.length * 1.7));
+  const ordered = d.parts
+    .map((p, index) => ({ p, index, ...extent(fitted(p).pattern, p.rot) }))
+    .sort((a, b) => a.p.y - b.p.y || a.p.x - b.p.x);
+  const cellWidth = (r: { w: number }) => Math.max(14, Math.ceil(2 * r.w) + 6);
+  while (
+    cols > 1 &&
+    ordered.some(
+      (_, i) => i % cols === 0 && ordered.slice(i, i + cols).reduce((sum, r) => sum + cellWidth(r), 14) > 300,
+    )
+  )
+    cols--;
+  const positions: Position[] = [];
+  let height = 7,
+    width = 32;
+  for (let start = 0; start < ordered.length; start += cols) {
+    const row = ordered.slice(start, start + cols).sort((a, b) => a.p.x - b.p.x);
+    const h = Math.max(ordered.length <= cols ? 21 : 14, ...row.map((r) => Math.ceil(2 * r.h) + 7));
+    const widths = row.map(cellWidth);
+    const span = widths.reduce((a, b) => a + b, 0);
+    width = Math.max(width, span + 14);
+    let x = 0;
+    row.forEach(({ index, p }, i) => {
+      positions[index] = {
+        x: Math.round(x + widths[i] / 2 - span / 2),
+        y: height + Math.round(h / 2),
+        rot: p.rot,
+      };
+      x += widths[i];
+    });
+    height += h;
+  }
+  for (const q of positions) q.x += Math.round(width / 2);
+  // A half-turn keeps every courtyard fixed. Face matching terminals toward
+  // each other, for example AC input → bridge → capacitor → load.
+  faceNets(d, positions);
   return {
     design: d,
-    width: original.width + 6,
-    height: original.height + 6,
+    width,
+    height: height + 7,
     positions,
     routes: [],
     gap: 0.3,
@@ -58,6 +97,65 @@ export function base(d: Design): Board {
     task: "Free layout",
   };
 }
+function faceNets(d: Design, positions: Position[]) {
+  if (!d.wires.length) return;
+  const { node } = network(d);
+  const flipped = positions.map(() => 0);
+  const pads = new Map<string, { index: number; choices: XY[] }>();
+  d.parts.forEach((p, index) => {
+    const q = positions[index];
+    for (const a of packageSite({ ...p, rot: q.rot }, q.x, q.y, node).pads)
+      pads.set(a.key, { index, choices: [pt(a), [2 * q.x - a.x, 2 * q.y - a.y]] });
+  });
+  const edges = d.wires.map(([a, b]) => ({ a: pads.get(a)!, b: pads.get(b)!, net: node.get(a)! }));
+  // Penalize crossing airwires on small boards. Longer nets that share a
+  // terminal or net can merge in copper, so don't count them as crossings.
+  const cost = () => {
+    let total = 0;
+    for (let i = 0; i < edges.length; i++) {
+      const { a, b, net } = edges[i];
+      const u = a.choices[flipped[a.index]],
+        v = b.choices[flipped[b.index]];
+      total += distance(u, v);
+      if (edges.length > 48) continue;
+      for (let j = 0; j < i; j++) {
+        const { a: c, b: e, net: other } = edges[j];
+        if (net === other) continue;
+        const x = c.choices[flipped[c.index]],
+          y = e.choices[flipped[e.index]];
+        if (sign(u, v, x) * sign(u, v, y) < 0 && sign(x, y, u) * sign(x, y, v) < 0) total += 6;
+      }
+    }
+    return total;
+  };
+  let best = cost(),
+    choice = [...flipped];
+  if (positions.length <= 9 && edges.length <= 36) {
+    // Flipping a whole chain together can remove a pair of crossings even
+    // when every single part is already at a local minimum.
+    for (let mask = 1; mask < 1 << flipped.length; mask++) {
+      for (let i = 0; i < flipped.length; i++) flipped[i] = (mask >> i) & 1;
+      const score = cost();
+      if (score + 0.02 < best) {
+        best = score;
+        choice = [...flipped];
+      }
+    }
+  } else {
+    for (let pass = 0; pass < 2; pass++)
+      for (let i = 0; i < flipped.length; i++) {
+        flipped[i] ^= 1;
+        const score = cost();
+        if (score + 0.02 < best) best = score;
+        else flipped[i] ^= 1;
+      }
+    choice = flipped;
+  }
+  positions.forEach((q, i) => {
+    if (choice[i]) q.rot = (q.rot + 2) % 4;
+  });
+}
+
 export function lessonBase() {
   const d = structuredClone(library.find((x) => x.name === "Buck converter")!);
   d.name = "Buck supply · 12 V";
@@ -73,16 +171,28 @@ export function lessonBase() {
     C1: { x: 54, y: 31, rot: 1 },
     R1: { x: 69, y: 25, rot: 1 },
   };
-  return { ...base(d), width: 79, height: 48, positions: d.parts.map((p) => positions[p.id]) };
+  return {
+    ...base(d),
+    legacy: true as const,
+    width: 79,
+    height: 48,
+    positions: d.parts.map((p) => positions[p.id]),
+  };
 }
 export function geometry(b: Board) {
   const { node, nets, labels } = network(b.design);
   const sites = b.design.parts.map((p, i) => {
     const q = b.positions[i];
-    return footprint({ ...p, rot: q.rot }, q.x, q.y, node);
+    return (b.legacy ? footprint : packageSite)({ ...p, rot: q.rot }, q.x, q.y, node);
   });
   const pads = sites.flatMap((s) => s.pads),
     byKey = new Map(pads.map((p) => [p.key, p]));
+  for (const pad of pads)
+    if (pad.common) {
+      nets[pad.net].push(pad.key);
+      node.set(pad.key, pad.net);
+    }
+  const spares = sites.flatMap((s) => s.spares ?? []);
   const { width: w, height: h } = b;
   const holes: XY[] = [
     [4, 4],
@@ -90,8 +200,8 @@ export function geometry(b: Board) {
     [w - 4, h - 4],
     [4, h - 4],
   ];
-  const names = nets.map((_, i) => labels[i] || (i === 0 ? "REF" : "N" + String(i).padStart(2, "0")));
-  return { sites, pads, nets, holes, byKey, names, node };
+  const names = nets.map((_, i) => netName(labels, i));
+  return { sites, pads, spares, nets, holes, byKey, names, node };
 }
 export type Geo = ReturnType<typeof geometry>;
 export const vias = (r: Route) => r.legs.slice(1).map((l) => l.points[0]);
@@ -108,15 +218,15 @@ export function visual(b: Board, g: Geo, missed: Link[]): Layout {
     vias: b.routes.flatMap((r) => vias(r).map(([x, y]) => ({ x, y, net: g.node.get(r.from)! }))),
   };
 }
-export function move(b: Board, id: string, q: Position): Board {
+export function move(b: Board, id: string, q: Position, step = 1): Board {
   const i = b.design.parts.findIndex((p) => p.id === id),
     old = b.positions[i];
   const next = {
-    x: Math.max(0, Math.min(b.width, Math.round(q.x))),
-    y: Math.max(0, Math.min(b.height, Math.round(q.y))),
+    x: Math.max(0, Math.min(b.width, mm(Math.round(q.x / step) * step))),
+    y: Math.max(0, Math.min(b.height, mm(Math.round(q.y / step) * step))),
     rot: q.rot,
   };
-  if (!old || (old.x === next.x && old.y === next.y && old.rot === next.rot)) return b;
+  if (!old || old.locked || (old.x === next.x && old.y === next.y && old.rot === next.rot)) return b;
   return {
     ...b,
     positions: b.positions.map((v, k) => (k === i ? next : v)),
@@ -124,8 +234,53 @@ export function move(b: Board, id: string, q: Position): Board {
   };
 }
 export type Shape = { a: XY; b: XY; r: number; net: number; layer: number; route?: number; key?: string };
+// An SMD land is a rectangle. Traces are swept circles (capsules). Use
+// the actual rectangle for distance tests, including its four corners.
+export type CopperShape = Shape & { rect?: [number, number] };
+function landShape(p: Pad): CopperShape {
+  const surface = p.drill === 0;
+  return {
+    a: pt(p),
+    b: pt(p),
+    r: surface ? 0 : (p.w ?? 2) / 2,
+    net: p.net,
+    layer: surface ? 0 : -1,
+    key: p.key,
+    ...(surface ? { rect: [p.w! / 2, p.h! / 2] as XY } : {}),
+  };
+}
+function rectGap(c: XY, half: XY, a: XY, b: XY) {
+  const [x, y] = c,
+    [w, h] = half;
+  const u: XY = [x - w, y - h],
+    v: XY = [x + w, y + h];
+  if (
+    (a[0] >= u[0] && a[0] <= v[0] && a[1] >= u[1] && a[1] <= v[1]) ||
+    (b[0] >= u[0] && b[0] <= v[0] && b[1] >= u[1] && b[1] <= v[1])
+  )
+    return 0;
+  const q: XY = [u[0], v[1]],
+    r: XY = [v[0], u[1]];
+  return Math.min(gap(u, q, a, b), gap(q, v, a, b), gap(v, r, a, b), gap(r, u, a, b));
+}
+export function copperGap(s: CopperShape, t: CopperShape) {
+  if (s.rect && t.rect)
+    return Math.hypot(
+      Math.max(0, Math.abs(s.a[0] - t.a[0]) - s.rect[0] - t.rect[0]),
+      Math.max(0, Math.abs(s.a[1] - t.a[1]) - s.rect[1] - t.rect[1]),
+    );
+  return (
+    (s.rect
+      ? rectGap(s.a, s.rect, t.a, t.b)
+      : t.rect
+        ? rectGap(t.a, t.rect, s.a, s.b)
+        : gap(s.a, s.b, t.a, t.b)) -
+    s.r -
+    t.r
+  );
+}
 export function shapes(b: Board, g: Geo) {
-  const all: Shape[] = g.pads.map((p) => ({ a: pt(p), b: pt(p), r: 1, net: p.net, layer: -1, key: p.key }));
+  const all = [...g.pads, ...g.spares].map(landShape);
   b.routes.forEach((r, route) => {
     const net = g.node.get(r.from)!;
     for (const via of vias(r)) all.push({ a: via, b: via, net, r: 0.68, layer: -1, route });
@@ -159,13 +314,16 @@ export function check(b: Board, g = geometry(b)) {
     if (!seen.has(code)) issues.push(problem);
     seen.add(code);
   }
-  const boxes = g.sites.map(({ p, x, y }) => {
+  const boxes = g.sites.map(({ p, x, y, fit }) => {
     const [a, z] = body(p),
-      w = p.rot % 2 ? z : a,
-      h = p.rot % 2 ? a : z;
+      { w, h } = fit ? extent(fit.pattern, p.rot) : { w: p.rot % 2 ? z : a, h: p.rot % 2 ? a : z };
     const focus = { part: p.id, at: [x, y] as XY };
     if (x < w || b.width - x < w || y < h || b.height - y < h)
-      flag("body" + p.id, { ...focus, title: p.id + " off board", detail: "Move the footprint inside the outline." });
+      flag("body" + p.id, {
+        ...focus,
+        title: p.id + " off board",
+        detail: "Move the footprint inside the outline.",
+      });
     for (const [u, v] of g.holes)
       if (Math.hypot(Math.max(0, Math.abs(x - u) - w), Math.max(0, Math.abs(y - v) - h)) < 2)
         flag("hole" + p.id, {
@@ -194,17 +352,26 @@ export function check(b: Board, g = geometry(b)) {
     return i;
   }
   const id = (s: Shape) => s.key ?? "#" + s.route;
+  const keys = new Map(g.pads.map((p, i) => [p.key, i]));
+  for (const pad of g.pads) if (pad.common) parent[keys.get(pad.key)!] = keys.get(pad.common)!;
+  const netName = (s: Shape) => g.names[s.net] ?? "Unused " + s.key?.replace(".~", ".");
   all.forEach((s, i) => {
     const focus = { route: s.route, part: s.key?.split(".")[0], at: s.a };
-    const label = g.names[s.net];
-    if ([s.a, s.b].some(([x, y]) => Math.min(x, y, b.width - x, b.height - y) < s.r + 0.5))
+    const label = netName(s);
+    if (
+      [s.a, s.b].some(
+        ([x, y]) =>
+          Math.min(x, b.width - x) < (s.rect?.[0] ?? s.r) + 0.5 ||
+          Math.min(y, b.height - y) < (s.rect?.[1] ?? s.r) + 0.5,
+      )
+    )
       flag("edge" + id(s), {
         ...focus,
         title: label + " near edge",
         detail: "Leave at least 0.5 mm between copper and board edge.",
       });
     for (const hole of g.holes)
-      if (pointGap(hole, s.a, s.b) < 2.5 + s.r)
+      if ((s.rect ? rectGap(s.a, s.rect, hole, hole) : pointGap(hole, s.a, s.b)) < 2.5 + s.r)
         flag("hole" + id(s), {
           ...focus,
           title: label + " near mounting hole",
@@ -217,8 +384,8 @@ export function check(b: Board, g = geometry(b)) {
         parent[root(i)] = root(j);
         continue;
       }
-      const dist = gap(s.a, s.b, t.a, t.b) - s.r - t.r;
-      if (s.net === t.net) {
+      const dist = copperGap(s, t);
+      if (s.net === t.net && s.net >= 0) {
         if (dist <= 0) parent[root(i)] = root(j);
         continue;
       }
@@ -234,7 +401,7 @@ export function check(b: Board, g = geometry(b)) {
       flag((short ? "short" : "gap") + id(s) + ":" + id(t), {
         ...focus,
         at,
-        title: (short ? "Short" : "Clearance") + " · " + label + " / " + g.names[t.net],
+        title: (short ? "Short" : "Clearance") + " · " + label + " / " + netName(t),
         detail: short
           ? "Different nets touch on the same layer. Move the route or use the other layer."
           : dist.toFixed(2) + " mm apart. This board requires " + b.gap.toFixed(2) + " mm.",
@@ -243,7 +410,6 @@ export function check(b: Board, g = geometry(b)) {
   });
   // A minimum spanning forest of the still separate pad groups gives the airwires.
   const missing: Link[] = [];
-  const keys = new Map(g.pads.map((p, i) => [p.key, i]));
   g.nets.forEach((net, n) => {
     const candidates = net
       .flatMap((a, i) =>
@@ -265,7 +431,7 @@ export function check(b: Board, g = geometry(b)) {
   return {
     issues,
     missing,
-    total: g.pads.length - g.nets.length,
+    total: g.pads.filter((p) => !p.common).length - g.nets.length,
     mm: b.routes.reduce((sum, t) => sum + length(t), 0),
     viaCount: b.routes.reduce((s, t) => s + t.legs.length - 1, 0),
   };
@@ -274,5 +440,5 @@ export type Report = ReturnType<typeof check>;
 export function pinLabel(key: string, d: Design) {
   const [id, i] = key.split(".");
   const p = d.parts.find((p) => p.id === id)!;
-  return id + " · " + pinNames(p.k)[+i];
+  return id + " · " + pinNames(p.k)[+i.split(":")[0]];
 }

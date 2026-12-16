@@ -4,6 +4,7 @@ import { caption, devices } from "../../circuit-lab/src/model";
 import { visual, check, type Board, terminal, length, resistance, move, pinLabel, type Link } from "./board";
 import { tasks, loop, originalLoop, outputRoute, drop, complete, routeOne, example } from "./routing";
 import type { Props, Selection } from "./Editor";
+import { Identification, Signal } from "./Navigator";
 
 export function Assembly({ b, g, report, sel, select }: Props) {
   const el = useRef<HTMLDivElement>(null),
@@ -75,7 +76,8 @@ export function Guide({
     area = index === 1 ? loop(g)?.area : undefined;
   const loss = drop(b);
   const cross = b.routes.some((r) => r.legs.length > 1 && [r.from, r.to].includes("R1.0"));
-  const goal = index === 1 ? area !== undefined && area <= 325 : index === 3 ? loss <= 20 : index === 4 ? cross : true;
+  const goal =
+    index === 1 ? area !== undefined && area <= 325 : index === 3 ? loss <= 20 : index === 4 ? cross : true;
   const solved = !report.issues.length && !report.missing.length && goal;
   const link = report.missing[0],
     route = outputRoute(b),
@@ -177,7 +179,7 @@ export function Guide({
               show3d(false);
             }}
           >
-            {terminal(link.from.key)} → {terminal(link.to.key)}　·　{g.names[link.net]}
+            {terminal(link.from.key, g)} → {terminal(link.to.key, g)}　·　{g.names[link.net]}
           </button>
           <p>Click one pad, then the other. Click empty space along the way to add a bend.</p>
         </>
@@ -239,16 +241,49 @@ export function Nets({ b, g, report, select, sel }: Props) {
   );
 }
 
-export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Props & { editing: boolean }) {
+export function Inspect({
+  b,
+  g,
+  sel,
+  select,
+  commit,
+  report,
+  hint,
+  editing,
+  back,
+  result,
+  locate,
+  position,
+  plot,
+}: Props & { editing: boolean; locate?: (id: string) => void }) {
   const i = sel.route ?? -1,
     r = b.routes[i],
     s = g.sites.find((s) => s.p.id === sel.id),
     p = s?.p,
     n = sel.net;
   const [current, amp] = useState(2);
+  const idx = b.design.parts.findIndex((o) => o.id === p?.id),
+    where = b.positions[idx];
   const update = (data: Partial<typeof r>) =>
     commit({ ...b, routes: b.routes.map((t) => (t === r ? { ...t, ...data } : t)) }, sel);
   const res = r ? resistance(length(r), r.width, b.foil) : 0;
+  const inspectNet = (pin: string) => (
+    <>
+      <Signal r={result} pin={pin} />
+      {plot && (
+        <button
+          className="probe-scope"
+          onClick={() => plot(pin)}
+          title="Measure this net relative to the schematic reference on Circuit Lab channel B"
+        >
+          <svg viewBox="0 0 22 18" width="18" height="15" stroke="currentColor" strokeWidth="1.7" fill="none">
+            <path d="M1 9h5l3-7 4 14 3-7h5" strokeLinejoin="round" />
+          </svg>
+          Plot voltage on B
+        </button>
+      )}
+    </>
+  );
   return (
     <section className="panel inspect">
       <div className="between">
@@ -262,8 +297,14 @@ export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Pr
       {r ? (
         <>
           <div className="readout">
-            {g.names[g.node.get(r.from)!]}　{terminal(r.from)} → {terminal(r.to)}
+            {g.names[g.node.get(r.from)!]}　{terminal(r.from, g)} → {terminal(r.to, g)}
           </div>
+          {back && (
+            <button className="pcb-link" onClick={() => back(undefined, r.from.split(":")[0])}>
+              Show net on schematic →
+            </button>
+          )}
+          {inspectNet(r.from.split(":")[0])}
           <div className="between">
             <span>{length(r).toFixed(2)} mm</span>
             <span>
@@ -307,10 +348,21 @@ export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Pr
           </div>
           <p>At 20 °C with {b.foil} µm copper. Excludes via barrels, contacts and parallel paths.</p>
           <div className="inline">
-            <button onClick={() => update({ legs: r.legs.map((l) => ({ ...l, layer: l.layer === 1 ? 0 : 1 })) })}>
+            <button
+              disabled={g.byKey.get(r.from)?.drill === 0 || g.byKey.get(r.to)?.drill === 0}
+              title={
+                g.byKey.get(r.from)?.drill === 0 || g.byKey.get(r.to)?.drill === 0
+                  ? "Surface pads require top copper. Use a via to continue on the bottom."
+                  : "Move this trace to the opposite face"
+              }
+              onClick={() => update({ legs: r.legs.map((l) => ({ ...l, layer: l.layer === 1 ? 0 : 1 })) })}
+            >
               Swap layer
             </button>
-            <button className="danger" onClick={() => commit({ ...b, routes: b.routes.filter((q) => q !== r) }, {})}>
+            <button
+              className="danger"
+              onClick={() => commit({ ...b, routes: b.routes.filter((q) => q !== r) }, {})}
+            >
               Erase trace
             </button>
           </div>
@@ -326,19 +378,107 @@ export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Pr
               {s.x}, {s.y} mm
             </span>
           </div>
+          <Identification site={s} back={back} locate={locate ? () => locate(p.id) : undefined} />
+          {s.fit && editing && (
+            <div className="pos-fields">
+              {(["x", "y"] as const).map((axis) => (
+                <label key={axis}>
+                  {axis.toUpperCase()}
+                  <input
+                    key={p.id + where[axis]}
+                    aria-label={p.id + " " + axis.toUpperCase() + " position (mm)"}
+                    defaultValue={where[axis]}
+                    type="number"
+                    step=".1"
+                    min="0"
+                    max={axis === "x" ? b.width : b.height}
+                    disabled={!!where.locked}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.currentTarget.blur();
+                    }}
+                    onBlur={(e) => {
+                      const n = e.currentTarget.valueAsNumber;
+                      if (Number.isFinite(n)) position(move(b, p.id, { ...where, [axis]: n }, 0.01), p.id);
+                      e.currentTarget.value = String(where[axis]);
+                    }}
+                  />
+                </label>
+              ))}
+              <button
+                title="Rotate 90° (R)"
+                disabled={!!where.locked}
+                aria-label="Rotate 90°"
+                onClick={() => position(move(b, p.id, { ...where, rot: (where.rot + 1) % 4 }, 0.01), p.id)}
+              >
+                ↻ {where.rot * 90}°
+              </button>
+              <button
+                aria-label={where.locked ? "Unlock placement" : "Lock placement"}
+                title={where.locked ? "Unlock placement" : "Lock placement"}
+                aria-pressed={!!where.locked}
+                onClick={() =>
+                  commit(
+                    {
+                      ...b,
+                      positions: b.positions.map((q, i) =>
+                        i === idx
+                          ? where.locked
+                            ? { x: q.x, y: q.y, rot: q.rot }
+                            : { ...q, locked: true }
+                          : q,
+                      ),
+                    },
+                    sel,
+                  )
+                }
+              >
+                <svg
+                  width="15"
+                  height="16"
+                  viewBox="0 0 16 17"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                >
+                  <rect x="2.5" y="7" width="11" height="8.4" rx="2" />
+                  <path
+                    d={where.locked ? "M5 7V4a3 3 0 0 1 6 0v3M8 10.2v1.8" : "M5 7V4a3 3 0 0 1 6 0M8 10.2v1.8"}
+                  />
+                </svg>
+              </button>
+            </div>
+          )}
+          {s.fit && <Signal r={result} part={p} />}
+          {s.fit && <b className="pin-label">Physical pads</b>}
           {s.pads.map((q) => (
             <button className="padLink" key={q.key} onClick={() => select({ net: q.net })}>
-              {pinLabel(q.key, b.design)} → {g.names[q.net]}
+              {q.number ? (
+                <>
+                  <b>{q.number}</b>
+                  <span>{q.function}</span>
+                  <em>{g.names[q.net]}</em>
+                </>
+              ) : (
+                pinLabel(q.key, b.design) + " → " + g.names[q.net]
+              )}
             </button>
           ))}
-          {editing && (
+          {s.spares?.map((q) => (
+            <span className="spare-pin" key={q.key}>
+              Pad {q.number} · {q.function} · Unused
+            </span>
+          ))}
+          {editing && !s.fit && (
             <>
-              <button onClick={() => commit(move(b, p.id, { x: s.x, y: s.y, rot: (p.rot + 1) % 4 }), { id: p.id })}>
+              <button
+                onClick={() => commit(move(b, p.id, { x: s.x, y: s.y, rot: (p.rot + 1) % 4 }), { id: p.id })}
+              >
                 ↻ Rotate 90°
               </button>
               <p>
-                Moving or rotating a part removes its attached traces. The dashed lines keep track of the original
-                connections.
+                Moving or rotating a part removes its attached traces. The dashed lines keep track of the
+                original connections.
               </p>
             </>
           )}
@@ -348,10 +488,16 @@ export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Pr
           <div className="readout">
             {g.names[n]} · {g.nets[n].length} pads
           </div>
+          {back && (
+            <button className="pcb-link" onClick={() => back(undefined, g.nets[n][0])}>
+              Show net on schematic →
+            </button>
+          )}
+          {inspectNet(g.nets[n][0])}
           <div className="inline">
             {g.nets[n].map((k) => (
               <button key={k} onClick={() => select({ id: k.split(".")[0] })}>
-                {terminal(k)}
+                {terminal(k, g)}
               </button>
             ))}
           </div>
@@ -359,7 +505,7 @@ export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Pr
             (t, j) =>
               g.node.get(t.from) === n && (
                 <button key={j} onClick={() => select({ route: j })}>
-                  {terminal(t.from)} → {terminal(t.to)} · {length(t).toFixed(1)} mm
+                  {terminal(t.from, g)} → {terminal(t.to, g)} · {length(t).toFixed(1)} mm
                 </button>
               ),
           )}
@@ -415,7 +561,9 @@ export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Pr
               const min = Math.max(
                 20,
                 ...b.positions.map((p) => (axis === "width" ? p.x : p.y)),
-                ...b.routes.flatMap((r) => r.legs.flatMap((l) => l.points.map((p) => p[axis === "width" ? 0 : 1]))),
+                ...b.routes.flatMap((r) =>
+                  r.legs.flatMap((l) => l.points.map((p) => p[axis === "width" ? 0 : 1])),
+                ),
               );
               return (
                 <label key={axis} className="between">
@@ -423,7 +571,7 @@ export function Inspect({ b, g, sel, select, commit, report, hint, editing }: Pr
                   <input
                     type="range"
                     aria-label={"Board " + axis}
-                    min={min}
+                    min={Math.ceil(min)}
                     max="300"
                     value={b[axis]}
                     onChange={(e) => commit({ ...b, [axis]: +e.target.value }, {})}
@@ -442,7 +590,7 @@ export function Checks({ b, g, report, select, commit, hint }: Props) {
   function solve(link: Link) {
     const r = routeOne(b, g, link, 0.8);
     if (r) commit({ ...b, routes: [...b.routes, r] }, { route: b.routes.length });
-    else hint("No clear single-layer path. Try a via or move a part.");
+    else hint("No clear path. Try a manual route or move a part.");
   }
   return (
     <section className="panel checks">
@@ -460,7 +608,7 @@ export function Checks({ b, g, report, select, commit, hint }: Props) {
       {report.missing.map((m, i) => (
         <div className="between linkRow" key={i}>
           <button onClick={() => select({ net: m.net })}>
-            {terminal(m.from.key)} → {terminal(m.to.key)}
+            {terminal(m.from.key, g)} → {terminal(m.to.key, g)}
           </button>
           <button onClick={() => solve(m)}>Route</button>
         </div>
@@ -471,7 +619,7 @@ export function Checks({ b, g, report, select, commit, hint }: Props) {
           Single pads with no required connection ·{" "}
           {g.nets
             .filter((n) => n.length === 1)
-            .map((n) => terminal(n[0]))
+            .map((n) => terminal(n[0], g))
             .join(", ")}
         </p>
       )}

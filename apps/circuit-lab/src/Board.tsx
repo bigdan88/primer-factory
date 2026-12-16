@@ -1,19 +1,44 @@
-import { inSuite } from "@primer/kit";
-import { encodeShare } from "./projects";
 import { useMemo, useState, useRef, useEffect } from "react";
+import { base, type Board as Layout } from "../../pcb-design-lab/src/board";
 import { layout } from "./pcb";
+import { propose } from "../../pcb-design-lab/src/changes";
+import { complete } from "../../pcb-design-lab/src/routing";
+import { download, partsList } from "../../pcb-design-lab/src/files";
 import { mountBoard, type Viewpoint } from "./renderBoard";
-import { Panel, Stats, Pick, fmt, partOptions, csv, type ToolProps } from "./Instruments";
+import { Panel, Stats, Pick, fmt, partOptions, type ToolProps } from "./Instruments";
 import { devices, caption, pinNames } from "./model";
-import { temperatures, tolerance } from "./studies";
+import { temperatures } from "./studies";
+import { network, netName } from "./network";
 
-export function Board({ d, r, select, selected, ambient, seconds, go, showHeat }: ToolProps & { showHeat: boolean }) {
+export function Board({
+  d,
+  r,
+  select,
+  selected,
+  ambient,
+  seconds,
+  go,
+  showHeat,
+  actual,
+  pending,
+  start,
+}: ToolProps & { showHeat: boolean; actual?: Layout; pending: boolean; start: () => void }) {
   const el = useRef<HTMLDivElement>(null),
     viewer = useRef<ReturnType<typeof mountBoard>>();
-  const board = useMemo(() => layout(d), [d]);
+  const source = useMemo(() => {
+    if (!actual) return complete(base(d));
+    if (!pending) return { ...actual, design: d };
+    try {
+      return propose(actual, d).next;
+    } catch {
+      return base(d);
+    }
+  }, [d, actual, pending]);
+  const board = useMemo(() => layout(d, source), [source, d]);
   const [fallback, flat] = useState(false),
     [mode, show] = useState(showHeat ? "Heat" : "Assembly"),
     [net, trace] = useState(-1);
+  const labels = useMemo(() => network(d).labels, [d]);
   const site = board.sites.find((s) => s.p.id === selected) ?? board.sites[0],
     p = site.p;
   const temps = useMemo(() => temperatures(d, r, ambient, seconds), [d, r, ambient, seconds]),
@@ -30,7 +55,10 @@ export function Board({ d, r, select, selected, ambient, seconds, go, showHeat }
       heat:
         mode === "Heat"
           ? new Map(
-              temps.map((t) => [t.id, Math.min(1, Math.max(0, (t.now - ambient) / Math.max(0.01, t.limit - ambient)))]),
+              temps.map((t) => [
+                t.id,
+                Math.min(1, Math.max(0, (t.now - ambient) / Math.max(0.01, t.limit - ambient))),
+              ]),
             )
           : undefined,
       copper: mode === "Copper",
@@ -38,14 +66,23 @@ export function Board({ d, r, select, selected, ambient, seconds, go, showHeat }
   }, [p.id, net, mode, temps, ambient, board]);
   return (
     <Panel
-      title="Board preview"
-      description="Generated from the schematic with generic through-hole packages. Sources appear as connectors."
+      title={actual ? "PCB Design Lab" : "Board preview"}
+      description={
+        pending
+          ? "Preview of your pending schematic changes. Review before applying."
+          : actual
+            ? "Your saved placement, copper and vias."
+            : "Preview with suggested routing. Design PCB starts with these parts and open connections."
+      }
       rail={
         <>
-          {inSuite && (
-            <button className="run" onClick={() => location.assign("../pcb-design-lab/index.html" + encodeShare(d))}>
-              Open in PCB Design Lab →
-            </button>
+          <button className="run" onClick={start}>
+            {pending ? "Update PCB" : actual ? "Open PCB" : "Design PCB"} →
+          </button>
+          {site.fit && (
+            <p>
+              {site.fit.reference?.id ?? site.fit.status} · {site.fit.pattern.code} · {site.fit.mount}
+            </p>
           )}
           <Pick label="Locate part" value={p.id} options={partOptions(d)} set={select} />
           <div className="rack">
@@ -61,16 +98,16 @@ export function Board({ d, r, select, selected, ambient, seconds, go, showHeat }
                 show("Copper");
               }}
             >
-              Pin {pinNames(p.k)[i]}　→　{pad.net ? "Net " + pad.net : "Reference"}
+              Pad {pad.number ?? i + 1} · {pad.function ?? pinNames(p.k)[i]}　→　{netName(labels, pad.net)}
             </button>
           ))}
-          {net >= 0 && (
+          {net >= 0 && board.nets[net] && (
             <>
               <p>
                 {board.nets[net]
                   .map((k) => {
                     const [id, i] = k.split(".");
-                    return id + "." + pinNames(d.parts.find((p) => p.id === id)!.k)[+i];
+                    return id + "." + pinNames(d.parts.find((p) => p.id === id)!.k)[+i.split(":")[0]];
                   })
                   .join("　•　")}
               </p>
@@ -85,26 +122,12 @@ export function Board({ d, r, select, selected, ambient, seconds, go, showHeat }
           >
             Edit on schematic →
           </button>
-          <button
-            onClick={() =>
-              csv("parts", [
-                ["reference", "type", "value", "unit", "tolerance_pct", "pins"],
-                ...d.parts.map((p) => [
-                  p.id,
-                  devices[p.k][0],
-                  p.v,
-                  devices[p.k][2],
-                  tolerance(p),
-                  pinNames(p.k).length,
-                ]),
-              ])
-            }
-          >
+          <button onClick={() => download(partsList(source), "board-parts.csv", "text/csv")}>
             Download BOM
           </button>
           <p>
-            Concept layout only. Traces join at plated pads. Footprints, spacing and current capacity are illustrative.
-            No fabrication checks.
+            Teaching footprints. Plated holes connect both faces. Surface pads connect only to top copper. No
+            fabrication checks.
           </p>
           {!!board.missed.length && (
             <p className="warn">
@@ -118,7 +141,7 @@ export function Board({ d, r, select, selected, ambient, seconds, go, showHeat }
         items={[
           ["Components", board.sites.length],
           ["Nets", board.nets.length],
-          ["Routed links", board.tracks.length],
+          ["Traces", source.routes.length],
           ["Unrouted", board.missed.length],
         ]}
       />

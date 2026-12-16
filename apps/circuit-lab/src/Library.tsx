@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { groups, library, pins, type Design } from "./model";
+import { pins, type Design } from "./model";
+import { allGroups as groups, allCircuits as library, boardExamples } from "./boardExamples";
 import { obstacle, route } from "./routing";
 import { SymbolBody } from "./Symbols";
 import { Icon } from "@primer/kit";
@@ -8,16 +9,18 @@ function Preview({ d }: { d: Design }) {
   const points = d.parts.flatMap(pins);
   const boxes = d.parts.map(obstacle),
     used: Parameters<typeof route>[3] = [];
+  const paths = d.wires.map(([a, b]) =>
+    route(points.find((p) => p.key === a)!, points.find((p) => p.key === b)!, boxes, used),
+  );
+  const scene = [...points, ...used.flat()];
+  const left = Math.min(...scene.map((p) => p.x), ...boxes.map((b) => b.left)) - 34;
+  const top = Math.min(...scene.map((p) => p.y), ...boxes.map((b) => b.top)) - 24;
+  const width = Math.max(...scene.map((p) => p.x), ...boxes.map((b) => b.right)) + 34 - left;
+  const height = Math.max(...scene.map((p) => p.y), ...boxes.map((b) => b.bottom)) + 24 - top;
   return (
-    <svg viewBox="0 35 800 300" aria-hidden>
-      {d.wires.map(([a, b], i) => (
-        <path
-          key={i}
-          d={route(points.find((p) => p.key === a)!, points.find((p) => p.key === b)!, boxes, used)}
-          fill="none"
-          stroke="var(--wire)"
-          strokeWidth="5"
-        />
+    <svg viewBox={[left, top, width, height].join(" ")} aria-hidden>
+      {paths.map((path, i) => (
+        <path key={i} d={path} fill="none" stroke="var(--wire)" strokeWidth="5" />
       ))}
       {d.parts.map((p) => (
         <g key={p.id} transform={`translate(${p.x} ${p.y}) rotate(${p.rot * 90}) scale(1.13)`}>
@@ -39,7 +42,11 @@ export function Library({ load }: { load: (d: Design) => void }) {
     section === "All" || section === key
       ? items.filter(
           (d) =>
-            d.parts.length && (d.name + " " + d.hint + " " + key).toLowerCase().includes(query.toLowerCase().trim()),
+            d.parts.length &&
+            [d.name, d.hint, key, ...d.parts.map((p) => p.advanced?.preset)]
+              .join(" ")
+              .toLowerCase()
+              .includes(query.toLowerCase().trim()),
         )
       : [],
   );
@@ -91,7 +98,10 @@ export function Library({ load }: { load: (d: Design) => void }) {
               {list.map((d) => (
                 <button key={d.name} onClick={() => pick(d)}>
                   <Preview d={d} />
-                  <b>{d.name}</b>
+                  <b>
+                    {d.name}{" "}
+                    {boardExamples.includes(d) && <small className="pcb-project-label">PCB · Models on</small>}
+                  </b>
                   <span>{d.hint}</span>
                 </button>
               ))}

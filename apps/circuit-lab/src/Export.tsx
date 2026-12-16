@@ -74,8 +74,8 @@ export function Export({ d }: { d: Design }) {
               <strong>{notice.filename}</strong>
               <div>{notice.summary}</div>
               <section>
-                Open in Altium Designer. The symbols are generic. Assign footprints and verify pin numbers before PCB
-                layout.
+                The schematic includes pad references for selected models. Assign and verify actual footprints
+                in Altium Designer.
               </section>
             </>
           )}

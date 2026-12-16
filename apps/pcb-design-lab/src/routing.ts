@@ -2,7 +2,8 @@ import {
   bend,
   check,
   distance,
-  gap,
+  copperGap,
+  type CopperShape,
   geometry,
   length,
   lessonBase,
@@ -24,90 +25,202 @@ function compress(points: XY[]) {
   for (const p of points) {
     const a = out.at(-2),
       b = out.at(-1);
-    if (a && b && (b[0] - a[0]) * (p[1] - b[1]) === (b[1] - a[1]) * (p[0] - b[0])) out.pop();
+    if (b && b[0] === p[0] && b[1] === p[1]) continue;
+    if (
+      a &&
+      b &&
+      Math.abs((b[0] - a[0]) * (p[1] - b[1]) - (b[1] - a[1]) * (p[0] - b[0])) < 1e-7 &&
+      (b[0] - a[0]) * (p[0] - b[0]) + (b[1] - a[1]) * (p[1] - b[1]) > 0
+    )
+      out.pop();
     out.push(p);
   }
   return out;
+}
+// Route to exact package pins, even when neither terminal is on the routing
+// grid. A short, checked 45° escape joins each pad to the search grid.
+type Step = { at: XY; layer: Layer; cost: number; estimate: number; prev?: Step; head?: XY[] };
+function heap(queue: Step[], add?: Step) {
+  if (add) {
+    let i = queue.length;
+    while (i > 0 && queue[(i - 1) >> 1].estimate > add.estimate) {
+      queue[i] = queue[(i - 1) >> 1];
+      i = (i - 1) >> 1;
+    }
+    queue[i] = add;
+    return;
+  }
+  const item = queue[0],
+    tail = queue.pop()!;
+  if (queue.length) {
+    let i = 0;
+    while (i * 2 + 1 < queue.length) {
+      let j = i * 2 + 1;
+      if (j + 1 < queue.length && queue[j + 1].estimate < queue[j].estimate) j++;
+      if (tail.estimate <= queue[j].estimate) break;
+      queue[i] = queue[j];
+      i = j;
+    }
+    queue[i] = tail;
+  }
+  return item;
 }
 export function routeOne(
   b: Board,
   g: Geo,
   link: Link,
-  width: number,
+  requested: number,
   first: Layer = link.net === 0 ? 1 : 0,
+  fixedWidth = false,
 ): Route | undefined {
   const { from, to, net } = link,
     start = pt(from),
     end = pt(to);
-  const others = shapes(b, g).filter((s) => s.net !== net);
-  for (const layer of [first, 1 - first] as Layer[]) {
-    const rivals = others.filter((s) => s.layer === -1 || s.layer === layer);
-    const radius = width / 2;
-    function clear(a: XY, c: XY) {
-      return (
-        g.holes.every((h) => pointGap(h, a, c) >= 2.5 + radius) &&
-        rivals.every((s) => gap(s.a, s.b, a, c) >= radius + s.r + b.gap - 1e-6)
-      );
+  if (!distance(start, end)) return;
+  const surface = from.drill === 0 || to.drill === 0;
+  const width = surface && !fixedWidth ? Math.min(requested, 0.35) : requested,
+    radius = width / 2;
+  const all = shapes(b, g);
+  const obstacles = all
+    .filter((s) => s.net !== net)
+    .map((s) => {
+      const x = (s.rect?.[0] ?? s.r) + b.gap,
+        y = (s.rect?.[1] ?? s.r) + b.gap;
+      return {
+        s,
+        x0: Math.min(s.a[0], s.b[0]) - x,
+        y0: Math.min(s.a[1], s.b[1]) - y,
+        x1: Math.max(s.a[0], s.b[0]) + x,
+        y1: Math.max(s.a[1], s.b[1]) + y,
+      };
+    });
+  const fits = ([x, y]: XY, r = radius) => Math.min(x, y, b.width - x, b.height - y) >= r + 0.5;
+  if (!fits(start) || !fits(end)) return;
+  function clear(a: XY, c: XY, layer: number, r = radius) {
+    if (!fits(c, r)) return false;
+    for (const h of g.holes) if (pointGap(h, a, c) < 2.5 + r) return false;
+    const shape: CopperShape = { a, b: c, layer, net, r };
+    const left = Math.min(a[0], c[0]) - r,
+      right = Math.max(a[0], c[0]) + r,
+      top = Math.min(a[1], c[1]) - r,
+      bottom = Math.max(a[1], c[1]) + r;
+    for (const o of obstacles) {
+      if (
+        left > o.x1 ||
+        right < o.x0 ||
+        top > o.y1 ||
+        bottom < o.y0 ||
+        (layer !== -1 && o.s.layer !== -1 && o.s.layer !== layer)
+      )
+        continue;
+      if (copperGap(o.s, shape) < b.gap - 1e-6) return false;
     }
-    const fits = (p: XY) => Math.min(p[0], p[1], b.width - p[0], b.height - p[1]) >= radius + 0.5;
-    if (!fits(start) || !fits(end)) continue;
-    function build(points: XY[]): Route {
-      return { from: from.key, to: to.key, width, legs: [{ layer, points }] };
-    }
+    return true;
+  }
+  function walk(a: XY, c: XY, l: Layer) {
     for (const flip of [true, false]) {
-      const path = [start, ...bend(start, end, flip)];
-      if (path.length > 1 && path.slice(1).every((v, i) => clear(path[i], v))) return build(path);
-    }
-    // Search on the 1 mm grid with a cost for bends. Every diagonal edge
-    // is checked against copper rather than just checking its endpoints.
-    const stride = b.width + 1,
-      count = stride * (b.height + 1);
-    const cost = new Float64Array(count).fill(Infinity),
-      via = new Int32Array(count).fill(-1);
-    const key = ([x, y]: XY) => x + stride * y,
-      xy = (k: number): XY => [k % stride, Math.floor(k / stride)];
-    const initial = key(start),
-      goal = key(end);
-    if (initial === goal || !clear(start, start) || !clear(end, end)) continue;
-    const open = new Map<number, number>([[initial, 0]]);
-    cost[initial] = 0;
-    const directions = [
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-      [1, 1],
-      [1, -1],
-      [-1, 1],
-      [-1, -1],
-    ];
-    while (open.size) {
-      let best = Infinity,
-        k = 0;
-      for (const [j, c] of open)
-        if (c < best) {
-          best = c;
-          k = j;
-        }
-      if (k === goal) {
-        const path: XY[] = [];
-        for (; k >= 0; k = via[k]) path.push(xy(k));
-        return build(compress(path.reverse()));
-      }
-      open.delete(k);
-      const a = xy(k);
-      for (const [x, y] of directions) {
-        const p: XY = [a[0] + x, a[1] + y],
-          next = key(p);
-        if (!fits(p)) continue;
-        const value = cost[k] + (x * y ? Math.SQRT2 : 1) + (k !== initial && k - via[k] !== next - k ? 1.3 : 0);
-        if (value >= cost[next] || !clear(a, p)) continue;
-        cost[next] = value;
-        via[next] = k;
-        open.set(next, value + distance(p, end));
-      }
+      const points = [a, ...bend(a, c, flip)];
+      if (points.slice(1).every((p, i) => clear(points[i], p, l))) return points;
     }
   }
+  const order = [first, 1 - first] as Layer[];
+  const build = (legs: Route["legs"]): Route => ({ from: from.key, to: to.key, width, legs });
+  for (const layer of order) {
+    if (surface && layer === 1) continue;
+    const path = walk(start, end, layer);
+    if (path) return build([{ layer, points: path }]);
+  }
+  const dirs = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+    [1, 1],
+    [-1, -1],
+    [1, -1],
+    [-1, 1],
+  ];
+  // Favor a single side. Permit plated vias where SMDs or existing copper
+  // require them. Search is bounded so a boxed-in pad stays responsive.
+  function search(step: number, budget: number, allowVias: boolean) {
+    const stride = b.width / step + 1,
+      area = stride * (b.height / step + 1);
+    const key = ([x, y]: XY, l: Layer) => x / step + (y / step) * stride + area * l;
+    const best = new Map<number, number>(),
+      queue: Step[] = [];
+    const add = (at: XY, layer: Layer, cost: number, prev?: Step, head?: XY[]) => {
+      const k = key(at, layer);
+      if (cost >= (best.get(k) ?? Infinity) - 1e-7) return;
+      best.set(k, cost);
+      const dx = Math.abs(end[0] - at[0]),
+        dy = Math.abs(end[1] - at[1]);
+      heap(queue, {
+        at,
+        layer,
+        cost,
+        prev,
+        head,
+        estimate: cost + Math.max(dx, dy) + 0.4142 * Math.min(dx, dy) + (to.drill === 0 && layer === 1 ? 8 : 0),
+      });
+    };
+    for (const layer of order) {
+      if ((from.drill === 0 && layer === 1) || !clear(start, start, layer)) continue;
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++) {
+          const next: XY = [(Math.round(start[0] / step) + i) * step, (Math.round(start[1] / step) + j) * step];
+          const head = walk(start, next, layer);
+          if (head)
+            add(
+              next,
+              layer,
+              distance(start, next) + (head.length > 2 ? 0.6 : 0) + (layer === first ? 0 : 0.1),
+              undefined,
+              head,
+            );
+        }
+    }
+    while (queue.length && budget-- > 0) {
+      const tip = heap(queue)!;
+      const { at, layer, cost, prev } = tip;
+      if (cost > best.get(key(at, layer))!) continue;
+      if ((layer === 0 || to.drill !== 0) && distance(at, end) <= 3) {
+        const tail = walk(at, end, layer);
+        if (tail) {
+          const stack: Step[] = [];
+          for (let t: Step | undefined = tip; t; t = t.prev) stack.push(t);
+          const firstStep = stack.pop()!;
+          const legs: Route["legs"] = [{ layer: firstStep.layer, points: firstStep.head! }];
+          for (const q of stack.reverse()) {
+            if (q.layer !== legs.at(-1)!.layer) legs.push({ layer: q.layer, points: [q.at] });
+            else legs.at(-1)!.points.push(q.at);
+          }
+          legs.at(-1)!.points.push(...tail.slice(1));
+          return build(legs.map((l) => ({ ...l, points: compress(l.points) })));
+        }
+      }
+      for (const [dx, dy] of dirs) {
+        const next: XY = [at[0] + dx * step, at[1] + dy * step];
+        const turn =
+          prev &&
+          prev.layer === layer &&
+          (at[0] - prev.at[0] !== dx * step || at[1] - prev.at[1] !== dy * step);
+        const value = cost + (dx && dy ? Math.SQRT2 : 1) * step + (turn ? 1.05 : 0);
+        if (value >= (best.get(key(next, layer)) ?? Infinity) - 1e-7 || !clear(at, next, layer)) continue;
+        add(next, layer, value, tip);
+      }
+      const other = layer === 1 ? 0 : 1;
+      if (
+        allowVias &&
+        cost + 8 < (best.get(key(at, other)) ?? Infinity) &&
+        clear(at, at, -1, 0.68) &&
+        all.every(
+          (s) => (!s.key && s.layer !== -1) || copperGap(s, { a: at, b: at, layer: -1, net, r: 0.68 }) > 0.15,
+        )
+      )
+        add(at, other, cost + 8, tip);
+    }
+  }
+  return search(1, 7500, false) ?? (b.legacy ? undefined : search(0.5, 14000, true));
 }
 export function complete(board: Board, width = 0.8, only?: number) {
   const g = geometry(board);
@@ -116,6 +229,22 @@ export function complete(board: Board, width = 0.8, only?: number) {
     if (only !== undefined && link.net !== only) continue;
     const r = routeOne(b, g, link, width);
     if (r) b = { ...b, routes: [...b.routes, r] };
+  }
+  return b;
+}
+
+// Reconnect only the traces affected by this placement edit.
+export function reconnect(before: Board, moved: Board) {
+  if (before === moved || before.routes.length === moved.routes.length) return moved;
+  const g = geometry(moved);
+  let b = moved;
+  for (const r of before.routes) {
+    if (moved.routes.includes(r)) continue;
+    const from = g.byKey.get(r.from),
+      to = g.byKey.get(r.to);
+    if (!from || !to || from.net !== to.net) continue;
+    const trace = routeOne(b, g, { from, to, net: from.net }, r.width, r.legs[0].layer, true);
+    if (trace) b = { ...b, routes: [...b.routes, trace] };
   }
   return b;
 }

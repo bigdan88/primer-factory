@@ -10,7 +10,7 @@ body {
     sans-serif;
 }
 main {
-  width: min(1160px, 93%);
+  width: min(1090px, 93%);
   margin: auto;
   padding: 5vh 0 10vh;
 }
@@ -40,17 +40,17 @@ h1 {
   font-size: clamp(32px, 5.1vw, 58px);
   letter-spacing: -0.053em;
   line-height: 1.08;
-  margin: 7vh 0 12px;
+  margin: 4vh 0 12px;
 }
 .intro {
   max-width: 720px;
   font-size: 18px;
   color: #4a6070;
-  margin: 0 0 42px;
+  margin: 0 0 26px;
 }
 section {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(405px, 100%), 1fr));
   gap: 18px;
 }
 article {
@@ -66,8 +66,7 @@ h2 {
   font-size: 26px;
   letter-spacing: -0.045em;
   line-height: 1.15;
-  margin: 18px 0;
-  min-height: 2.3em;
+  margin: 11px 0 16px;
   text-wrap: balance;
 }
 .metric {
@@ -110,4 +109,60 @@ footer {
   color: #5a6e7e;
   font-size: 14px;
   margin-top: 25px;
+}
+.preview {
+  display: grid;
+  gap: 5px;
+  background: radial-gradient(circle at 50% 20%, #224559, #132c3e);
+  border-radius: 13px;
+  padding: 14px 12px 10px;
+}
+.preview svg {
+  height: 135px;
+  width: 100%;
+}
+.preview .metric {
+  background: none;
+  padding: 6px;
+  text-align: center;
+}
+.actions {
+  display: flex;
+  gap: 9px;
+  margin-top: auto;
+}
+.actions a {
+  flex: 1;
+  gap: 4px;
+  white-space: nowrap;
+}
+.actions .board {
+  background: #e5f3f1;
+  color: #104d48;
+}
+.actions .board:hover {
+  background: #d1eae5;
+}
+.files {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+@media (max-width: 475px) {
+  article {
+    padding: 16px;
+  }
+  .actions .open {
+    padding: 10px;
+    font-size: 13px;
+  }
+  .files {
+    justify-content: start;
+    column-gap: 14px;
+  }
+  .intro {
+    font-size: 16px;
+  }
+  .index {
+    font-size: 11px;
+  }
 }

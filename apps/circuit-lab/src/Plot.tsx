@@ -1,5 +1,6 @@
 import { assign, channels, measure, probeUnit, probeName } from "./probes";
 import { FlowCursor, FreezeTime } from "./Timeline";
+import { network, netName } from "./network";
 import { useContext, useMemo, useEffect, useRef, useState } from "react";
 import { Icon, useDemoReading } from "@primer/kit";
 import { mean, rms, span, watts, type Result } from "./solver";
@@ -110,21 +111,24 @@ export function Plot({ capture, d, change, r, cycles, setCycles, startup, setSta
   const { y, rows } = left;
   const pct = fixed ?? cursor;
   const j = pct === undefined ? undefined : Math.round(pct * (length - 1));
+  const net = useMemo(() => network(d), [d]);
   function channel(id: "input" | "output", label: string) {
     const { unit, label: name } = signals[id === "input" ? 0 : 1];
     const probe = d.probes?.[id];
+    const index = probe?.kind === "V" ? net.node.get(probe.a) : undefined;
+    const signal = index === undefined ? name : netName(net.labels, index);
     return (
       <label className={"channel " + id}>
         <b>{label}</b>
         <select
           aria-label={"Channel " + label}
-          title={unit + " · " + name}
+          title={unit + " · " + signal + (signal !== name ? " · " + name : "")}
           value={probe ? "probe" : d[id]}
           onChange={(e) => {
             if (e.target.value !== "probe") change(assign(d, id, e.target.value));
           }}
         >
-          {probe && <option value="probe">{name}</option>}
+          {probe && <option value="probe">{signal}</option>}
           <option value="">Off</option>
           {d.parts.map((p) => (
             <option key={p.id} value={p.id}>
@@ -145,7 +149,8 @@ export function Plot({ capture, d, change, r, cycles, setCycles, startup, setSta
         ...(ghost ? ["held_" + ref!.label + "_" + ub] : []),
       ].join(","),
     ];
-    for (let i = 0; i < length; i++) lines.push([i * r.dt, a?.[i], b?.[i], ...(ghost ? [ghost[i]] : [])].join(","));
+    for (let i = 0; i < length; i++)
+      lines.push([i * r.dt, a?.[i], b?.[i], ...(ghost ? [ghost[i]] : [])].join(","));
     download(lines.join("\n"), "circuit-traces.csv", "text/csv");
   }
   const signal = b ?? a;
@@ -236,7 +241,11 @@ export function Plot({ capture, d, change, r, cycles, setCycles, startup, setSta
               aria-label={"Simulated " + (a ? ua : "") + " " + (b ? ub : "") + " versus time"}
               onClick={(e) => {
                 const box = e.currentTarget.getBoundingClientRect();
-                pin(fixed === undefined ? Math.max(0, Math.min(1, (e.clientX - box.left) / box.width)) : undefined);
+                pin(
+                  fixed === undefined
+                    ? Math.max(0, Math.min(1, (e.clientX - box.left) / box.width))
+                    : undefined,
+                );
               }}
               onPointerMove={(e) => {
                 const box = chart.current!.getBoundingClientRect();
