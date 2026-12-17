@@ -4,9 +4,32 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 
 **Every demo: https://primer-hub-wine.vercel.app**
 
-## Circuit Lab SDK and tool wiki
+## Add a Simulate button with AI
 
-**Adding a Simulate button to another app?** Point your coding agent at [the integration guide](packages/circuit-lab-sdk/INTEGRATE.md). It includes the private PDF extraction contract, physical pin mapping, example UI, same-origin deployment instructions and acceptance checks. The SDK converts reviewed JSON into an editable project and two measured traces. The work application owns image interpretation and test conditions.
+Give your coding agent this prompt.
+
+> Read [Circuit Lab SDK integration instructions](https://github.com/bigdan88/primer-factory/blob/master/packages/circuit-lab-sdk/INTEGRATE.md).
+>
+> Implement a Simulate button beside each schematic snippet in our application. Use our existing AI infrastructure to interpret schematic crops, part numbers and values. Build the corresponding editable circuit using the SDK, including appropriate test sources, loads and probes.
+>
+> Self-host Circuit Lab internally. Flag ambiguous connections for human review. Follow the documented acceptance tests.
+
+<details>
+<summary><strong>Copy the prompt with the full guide URL</strong></summary>
+
+Use the copy button in the upper-right corner of the block.
+
+```markdown
+Read [Circuit Lab SDK integration instructions](https://github.com/bigdan88/primer-factory/blob/master/packages/circuit-lab-sdk/INTEGRATE.md).
+
+Implement a Simulate button beside each schematic snippet in our application. Use our existing AI infrastructure to interpret schematic crops, part numbers and values. Build the corresponding editable circuit using the SDK, including appropriate test sources, loads and probes.
+
+Self-host Circuit Lab internally. Flag ambiguous connections for human review. Follow the documented acceptance tests.
+```
+
+</details>
+
+## Circuit Lab SDK and tool wiki
 
 - [Tool wiki](https://primer-hub-wine.vercel.app/wiki/index.html) covers the entire gallery with searchable experiments.
 - [Try the snippet playground](https://primer-hub-wine.vercel.app/wiki/index.html#playground) or [download the SDK 1.0.0 starter kit](https://primer-hub-wine.vercel.app/wiki/circuit-lab-kit-1.0.0.zip).
