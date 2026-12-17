@@ -1,0 +1,25 @@
+{
+  "source": {
+    "snippetId": "example-017",
+    "revision": "A",
+    "title": "PWM input filter",
+    "sheet": "04",
+    "image": "snippet.svg"
+  },
+  "parts": [
+    {
+      "ref": "R17",
+      "kind": "resistor",
+      "value": 1000,
+      "unit": "ohm",
+      "partNumber": "DEMO-R-1K-0603"
+    },
+    {
+      "ref": "C8",
+      "kind": "capacitor",
+      "value": 100,
+      "unit": "nF",
+      "partNumber": "DEMO-C-100N-0603"
+    }
+  ]
+}

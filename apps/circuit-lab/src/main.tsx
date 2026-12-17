@@ -35,7 +35,8 @@ import { assign, clean } from "./probes";
 
 import { network } from "./network";
 import { Projects } from "./ProjectDialog";
-import { decodeShare, limits } from "./projects";
+import { consume } from "../../../packages/circuit-lab-sdk/src/transfer";
+import { decodeShare, limits, readFile } from "./projects";
 import { Modes, type Mode } from "./Instruments";
 import { Frequency, Thermal, Faults } from "./Analyses";
 import { Monte } from "./Monte";
@@ -73,11 +74,13 @@ const linked = (
 )[lesson];
 const starter = library.find((d) => d.name === linked);
 const fromLesson = !!starter;
-const shared = lesson.startsWith("circuit=");
+const sdk = lesson.startsWith("sdk=");
+const shared = sdk || lesson.startsWith("circuit=");
+let incomingProject: Design | undefined;
 let linkError = "";
 if (shared) {
   try {
-    decodeShare(location.hash);
+    incomingProject = sdk ? readFile(consume(location.hash, sessionStorage)) : decodeShare(location.hash);
   } catch {
     linkError = "This circuit link is invalid. Your previous design is unchanged.";
   }
@@ -85,7 +88,7 @@ if (shared) {
 const storage = "circuit-lab:design-v1" + (fromLesson ? ":" + lesson : "");
 function initial(): Document {
   try {
-    if (shared && !linkError) return { ...decodeShare(location.hash), layoutKey: newKey() };
+    if (incomingProject) return { ...incomingProject, layoutKey: newKey() };
     if (fromBoard) {
       const doc = restoreDocument(starter ?? examples[0]);
       if (doc.layoutKey !== fromBoard)
@@ -431,7 +434,7 @@ function App() {
     [ambient, climate] = useState(25),
     [seconds, elapsed] = useState(300);
   const [notice, notify] = useState(
-    linkError || (shared ? "Shared copy · Use Projects to save this circuit on your device." : ""),
+    linkError || (sdk ? "Simulation copy · Use Projects to save before refreshing." : shared ? "Shared copy · Use Projects to save this circuit on your device." : ""),
   );
   const [monteSession, keepMonte] = useState(-1);
   const [selected, select] = useState(d.focus);
@@ -1016,4 +1019,13 @@ function App() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  sdk && !incomingProject ? (
+    <main role="alert" style={{ maxWidth: 520, margin: "16vh auto", padding: 24 }}>
+      <h1>Open the snippet again</h1>
+      <p>This one-time simulation expired or could not be read. Your saved design is unchanged.</p>
+      <p>Return to the snippet and choose Simulate, or open its project file from Projects.</p>
+      <a href="./index.html">Open Circuit Lab</a>
+    </main>
+  ) : <App />,
+);

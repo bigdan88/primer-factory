@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 700 322" role="img" aria-label="Series resistor R17 from PWM_IN to FILTER_OUT, with C8 from FILTER_OUT to GND">
+<defs><pattern id="paper" width="18" height="18" patternUnits="userSpaceOnUse"><circle cx="9" cy="9" r=".93" fill="#94acae" opacity=".37"/></pattern></defs>
+<rect width="700" height="322" fill="#f6faf9"/><rect width="700" height="322" fill="url(#paper)"/>
+<g stroke-width="3" stroke="#10786e" fill="none" stroke-linejoin="round" stroke-linecap="round">
+<path d="M58 120h161M323 120h316M430 120v66M430 201v53"/>
+<path d="M49 120l10-6v12zM650 120l-10-6v12z" fill="#10786e"/>
+<circle cx="430" cy="120" r="4" fill="#10786e"/>
+<path d="M219 120h10l7-14 12 28 12-28 12 28 12-28 12 28 10-28 7 14h10M399 186h62M399 201h62" stroke="#203b53"/>
+<g id="return"><path d="M408 254h44m-37 8h30m-22 8h14" stroke="#203b53"/><text fill="#24425b" stroke="none" x="430" y="296" text-anchor="middle" font-family="monospace" font-size="17">GND</text></g></g>
+<g fill="#0a716a" font-family="monospace" font-size="18" font-weight="bold"><text x="60" y="103">PWM_IN</text><text x="640" y="103" text-anchor="end">FILTER_OUT</text></g>
+<g fill="#182f49" font-family="sans-serif" font-size="21" font-weight="bold"><text x="271" y="65" text-anchor="middle">R17</text><text x="484" y="188">C8</text></g>
+<g font-family="sans-serif" font-size="18" fill="#405975"><text x="271" y="89" text-anchor="middle">1 kΩ</text><text x="484" y="212">100 nF</text></g>
+<g font-family="monospace" font-size="14" fill="#687d91"><text x="209" y="143">1</text><text x="325" y="143">2</text><text x="408" y="174">1</text><text x="408" y="222">2</text></g></svg>

@@ -1,0 +1,58 @@
+{
+  "version": 1,
+  "title": "PWM input filter",
+  "parts": [
+    {
+      "ref": "R17",
+      "kind": "r",
+      "value": 1000,
+      "unit": "ohm",
+      "partNumber": "DEMO-R-1K-0603",
+      "model": "generic",
+      "pins": {
+        "1": "PWM_IN",
+        "2": "FILTER_OUT"
+      }
+    },
+    {
+      "ref": "C8",
+      "kind": "c",
+      "value": 100,
+      "unit": "nF",
+      "partNumber": "DEMO-C-100N-0603",
+      "model": "generic",
+      "pins": {
+        "1": "FILTER_OUT",
+        "2": "GND"
+      }
+    }
+  ],
+  "reference": "GND",
+  "fixtures": [
+    {
+      "ref": "VTEST",
+      "kind": "pulse",
+      "value": 3.3,
+      "unit": "V",
+      "hz": 1000,
+      "pins": {
+        "1": "PWM_IN",
+        "2": "GND"
+      }
+    },
+    {
+      "ref": "RLOAD",
+      "kind": "r",
+      "value": 10,
+      "unit": "kohm",
+      "pins": {
+        "1": "FILTER_OUT",
+        "2": "GND"
+      }
+    }
+  ],
+  "probes": {
+    "A": "PWM_IN",
+    "B": "FILTER_OUT"
+  }
+}

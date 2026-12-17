@@ -872,3 +872,10 @@ header .icon-button,.hero .search,.catalog-bar .view,.card-art .kind {border-col
 .catalog .card-content h2 {font-family:var(--display);font-weight:740;letter-spacing:-.034em}
 .catalog .card-content details {border-top-style:solid;border-color:var(--line)}
 .catalog .card-content summary {font:580 13px var(--font-body);color:var(--ink-2)}
+@media (max-width: 460px) {
+  nav .tips:not(.wiki-link) { display: none; }
+  nav .tips.wiki-link { display: flex; width: 32px; }
+  nav .brand { font-size: 22px; gap: 4px; }
+  nav .brand svg { width: 26px; }
+  nav.frame { width: 96%; }
+}

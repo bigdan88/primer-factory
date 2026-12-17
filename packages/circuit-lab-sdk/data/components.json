@@ -1,0 +1,2799 @@
+[
+  {
+    "kind": "connector",
+    "name": "Connector",
+    "pins": [
+      "Pin 1",
+      "Pin 2",
+      "Pin 3",
+      "Pin 4",
+      "Pin 5",
+      "Pin 6"
+    ],
+    "min": 0,
+    "max": 0,
+    "unit": "none",
+    "units": [
+      "none"
+    ],
+    "description": "Each pin is independent. Use a voltage probe on a pin or connect an external source and load. Plot B shows pin 1 relative to pin 2.",
+    "requiresHz": false,
+    "profiles": []
+  },
+  {
+    "kind": "ac",
+    "name": "AC source",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 0,
+    "max": 10000,
+    "unit": "V RMS",
+    "units": [
+      "V RMS",
+      "Vrms",
+      "mVrms"
+    ],
+    "description": "A sine wave. Its peak is √2 times the RMS setting.",
+    "requiresHz": true,
+    "profiles": [
+      {
+        "id": "166F12",
+        "maker": "Hammond",
+        "housing": "Center tap",
+        "source": "https://www.hammfg.com/electronics/transformers/power/166.pdf",
+        "summary": "12.6 V RMS · 300 mA",
+        "value": 12.6,
+        "values": {
+          "series": 4.2,
+          "amp": 0.3
+        },
+        "stated": [
+          "amp"
+        ],
+        "note": "Two-terminal secondary equivalent. Winding resistance is estimated. Keeps your circuit frequency and omits the primary, core and center tap. The reference is rated at 60 Hz.",
+        "mode": "equivalent"
+      },
+      {
+        "id": "166G6",
+        "maker": "Hammond",
+        "housing": "Center tap",
+        "source": "https://www.hammfg.com/electronics/transformers/power/166.pdf",
+        "summary": "6.3 V RMS · 600 mA",
+        "value": 6.3,
+        "values": {
+          "series": 1.05,
+          "amp": 0.6
+        },
+        "stated": [
+          "amp"
+        ],
+        "note": "Two-terminal secondary equivalent. Winding resistance is estimated. Keeps your circuit frequency and omits the primary, core and center tap. The reference is rated at 60 Hz.",
+        "mode": "equivalent"
+      }
+    ]
+  },
+  {
+    "kind": "dc",
+    "name": "DC source",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": -10000,
+    "max": 10000,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Supplies a constant voltage. The marked end is positive.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "E91",
+        "maker": "Energizer",
+        "housing": "AA",
+        "source": "https://data.energizer.com/pdfs/E91NA0426.pdf",
+        "summary": "1.5 V · 150–300 mΩ fresh",
+        "value": 1.5,
+        "values": {
+          "series": 0.225,
+          "amp": 0
+        },
+        "stated": [],
+        "note": "A fixed source plus resistance. Charge state, temperature and recovery are omitted. Uses the midpoint of the fresh resistance range.",
+        "mode": "part"
+      },
+      {
+        "id": "522",
+        "maker": "Energizer",
+        "housing": "9 V",
+        "source": "https://data.energizer.com/pdfs/522.pdf",
+        "summary": "9 V · alkaline",
+        "value": 9,
+        "values": {
+          "series": 1.7,
+          "amp": 0
+        },
+        "stated": [],
+        "note": "A fixed source plus resistance. Charge state, temperature and recovery are omitted. The 1.7 Ω value is a modeling assumption.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "r",
+    "name": "Resistor",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 0.0001,
+    "max": 1000000000000,
+    "unit": "Ω",
+    "units": [
+      "Ω",
+      "ohm",
+      "kohm",
+      "kΩ",
+      "Mohm",
+      "MΩ",
+      "mohm"
+    ],
+    "description": "A higher resistance draws less current at the same voltage.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "RC0805FR-07100RL",
+        "maker": "Yageo",
+        "housing": "0805",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100RL",
+        "summary": "100 Ω · ±1% · 125 mW",
+        "value": 100,
+        "values": {
+          "tcr": 100,
+          "leadL": 1,
+          "strayC": 0.15,
+          "spread": 1,
+          "volt": 150,
+          "power": 0.125
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC1206FR-07100RL",
+        "maker": "Yageo",
+        "housing": "1206",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC1206FR-07100RL",
+        "summary": "100 Ω · ±1% · 250 mW",
+        "value": 100,
+        "values": {
+          "tcr": 100,
+          "leadL": 1.5,
+          "strayC": 0.2,
+          "spread": 1,
+          "volt": 200,
+          "power": 0.25
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "SQP500JB-100R",
+        "maker": "Yageo",
+        "housing": "Cement",
+        "source": "https://yageogroup.com/content/datasheet/asset/file/yageo-sqp_nsp_datasheet",
+        "summary": "100 Ω · ±5% · 5 W",
+        "value": 100,
+        "values": {
+          "tcr": 300,
+          "leadL": 300,
+          "strayC": 2,
+          "spread": 5,
+          "volt": 350,
+          "power": 5
+        },
+        "stated": [
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "A 5 W series option for higher dissipation. Uses a positive 300 ppm/°C coefficient and assumed wirewound parasitics. Check derating and the actual construction.",
+        "mode": "part"
+      },
+      {
+        "id": "RC0805FR-07220RL",
+        "maker": "Yageo",
+        "housing": "0805",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07220RL",
+        "summary": "220 Ω · ±1% · 125 mW",
+        "value": 220,
+        "values": {
+          "tcr": 100,
+          "leadL": 1,
+          "strayC": 0.15,
+          "spread": 1,
+          "volt": 150,
+          "power": 0.125
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC0805FR-07470RL",
+        "maker": "Yageo",
+        "housing": "0805",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07470RL",
+        "summary": "470 Ω · ±1% · 125 mW",
+        "value": 470,
+        "values": {
+          "tcr": 100,
+          "leadL": 1,
+          "strayC": 0.15,
+          "spread": 1,
+          "volt": 150,
+          "power": 0.125
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC1206FR-072K2L",
+        "maker": "Yageo",
+        "housing": "1206",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC1206FR-072K2L",
+        "summary": "2.2 kΩ · ±1% · 250 mW",
+        "value": 2200,
+        "values": {
+          "tcr": 100,
+          "leadL": 1.5,
+          "strayC": 0.2,
+          "spread": 1,
+          "volt": 200,
+          "power": 0.25
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC0805FR-074K7L",
+        "maker": "Yageo",
+        "housing": "0805",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-074K7L",
+        "summary": "4.7 kΩ · ±1% · 125 mW",
+        "value": 4700,
+        "values": {
+          "tcr": 100,
+          "leadL": 1,
+          "strayC": 0.15,
+          "spread": 1,
+          "volt": 150,
+          "power": 0.125
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC0805FR-07100KL",
+        "maker": "Yageo",
+        "housing": "0805",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC0805FR-07100KL",
+        "summary": "100 kΩ · ±1% · 125 mW",
+        "value": 100000,
+        "values": {
+          "tcr": 100,
+          "leadL": 1,
+          "strayC": 0.15,
+          "spread": 1,
+          "volt": 150,
+          "power": 0.125
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC0603FR-07330RL",
+        "maker": "Yageo",
+        "housing": "0603",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC0603FR-07330RL",
+        "summary": "330 Ω · ±1% · 100 mW",
+        "value": 330,
+        "values": {
+          "tcr": 100,
+          "leadL": 0.7,
+          "strayC": 0.1,
+          "spread": 1,
+          "volt": 75,
+          "power": 0.1
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC1206FR-071KL",
+        "maker": "Yageo",
+        "housing": "1206",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC1206FR-071KL",
+        "summary": "1 kΩ · ±1% · 250 mW",
+        "value": 1000,
+        "values": {
+          "tcr": 100,
+          "leadL": 1.5,
+          "strayC": 0.2,
+          "spread": 1,
+          "volt": 200,
+          "power": 0.25
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      },
+      {
+        "id": "RC0603FR-0710KL",
+        "maker": "Yageo",
+        "housing": "0603",
+        "source": "https://yageogroup.com/component-documentation/download/specsheet/RC0603FR-0710KL",
+        "summary": "10 kΩ · ±1% · 100 mW",
+        "value": 10000,
+        "values": {
+          "tcr": 100,
+          "leadL": 0.7,
+          "strayC": 0.1,
+          "spread": 1,
+          "volt": 75,
+          "power": 0.1
+        },
+        "stated": [
+          "tcr",
+          "spread",
+          "volt",
+          "power"
+        ],
+        "note": "Uses the positive end of the ±100 ppm/°C range. Power is specified at 70 °C. Package parasitics are illustrative.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "c",
+    "name": "Capacitor",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 1e-7,
+    "max": 10000000000,
+    "unit": "µF",
+    "units": [
+      "µF",
+      "uF",
+      "nF",
+      "pF",
+      "F",
+      "mF"
+    ],
+    "description": "Stores charge. More capacitance slows changes in voltage.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "EEUFR1E471B",
+        "maker": "Panasonic",
+        "housing": "Radial",
+        "source": "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E471B",
+        "summary": "470 µF · 25 V · 43 mΩ max |Z|",
+        "value": 470,
+        "values": {
+          "series": 0.043,
+          "leadL": 12,
+          "shunt": 0.2128,
+          "polar": 1,
+          "spread": 20,
+          "volt": 25,
+          "amp": 1.29
+        },
+        "stated": [
+          "polar",
+          "spread",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses maximum impedance at 100 kHz as an ESR estimate. The ripple rating also applies at 100 kHz. Leakage resistance comes from 117.5 µA max at 25 V. ESL is estimated.",
+        "mode": "part"
+      },
+      {
+        "id": "EEUFM1E471",
+        "maker": "Panasonic",
+        "housing": "Radial",
+        "source": "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFM1E471",
+        "summary": "470 µF · 25 V · 26 mΩ max |Z|",
+        "value": 470,
+        "values": {
+          "series": 0.026,
+          "leadL": 12,
+          "shunt": 0.2128,
+          "polar": 1,
+          "spread": 20,
+          "volt": 25,
+          "amp": 1.79
+        },
+        "stated": [
+          "polar",
+          "spread",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses maximum impedance at 100 kHz as an ESR estimate. The ripple rating also applies at 100 kHz. Leakage resistance comes from 117.5 µA max at 25 V. ESL is estimated.",
+        "mode": "part"
+      },
+      {
+        "id": "EEUFR1E221B",
+        "maker": "Panasonic",
+        "housing": "Radial",
+        "source": "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E221B",
+        "summary": "220 µF · 25 V · 56 mΩ max |Z|",
+        "value": 220,
+        "values": {
+          "series": 0.056,
+          "leadL": 12,
+          "shunt": 0.4545,
+          "polar": 1,
+          "spread": 20,
+          "volt": 25,
+          "amp": 0.95
+        },
+        "stated": [
+          "polar",
+          "spread",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses maximum impedance at 100 kHz as an ESR estimate. The ripple rating also applies at 100 kHz. Leakage resistance comes from 55 µA max at 25 V. ESL is estimated.",
+        "mode": "part"
+      },
+      {
+        "id": "EEUFR1E102B",
+        "maker": "Panasonic",
+        "housing": "Radial",
+        "source": "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E102B",
+        "summary": "1000 µF · 25 V · 20 mΩ max |Z|",
+        "value": 1000,
+        "values": {
+          "series": 0.02,
+          "leadL": 12,
+          "shunt": 0.1,
+          "polar": 1,
+          "spread": 20,
+          "volt": 25,
+          "amp": 2.18
+        },
+        "stated": [
+          "polar",
+          "spread",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses maximum impedance at 100 kHz as an ESR estimate. The ripple rating also applies at 100 kHz. Leakage resistance comes from 250 µA max at 25 V. ESL is estimated.",
+        "mode": "part"
+      },
+      {
+        "id": "EEUFR1E470B",
+        "maker": "Panasonic",
+        "housing": "Radial",
+        "source": "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFR1E470B",
+        "summary": "47 µF · 25 V · 30 mΩ max |Z|",
+        "value": 47,
+        "values": {
+          "series": 0.03,
+          "leadL": 12,
+          "shunt": 2.137,
+          "polar": 1,
+          "spread": 20,
+          "volt": 25,
+          "amp": 0.28
+        },
+        "stated": [
+          "polar",
+          "spread",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses maximum impedance at 100 kHz as an ESR estimate. The ripple rating also applies at 100 kHz. Leakage resistance comes from 11.7 µA max at 25 V. ESL is estimated.",
+        "mode": "part"
+      },
+      {
+        "id": "EEUFC1H3R3",
+        "maker": "Panasonic",
+        "housing": "Radial",
+        "source": "https://industrial.panasonic.com/ww/products/pt/aluminum-cap-lead/models/EEUFC1H3R3",
+        "summary": "3.3 µF · 50 V · 1300 mΩ max |Z|",
+        "value": 3.3,
+        "values": {
+          "series": 1.3,
+          "leadL": 12,
+          "shunt": 16.67,
+          "polar": 1,
+          "spread": 20,
+          "volt": 50,
+          "amp": 0.065
+        },
+        "stated": [
+          "polar",
+          "spread",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses maximum impedance at 100 kHz as an ESR estimate. The ripple rating also applies at 100 kHz. Leakage resistance comes from 3 µA max at 50 V. ESL is estimated.",
+        "mode": "part"
+      },
+      {
+        "id": "GRM188R71H104KA93D",
+        "maker": "Murata",
+        "housing": "0603",
+        "source": "https://www.digikey.com/en/products/detail/murata-electronics/GRM188R71H104KA93D/587854",
+        "summary": "100 nF · 50 V · X7R",
+        "value": 0.1,
+        "values": {
+          "polar": 0,
+          "series": 0.025,
+          "leadL": 0.7,
+          "shunt": 1000,
+          "spread": 10,
+          "volt": 50,
+          "amp": 0
+        },
+        "stated": [
+          "spread",
+          "volt",
+          "polar"
+        ],
+        "note": "Legacy ceramic listed by DigiKey. Loss, ESL and leakage are estimates. This model keeps capacitance fixed under DC bias.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "l",
+    "name": "Inductor",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 0.000001,
+    "max": 10000000,
+    "unit": "mH",
+    "units": [
+      "mH",
+      "H",
+      "uH",
+      "µH",
+      "nH"
+    ],
+    "description": "Stores magnetic energy and opposes changes in current.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "RFB0807-103L",
+        "maker": "Coilcraft",
+        "housing": "Radial",
+        "source": "https://www.coilcraft.com/getmedia/aee5a84a-474c-4ccb-9d99-e17757a0098a/rfb.pdf",
+        "summary": "10 mH · 34 Ω · 100 mA sat",
+        "value": 10,
+        "values": {
+          "series": 34,
+          "sat": 0.1,
+          "satDrop": 10,
+          "strayC": 5.17,
+          "amp": 0.1,
+          "spread": 10
+        },
+        "stated": [
+          "series",
+          "sat",
+          "satDrop",
+          "amp",
+          "spread"
+        ],
+        "note": "Maximum DCR and 10% inductance drop. RMS current is specified for a 20 °C rise. Parallel capacitance is fitted from typical self-resonance.",
+        "mode": "part"
+      },
+      {
+        "id": "RFB0810-103L",
+        "maker": "Coilcraft",
+        "housing": "Radial",
+        "source": "https://www.coilcraft.com/getmedia/aee5a84a-474c-4ccb-9d99-e17757a0098a/rfb.pdf",
+        "summary": "10 mH · 21 Ω · 130 mA sat",
+        "value": 10,
+        "values": {
+          "series": 21,
+          "sat": 0.13,
+          "satDrop": 10,
+          "strayC": 7.04,
+          "amp": 0.12,
+          "spread": 10
+        },
+        "stated": [
+          "series",
+          "sat",
+          "satDrop",
+          "amp",
+          "spread"
+        ],
+        "note": "Maximum DCR and 10% inductance drop. RMS current is specified for a 20 °C rise. Parallel capacitance is fitted from typical self-resonance.",
+        "mode": "part"
+      },
+      {
+        "id": "RLB0812-473KL",
+        "maker": "Bourns",
+        "housing": "Radial",
+        "source": "https://www.bourns.com/docs/Product-Datasheets/rlb.pdf",
+        "summary": "47 mH · 162 Ω · 16 mA DC",
+        "value": 47,
+        "values": {
+          "series": 162,
+          "sat": 0,
+          "strayC": 53.9,
+          "amp": 0.016,
+          "spread": 10
+        },
+        "stated": [
+          "series",
+          "spread"
+        ],
+        "note": "Maximum DCR and a capacitance estimate from the 100 kHz minimum self-resonance. Saturation is disabled. The RMS check uses the DC rating as an approximate guide.",
+        "mode": "part"
+      },
+      {
+        "id": "MSS1260-104MLD",
+        "maker": "Coilcraft",
+        "housing": "MSS1260",
+        "source": "https://www.coilcraft.com/getmedia/febefb9b-60f9-4a2c-8525-9c396f34e363/mss1260.pdf",
+        "summary": "100 µH · 139 mΩ · 2.16 A sat",
+        "value": 0.1,
+        "values": {
+          "series": 0.139,
+          "sat": 2.16,
+          "strayC": 4.16,
+          "spread": 20,
+          "amp": 1.5
+        },
+        "stated": [
+          "series",
+          "sat",
+          "satDrop",
+          "spread",
+          "amp"
+        ],
+        "note": "Typical winding resistance. Saturation uses a 20% inductance drop and RMS current uses a 20 °C rise. Parallel C is fitted from 7.8 MHz self-resonance.",
+        "mode": "part"
+      },
+      {
+        "id": "MSS1260-154KLD",
+        "maker": "Coilcraft",
+        "housing": "MSS1260",
+        "source": "https://www.coilcraft.com/getmedia/febefb9b-60f9-4a2c-8525-9c396f34e363/mss1260.pdf",
+        "summary": "150 µH · 209 mΩ · 1.8 A sat",
+        "value": 0.15,
+        "values": {
+          "series": 0.209,
+          "sat": 1.8,
+          "strayC": 4.12,
+          "spread": 10,
+          "amp": 1.2
+        },
+        "stated": [
+          "series",
+          "sat",
+          "satDrop",
+          "spread",
+          "amp"
+        ],
+        "note": "Typical winding resistance. Saturation uses a 20% inductance drop and RMS current uses a 20 °C rise. Parallel C is fitted from 6.4 MHz self-resonance.",
+        "mode": "part"
+      },
+      {
+        "id": "MSS1260-105KLD",
+        "maker": "Coilcraft",
+        "housing": "MSS1260",
+        "source": "https://www.coilcraft.com/getmedia/febefb9b-60f9-4a2c-8525-9c396f34e363/mss1260.pdf",
+        "summary": "1000 µH · 1295 mΩ · 0.69 A sat",
+        "value": 1,
+        "values": {
+          "series": 1.295,
+          "sat": 0.69,
+          "strayC": 4.4,
+          "spread": 10,
+          "amp": 0.48
+        },
+        "stated": [
+          "series",
+          "sat",
+          "satDrop",
+          "spread",
+          "amp"
+        ],
+        "note": "Typical winding resistance. Saturation uses a 20% inductance drop and RMS current uses a 20 °C rise. Parallel C is fitted from 2.4 MHz self-resonance.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "opamp",
+    "name": "Op-amp",
+    "pins": [
+      "OUT",
+      "V-",
+      "IN+",
+      "IN-",
+      "V+"
+    ],
+    "min": 10,
+    "max": 100000,
+    "unit": "V/V",
+    "units": [
+      "V/V"
+    ],
+    "description": "Wire V+ and V− to the supply rails. Negative feedback from OUT to IN− sets closed-loop gain. The output clips at the rails.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "LM358",
+        "maker": "Texas Instruments",
+        "housing": "Dual",
+        "source": "https://www.ti.com/lit/ds/symlink/lm358.pdf",
+        "summary": "0.7 MHz · 3–30 V",
+        "value": 100000,
+        "values": {
+          "gbw": 0.7,
+          "slew": 0.3,
+          "vos": 2,
+          "series": 15,
+          "hi": 1.5,
+          "lo": 0.02,
+          "iq": 0.35,
+          "bias": -20,
+          "minSupply": 3,
+          "volt": 30
+        },
+        "stated": [
+          "gbw",
+          "iq",
+          "bias",
+          "minSupply",
+          "volt"
+        ],
+        "note": "Single-channel, dominant-pole approximation. Headroom and output resistance are estimates. Input common-mode limits, compensation networks and output current limiting are omitted. Uses a typical-scale offset and an illustrative open-loop gain.",
+        "mode": "part"
+      },
+      {
+        "id": "LM358B",
+        "maker": "Texas Instruments",
+        "housing": "Dual",
+        "source": "https://www.ti.com/lit/ds/symlink/lm358.pdf",
+        "summary": "1.2 MHz · 0.5 V/µs · 3–36 V",
+        "value": 100000,
+        "values": {
+          "gbw": 1.2,
+          "slew": 0.5,
+          "vos": 0.3,
+          "series": 12,
+          "hi": 1.4,
+          "lo": 0.02,
+          "iq": 0.3,
+          "bias": -10,
+          "minSupply": 3,
+          "volt": 36
+        },
+        "stated": [
+          "gbw",
+          "slew",
+          "iq",
+          "bias",
+          "minSupply",
+          "volt"
+        ],
+        "note": "Single-channel, dominant-pole approximation. Headroom and output resistance are estimates. Input common-mode limits, compensation networks and output current limiting are omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "UA741",
+        "maker": "Texas Instruments",
+        "housing": "Single",
+        "source": "https://www.ti.com/lit/ds/symlink/ua741.pdf",
+        "summary": "0.5 V/µs · ±5 to ±15 V",
+        "value": 100000,
+        "values": {
+          "gbw": 1,
+          "slew": 0.5,
+          "vos": 0.3,
+          "series": 25,
+          "hi": 2,
+          "lo": 2,
+          "iq": 0.13,
+          "bias": 0.01,
+          "minSupply": 10,
+          "volt": 30
+        },
+        "stated": [
+          "slew",
+          "vos",
+          "iq",
+          "bias",
+          "minSupply",
+          "volt"
+        ],
+        "note": "Single-channel, dominant-pole approximation. Headroom and output resistance are estimates. Input common-mode limits, compensation networks and output current limiting are omitted. Supply limits are the full span. Use split supplies for a bipolar signal.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "comparator",
+    "name": "Comparator",
+    "pins": [
+      "OUT",
+      "V-",
+      "IN+",
+      "IN-",
+      "V+"
+    ],
+    "min": -100,
+    "max": 100,
+    "unit": "mV",
+    "units": [
+      "mV",
+      "V"
+    ],
+    "description": "Drive OUT high when IN+ exceeds IN− plus the offset. V+ and V− power the push-pull output.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "LM393",
+        "maker": "Texas Instruments",
+        "housing": "Open collector",
+        "source": "https://www.ti.com/lit/ds/symlink/lm393.pdf",
+        "summary": "1.3 µs · 2–30 V",
+        "value": 2,
+        "values": {
+          "oc": 1,
+          "series": 30,
+          "lo": 0.08,
+          "hi": 0,
+          "hyst": 0,
+          "delayNs": 1300,
+          "iq": 0.5,
+          "bias": -25,
+          "volt": 30,
+          "minSupply": 2
+        },
+        "stated": [
+          "oc",
+          "delayNs",
+          "bias",
+          "volt",
+          "minSupply"
+        ],
+        "note": "Add a pull-up resistor from OUT to a positive supply. High is an open output. Typical response time is used as a fixed delay. Low-state resistance, bias split and offset are approximate.",
+        "mode": "part"
+      },
+      {
+        "id": "TLV3201",
+        "maker": "Texas Instruments",
+        "housing": "Push-pull",
+        "source": "https://www.ti.com/lit/ds/symlink/tlv3201.pdf",
+        "summary": "40 ns · 2.7–5.5 V",
+        "value": 1,
+        "values": {
+          "oc": 0,
+          "series": 30,
+          "lo": 0.055,
+          "hi": 0,
+          "hyst": 1.2,
+          "delayNs": 40,
+          "iq": 0.04,
+          "bias": 0.001,
+          "volt": 5.5,
+          "minSupply": 2.7
+        },
+        "stated": [
+          "oc",
+          "hyst",
+          "delayNs",
+          "iq",
+          "bias",
+          "volt",
+          "minSupply"
+        ],
+        "note": "Drives both high and low. The output fit approximates the voltage drop at 4 mA. Hysteresis is centered on the offset. The delay is fixed.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "npn",
+    "name": "NPN BJT",
+    "pins": [
+      "C",
+      "E",
+      "B"
+    ],
+    "min": 5,
+    "max": 500,
+    "unit": "β",
+    "units": [
+      "β",
+      "beta"
+    ],
+    "description": "Current into B controls current from C to E. Add a base resistor. In saturation the load limits collector current.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "2N3904",
+        "maker": "onsemi",
+        "housing": "TO-92",
+        "source": "https://www.onsemi.com/download/data-sheet/pdf/2n3904-d.pdf",
+        "summary": "40 V · 200 mA · general purpose",
+        "value": 200,
+        "values": {
+          "vbe": 0.67,
+          "rb": 45,
+          "vsat": 0.08,
+          "series": 1.5,
+          "cin": 8,
+          "cfb": 4,
+          "volt": 40,
+          "amp": 0.2,
+          "power": 0.625
+        },
+        "stated": [
+          "cin",
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Midpoint of β = 100–300 at 10 mA. Fixed β and a two-region saturation fit. The base and saturation resistances are estimates. Capacitance is held constant.",
+        "mode": "part"
+      },
+      {
+        "id": "BC547B",
+        "maker": "onsemi",
+        "housing": "TO-92",
+        "source": "https://www.onsemi.com/download/data-sheet/pdf/bc550-d.pdf",
+        "summary": "45 V · 100 mA · gain group B",
+        "value": 300,
+        "values": {
+          "vbe": 0.66,
+          "rb": 55,
+          "vsat": 0.075,
+          "series": 1.25,
+          "cin": 9,
+          "cfb": 3.5,
+          "volt": 45,
+          "amp": 0.1,
+          "power": 0.5
+        },
+        "stated": [
+          "cin",
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Representative β in the 200–450 range at 2 mA. Fixed β and a two-region saturation fit. The base and saturation resistances are estimates. Capacitance is held constant.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "pnp",
+    "name": "PNP BJT",
+    "pins": [
+      "C",
+      "E",
+      "B"
+    ],
+    "min": 5,
+    "max": 500,
+    "unit": "β",
+    "units": [
+      "β",
+      "beta"
+    ],
+    "description": "Connect E to the positive rail. Drawing current out of B turns on the path from E to C.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "2N3906",
+        "maker": "onsemi",
+        "housing": "TO-92",
+        "source": "https://www.onsemi.com/pdf/datasheet/2n3906-d.pdf",
+        "summary": "40 V · 200 mA · general purpose",
+        "value": 200,
+        "values": {
+          "vbe": 0.66,
+          "rb": 50,
+          "vsat": 0.12,
+          "series": 2.5,
+          "cin": 10,
+          "cfb": 4.5,
+          "volt": 40,
+          "amp": 0.2,
+          "power": 0.625
+        },
+        "stated": [
+          "cin",
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Midpoint of β = 100–300 at 10 mA. Fixed β and a two-region saturation fit. The base and saturation resistances are estimates. Capacitance is held constant.",
+        "mode": "part"
+      },
+      {
+        "id": "BC557B",
+        "maker": "onsemi",
+        "housing": "TO-92",
+        "source": "https://www.onsemi.com/pdf/datasheet/bc556b-d.pdf",
+        "summary": "45 V · 100 mA · gain group B",
+        "value": 300,
+        "values": {
+          "vbe": 0.65,
+          "rb": 60,
+          "vsat": 0.08,
+          "series": 1.8,
+          "cin": 10,
+          "cfb": 3,
+          "volt": 45,
+          "amp": 0.1,
+          "power": 0.625
+        },
+        "stated": [
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Fixed β and a two-region saturation fit. The base and saturation resistances are estimates. Capacitance is held constant. Input capacitance is estimated.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "dnpn",
+    "name": "NPN Darlington",
+    "pins": [
+      "C",
+      "E",
+      "B"
+    ],
+    "min": 100,
+    "max": 5000,
+    "unit": "β",
+    "units": [
+      "β",
+      "beta"
+    ],
+    "description": "Two NPN stages give high gain. The base needs about 1.3 V above the emitter.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "TIP120",
+        "maker": "onsemi",
+        "housing": "TO-220",
+        "source": "https://www.onsemi.com/pdf/datasheet/tip120-d.pdf",
+        "summary": "60 V · 5 A · Darlington",
+        "value": 2500,
+        "values": {
+          "vbe": 1.22,
+          "rb": 150,
+          "vsat": 0.8,
+          "series": 0.36,
+          "cin": 500,
+          "cfb": 200,
+          "volt": 60,
+          "amp": 5,
+          "power": 2
+        },
+        "stated": [
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Typical β at 4 A, maximum output capacitance and 25 °C ambient power. The two junctions share a fitted knee. The internal bleeder network is omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "TIP122",
+        "maker": "onsemi",
+        "housing": "TO-220",
+        "source": "https://www.onsemi.com/pdf/datasheet/tip120-d.pdf",
+        "summary": "100 V · 5 A · Darlington",
+        "value": 2500,
+        "values": {
+          "vbe": 1.22,
+          "rb": 150,
+          "vsat": 0.8,
+          "series": 0.36,
+          "cin": 500,
+          "cfb": 200,
+          "volt": 100,
+          "amp": 5,
+          "power": 2
+        },
+        "stated": [
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Typical β at 4 A, maximum output capacitance and 25 °C ambient power. The two junctions share a fitted knee. The internal bleeder network is omitted.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "dpnp",
+    "name": "PNP Darlington",
+    "pins": [
+      "C",
+      "E",
+      "B"
+    ],
+    "min": 100,
+    "max": 5000,
+    "unit": "β",
+    "units": [
+      "β",
+      "beta"
+    ],
+    "description": "A high-side pair with high gain. Pull the base about 1.3 V below the emitter to turn it on.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "TIP125",
+        "maker": "onsemi",
+        "housing": "TO-220",
+        "source": "https://www.onsemi.com/pdf/datasheet/tip120-d.pdf",
+        "summary": "60 V · 5 A · Darlington",
+        "value": 2500,
+        "values": {
+          "vbe": 1.22,
+          "rb": 150,
+          "vsat": 0.8,
+          "series": 0.36,
+          "cin": 500,
+          "cfb": 300,
+          "volt": 60,
+          "amp": 5,
+          "power": 2
+        },
+        "stated": [
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Typical β at 4 A, maximum output capacitance and 25 °C ambient power. The two junctions share a fitted knee. The internal bleeder network is omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "TIP127",
+        "maker": "onsemi",
+        "housing": "TO-220",
+        "source": "https://www.onsemi.com/pdf/datasheet/tip120-d.pdf",
+        "summary": "100 V · 5 A · Darlington",
+        "value": 2500,
+        "values": {
+          "vbe": 1.22,
+          "rb": 150,
+          "vsat": 0.8,
+          "series": 0.36,
+          "cin": 500,
+          "cfb": 300,
+          "volt": 100,
+          "amp": 5,
+          "power": 2
+        },
+        "stated": [
+          "cfb",
+          "volt",
+          "amp",
+          "power"
+        ],
+        "note": "Typical β at 4 A, maximum output capacitance and 25 °C ambient power. The two junctions share a fitted knee. The internal bleeder network is omitted.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "nmos",
+    "name": "N-MOSFET",
+    "pins": [
+      "D",
+      "S",
+      "G"
+    ],
+    "min": 0.2,
+    "max": 8,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Raise gate voltage above source by more than the threshold to start conduction. The body diode conducts from S to D.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "2N7000TA",
+        "maker": "onsemi",
+        "housing": "TO-92",
+        "source": "https://www.onsemi.com/download/data-sheet/pdf/2n7000ta-d.pdf",
+        "summary": "60 V · 5 Ω at 10 V",
+        "value": 1.7,
+        "values": {
+          "series": 5,
+          "drive": 10,
+          "bodyV": 0.75,
+          "bodyR": 1.3,
+          "cin": 27,
+          "cfb": 3,
+          "strayC": 9,
+          "volt": 60,
+          "amp": 0.2,
+          "gateMax": 30
+        },
+        "stated": [
+          "series",
+          "drive",
+          "cfb",
+          "volt",
+          "amp",
+          "gateMax"
+        ],
+        "note": "The channel fit uses maximum on-resistance and a representative threshold. Capacitances are frozen at one bias, with Cgd = Crss, Cgs = Ciss − Crss and Cds = Coss − Crss. Body diode parameters are estimates.",
+        "mode": "part"
+      },
+      {
+        "id": "IRLZ44N",
+        "maker": "Infineon",
+        "housing": "TO-220",
+        "source": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf",
+        "summary": "55 V · 22 mΩ at 10 V",
+        "value": 1.5,
+        "values": {
+          "series": 0.022,
+          "drive": 10,
+          "bodyV": 0.7,
+          "bodyR": 0.02,
+          "cin": 1550,
+          "cfb": 150,
+          "strayC": 250,
+          "volt": 55,
+          "amp": 47,
+          "gateMax": 16
+        },
+        "stated": [
+          "series",
+          "drive",
+          "cfb",
+          "volt",
+          "amp",
+          "gateMax"
+        ],
+        "note": "The channel fit uses maximum on-resistance and a representative threshold. Capacitances are frozen at one bias, with Cgd = Crss, Cgs = Ciss − Crss and Cds = Coss − Crss. Body diode parameters are estimates. The 47 A limit assumes a 25 °C case.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "pmos",
+    "name": "P-MOSFET",
+    "pins": [
+      "D",
+      "S",
+      "G"
+    ],
+    "min": -8,
+    "max": -0.2,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Pull the gate below the source. Conduction starts when VGS is more negative than the threshold. Body diode runs D to S.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "IRF9540N",
+        "maker": "Infineon",
+        "housing": "TO-220",
+        "source": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irf9540n-datasheet-en.pdf",
+        "summary": "−100 V · 117 mΩ at −10 V",
+        "value": -3,
+        "values": {
+          "series": 0.117,
+          "drive": 10,
+          "bodyV": 0.7,
+          "bodyR": 0.05,
+          "cin": 1060,
+          "cfb": 240,
+          "strayC": 160,
+          "volt": 100,
+          "amp": 23,
+          "gateMax": 20
+        },
+        "stated": [
+          "series",
+          "drive",
+          "cfb",
+          "volt",
+          "amp",
+          "gateMax"
+        ],
+        "note": "The channel fit uses maximum on-resistance and a representative threshold. Capacitances are frozen at one bias, with Cgd = Crss, Cgs = Ciss − Crss and Cds = Coss − Crss. Body diode parameters are estimates. The 23 A limit assumes a 25 °C case.",
+        "mode": "part"
+      },
+      {
+        "id": "AO3401A",
+        "maker": "AOS",
+        "housing": "SOT-23",
+        "source": "https://www.aosmd.com/sites/default/files/res/datasheets/AO3401A.pdf",
+        "summary": "−30 V · 60 mΩ at −4.5 V",
+        "value": -0.9,
+        "values": {
+          "series": 0.06,
+          "drive": 4.5,
+          "bodyV": 0.68,
+          "bodyR": 0.08,
+          "cin": 590,
+          "cfb": 55,
+          "strayC": 25,
+          "volt": 30,
+          "amp": 4,
+          "gateMax": 12
+        },
+        "stated": [
+          "series",
+          "drive",
+          "cfb",
+          "volt",
+          "amp",
+          "gateMax"
+        ],
+        "note": "The channel fit uses maximum on-resistance and a representative threshold. Capacitances are frozen at one bias, with Cgd = Crss, Cgs = Ciss − Crss and Cds = Coss − Crss. Body diode parameters are estimates. The 4 A reference is for −10 V drive.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "ndmos",
+    "name": "N depletion MOSFET",
+    "pins": [
+      "D",
+      "S",
+      "G"
+    ],
+    "min": -8,
+    "max": -0.2,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Normally on. Pull the gate below the source to pinch off the N channel. The gate is insulated.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "LND150",
+        "maker": "Microchip",
+        "housing": "TO-92",
+        "source": "https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/LND150-LND250-N-Channel-Depletion-Mode-DMOS-FETs-Data-Sheet-20005454A.pdf",
+        "summary": "500 V · 850 Ω at 0 V",
+        "value": -2,
+        "values": {
+          "series": 850,
+          "drive": 0,
+          "bodyV": 0.8,
+          "bodyR": 10,
+          "cin": 7,
+          "cfb": 0.5,
+          "strayC": 1.5,
+          "volt": 500,
+          "amp": 0.03,
+          "gateMax": 20
+        },
+        "stated": [
+          "series",
+          "drive",
+          "cfb",
+          "volt",
+          "amp",
+          "gateMax"
+        ],
+        "note": "Typical on-resistance at zero gate bias, midpoint cutoff and fixed capacitances. Fits low-current resistance. Accuracy drops in saturation. Current check uses the TO-92 DC value.",
+        "mode": "part"
+      },
+      {
+        "id": "DN2540",
+        "maker": "Microchip",
+        "housing": "TO-92",
+        "source": "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/DN2540-Vertical-DMOS-FET-Data-Sheet-DS20006717.pdf",
+        "summary": "400 V · 17 Ω at 0 V",
+        "value": -2.5,
+        "values": {
+          "series": 17,
+          "drive": 0,
+          "bodyV": 0.8,
+          "bodyR": 0.9,
+          "cin": 199,
+          "cfb": 1,
+          "strayC": 11,
+          "volt": 400,
+          "amp": 0.12,
+          "gateMax": 20
+        },
+        "stated": [
+          "series",
+          "drive",
+          "cfb",
+          "volt",
+          "amp",
+          "gateMax"
+        ],
+        "note": "Typical on-resistance at zero gate bias, midpoint cutoff and fixed capacitances. Fits low-current resistance. Accuracy drops in saturation. Current check uses the TO-92 DC value.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "pdmos",
+    "name": "P depletion MOSFET",
+    "pins": [
+      "D",
+      "S",
+      "G"
+    ],
+    "min": 0.2,
+    "max": 8,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Normally on. Raise the gate above the source to pinch off the P channel. The gate is insulated.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "P mirror · signal",
+        "maker": "Teaching model",
+        "housing": "Illustration",
+        "source": "https://ww1.microchip.com/downloads/aemDocuments/documents/OTH/ProductDocuments/DataSheets/LND150-LND250-N-Channel-Depletion-Mode-DMOS-FETs-Data-Sheet-20005454A.pdf",
+        "summary": "500 V · high resistance",
+        "value": 2,
+        "values": {
+          "series": 850,
+          "drive": 0,
+          "bodyV": 0.8,
+          "bodyR": 10,
+          "cin": 7,
+          "cfb": 0.5,
+          "strayC": 1.5,
+          "volt": 500,
+          "amp": 0.03,
+          "gateMax": 20
+        },
+        "stated": [],
+        "note": "Polarity-reversed LND150 model. The linked reference is N-channel. This is a hypothetical P-channel device with no orderable part number.",
+        "mode": "mirror"
+      },
+      {
+        "id": "P mirror · power",
+        "maker": "Teaching model",
+        "housing": "Illustration",
+        "source": "https://ww1.microchip.com/downloads/aemDocuments/documents/APID/ProductDocuments/DataSheets/DN2540-Vertical-DMOS-FET-Data-Sheet-DS20006717.pdf",
+        "summary": "400 V · low resistance",
+        "value": 2.5,
+        "values": {
+          "series": 17,
+          "drive": 0,
+          "bodyV": 0.8,
+          "bodyR": 0.9,
+          "cin": 199,
+          "cfb": 1,
+          "strayC": 11,
+          "volt": 400,
+          "amp": 0.12,
+          "gateMax": 20
+        },
+        "stated": [],
+        "note": "Polarity-reversed DN2540 model. The linked reference is N-channel. This is a hypothetical P-channel device with no orderable part number.",
+        "mode": "mirror"
+      }
+    ]
+  },
+  {
+    "kind": "njfet",
+    "name": "N-JFET",
+    "pins": [
+      "D",
+      "S",
+      "G"
+    ],
+    "min": -10,
+    "max": -0.5,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Conducts at zero gate bias. Reverse-bias the gate below the source to reduce drain current toward cutoff.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "J111",
+        "maker": "onsemi",
+        "housing": "TO-92",
+        "source": "https://www.onsemi.com/download/data-sheet/pdf/j111-d.pdf",
+        "summary": "−3 to −10 V cutoff",
+        "value": -6,
+        "values": {
+          "idss": 40,
+          "cin": 5,
+          "cfb": 5,
+          "forward": 0.68,
+          "rb": 15,
+          "volt": 0,
+          "gateMax": 35,
+          "power": 0.35
+        },
+        "stated": [
+          "cin",
+          "cfb",
+          "gateMax",
+          "power"
+        ],
+        "note": "IDSS is at least 20 mA. The square law uses one cutoff and one IDSS from a broad production range. Gate junction resistance is estimated and capacitances are held constant.",
+        "mode": "part"
+      },
+      {
+        "id": "J112",
+        "maker": "onsemi",
+        "housing": "TO-92",
+        "source": "https://www.onsemi.com/download/data-sheet/pdf/j111-d.pdf",
+        "summary": "−1 to −5 V cutoff",
+        "value": -3,
+        "values": {
+          "idss": 15,
+          "cin": 5,
+          "cfb": 5,
+          "forward": 0.68,
+          "rb": 15,
+          "volt": 0,
+          "gateMax": 35,
+          "power": 0.35
+        },
+        "stated": [
+          "cin",
+          "cfb",
+          "gateMax",
+          "power"
+        ],
+        "note": "IDSS is at least 5 mA. The square law uses one cutoff and one IDSS from a broad production range. Gate junction resistance is estimated and capacitances are held constant.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "pjfet",
+    "name": "P-JFET",
+    "pins": [
+      "D",
+      "S",
+      "G"
+    ],
+    "min": 0.5,
+    "max": 10,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Conducts at zero gate bias. Raise the gate above the source to reduce channel current toward cutoff.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "J174",
+        "maker": "Philips",
+        "housing": "TO-92",
+        "source": "https://www.nxp.com/docs/en/data-sheet/J174_175_176_177_CNV.pdf",
+        "summary": "5–10 V cutoff · 20–135 mA IDSS",
+        "value": 7,
+        "values": {
+          "idss": 50,
+          "cin": 4,
+          "cfb": 4,
+          "forward": 0.68,
+          "rb": 15,
+          "volt": 30,
+          "gateMax": 30,
+          "power": 0.4
+        },
+        "stated": [
+          "cfb",
+          "volt",
+          "gateMax",
+          "power"
+        ],
+        "note": "The square law uses one cutoff and one IDSS from a broad production range. Gate junction resistance is estimated and capacitances are held constant.",
+        "mode": "part"
+      },
+      {
+        "id": "J175",
+        "maker": "Philips",
+        "housing": "TO-92",
+        "source": "https://www.nxp.com/docs/en/data-sheet/J174_175_176_177_CNV.pdf",
+        "summary": "3–6 V cutoff · 7–70 mA IDSS",
+        "value": 4,
+        "values": {
+          "idss": 25,
+          "cin": 4,
+          "cfb": 4,
+          "forward": 0.68,
+          "rb": 15,
+          "volt": 30,
+          "gateMax": 30,
+          "power": 0.4
+        },
+        "stated": [
+          "cfb",
+          "volt",
+          "gateMax",
+          "power"
+        ],
+        "note": "The square law uses one cutoff and one IDSS from a broad production range. Gate junction resistance is estimated and capacitances are held constant.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "schottky",
+    "name": "Schottky diode",
+    "pins": [
+      "A",
+      "K"
+    ],
+    "min": 0.1,
+    "max": 1,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "A low forward drop leaves more voltage for the load. Compare with the silicon rectifier at the same current.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "1N5817",
+        "maker": "Vishay",
+        "housing": "DO-41",
+        "source": "https://www.vishay.com/docs/88525/1n5817.pdf",
+        "summary": "1 A · 20 V · 0.45 V at 1 A",
+        "value": 0.45,
+        "values": {
+          "series": 0.19,
+          "reference": 1000,
+          "strayC": 125,
+          "shunt": 0.1,
+          "volt": 20,
+          "amp": 1
+        },
+        "stated": [
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "1N5819",
+        "maker": "Vishay",
+        "housing": "DO-41",
+        "source": "https://www.vishay.com/docs/88525/1n5817.pdf",
+        "summary": "1 A · 40 V · 0.60 V at 1 A",
+        "value": 0.6,
+        "values": {
+          "series": 0.26,
+          "reference": 1000,
+          "strayC": 110,
+          "shunt": 0.2,
+          "volt": 40,
+          "amp": 1
+        },
+        "stated": [
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "SS34",
+        "maker": "Vishay",
+        "housing": "SMC",
+        "source": "https://www.vishay.com/docs/88751/ss32.pdf",
+        "summary": "3 A · 40 V · 0.50 V at 3 A",
+        "value": 0.5,
+        "values": {
+          "series": 0.08,
+          "reference": 3000,
+          "strayC": 300,
+          "shunt": 0.08,
+          "volt": 40,
+          "amp": 3
+        },
+        "stated": [
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted. Capacitance is estimated.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "signal",
+    "name": "Signal diode",
+    "pins": [
+      "A",
+      "K"
+    ],
+    "min": 0.1,
+    "max": 1.5,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "A small-signal silicon diode for clippers and detectors. The model uses a 2 Ω series resistance.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "1N4148",
+        "maker": "Vishay",
+        "housing": "DO-35",
+        "source": "https://www.vishay.com/docs/81857/1n4148.pdf",
+        "summary": "100 V · 150 mA average",
+        "value": 0.72,
+        "values": {
+          "series": 5,
+          "reference": 10,
+          "strayC": 4,
+          "shunt": 800,
+          "volt": 100,
+          "amp": 0.15
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses an estimated 0.72 V at 10 mA, below the 1 V maximum. Fitted slope and leakage. Reverse recovery is omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "1N914",
+        "maker": "onsemi",
+        "housing": "DO-35",
+        "source": "https://www.onsemi.com/download/data-sheet/pdf/1n914-d.pdf",
+        "summary": "100 V · 200 mA average",
+        "value": 0.7,
+        "values": {
+          "series": 6,
+          "reference": 10,
+          "strayC": 4,
+          "shunt": 800,
+          "volt": 100,
+          "amp": 0.2
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses an estimated 0.70 V at 10 mA, below the 1 V maximum. Fitted slope and leakage. Reverse recovery is omitted.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "zener",
+    "name": "Zener diode",
+    "pins": [
+      "A",
+      "K"
+    ],
+    "min": 1.8,
+    "max": 36,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Connect K to the positive side through a resistor. Reverse breakdown holds the node near the Zener voltage.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "1N4733A",
+        "maker": "onsemi",
+        "housing": "DO-41",
+        "source": "https://www.onsemi.com/pdf/datasheet/1n4736at-d.pdf",
+        "summary": "5.1 V at 49 mA · 1 W",
+        "value": 5.1,
+        "values": {
+          "reverse": 7,
+          "reference": 49,
+          "forward": 0.7,
+          "series": 0.3,
+          "strayC": 200,
+          "shunt": 1,
+          "power": 1
+        },
+        "stated": [
+          "reverse",
+          "reference",
+          "power"
+        ],
+        "note": "Reverse slope uses the maximum small-signal impedance at the test current. The actual curve softens toward the knee. Capacitance, forward drop and leakage are estimates.",
+        "mode": "part"
+      },
+      {
+        "id": "1N4742A",
+        "maker": "onsemi",
+        "housing": "DO-41",
+        "source": "https://www.onsemi.com/pdf/datasheet/1n4736at-d.pdf",
+        "summary": "12 V at 21 mA · 1 W",
+        "value": 12,
+        "values": {
+          "reverse": 9,
+          "reference": 21,
+          "forward": 0.7,
+          "series": 0.3,
+          "strayC": 80,
+          "shunt": 10,
+          "power": 1
+        },
+        "stated": [
+          "reverse",
+          "reference",
+          "power"
+        ],
+        "note": "Reverse slope uses the maximum small-signal impedance at the test current. The actual curve softens toward the knee. Capacitance, forward drop and leakage are estimates.",
+        "mode": "part"
+      },
+      {
+        "id": "BZX55C3V3",
+        "maker": "Vishay",
+        "housing": "DO-35",
+        "source": "https://www.vishay.com/docs/85604/bzx55.pdf",
+        "summary": "3.3 V at 5 mA · 500 mW",
+        "value": 3.3,
+        "values": {
+          "reverse": 85,
+          "reference": 5,
+          "forward": 0.7,
+          "series": 0.6,
+          "strayC": 150,
+          "shunt": 1,
+          "power": 0.5
+        },
+        "stated": [
+          "reverse",
+          "reference",
+          "power"
+        ],
+        "note": "Reverse slope uses the maximum small-signal impedance at the test current. The actual curve softens toward the knee. Capacitance, forward drop and leakage are estimates.",
+        "mode": "part"
+      },
+      {
+        "id": "BZX55C5V1",
+        "maker": "Vishay",
+        "housing": "DO-35",
+        "source": "https://www.vishay.com/docs/85604/bzx55.pdf",
+        "summary": "5.1 V at 5 mA · 500 mW",
+        "value": 5.1,
+        "values": {
+          "reverse": 35,
+          "reference": 5,
+          "forward": 0.7,
+          "series": 0.6,
+          "strayC": 100,
+          "shunt": 10,
+          "power": 0.5
+        },
+        "stated": [
+          "reverse",
+          "reference",
+          "power"
+        ],
+        "note": "Reverse slope uses the maximum small-signal impedance at the test current. The actual curve softens toward the knee. Capacitance, forward drop and leakage are estimates.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "tvs",
+    "name": "Bidirectional TVS",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 1,
+    "max": 48,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Clamps excursions of either polarity above the breakdown magnitude. This model omits surge ratings and thermal failure.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "SMBJ5.0CA",
+        "maker": "Littelfuse",
+        "housing": "SMB",
+        "source": "https://www.littelfuse.com/assetdocs/tvs-diodes-smbj-series-datasheet?assetguid=ba555e99-a12d-4f72-a0b6-86b06c67171e",
+        "summary": "5 V stand-off · 6.4 V breakdown",
+        "value": 6.4,
+        "values": {
+          "reverse": 0.043,
+          "reference": 10,
+          "strayC": 2000,
+          "shunt": 0.1,
+          "volt": 5
+        },
+        "stated": [
+          "reference",
+          "volt"
+        ],
+        "note": "Minimum breakdown at the test current. A constant slope approximates the clamp point. Stand-off is a normal operating limit. Pulse heating, peak power and failure are omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "SMBJ12CA",
+        "maker": "Littelfuse",
+        "housing": "SMB",
+        "source": "https://www.littelfuse.com/assetdocs/tvs-diodes-smbj-series-datasheet?assetguid=ba555e99-a12d-4f72-a0b6-86b06c67171e",
+        "summary": "12 V stand-off · 13.3 V breakdown",
+        "value": 13.3,
+        "values": {
+          "reverse": 0.219,
+          "reference": 1,
+          "strayC": 800,
+          "shunt": 12,
+          "volt": 12
+        },
+        "stated": [
+          "reference",
+          "volt"
+        ],
+        "note": "Minimum breakdown at the test current. A constant slope approximates the clamp point. Stand-off is a normal operating limit. Pulse heating, peak power and failure are omitted.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "photo",
+    "name": "Photodiode",
+    "pins": [
+      "A",
+      "K"
+    ],
+    "min": 0,
+    "max": 1000,
+    "unit": "µA",
+    "units": [
+      "µA",
+      "uA",
+      "mA",
+      "A"
+    ],
+    "description": "Light produces current from K to A. Raise the photocurrent to simulate brighter light. A load resistor turns it into voltage.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "BPW34",
+        "maker": "Vishay",
+        "housing": "Through hole",
+        "source": "https://www.vishay.com/docs/81521/bpw34.pdf",
+        "summary": "70 pF at 0 V · 2 nA dark",
+        "values": {
+          "dark": 2,
+          "strayC": 70,
+          "shunt": 10000,
+          "forward": 0.7,
+          "series": 5,
+          "volt": 60,
+          "power": 0.215
+        },
+        "stated": [
+          "dark",
+          "strayC",
+          "volt",
+          "power"
+        ],
+        "note": "Dark current at 10 V reverse bias. The current setting represents incident light. Forward conduction and shunt resistance are estimates. Uses typical zero-bias capacitance.",
+        "mode": "part"
+      },
+      {
+        "id": "TEMD5010X01",
+        "maker": "Vishay",
+        "housing": "SMD",
+        "source": "https://www.vishay.com/docs/84679/temd5010.pdf",
+        "summary": "25 pF at 3 V · 2 nA dark",
+        "values": {
+          "dark": 2,
+          "strayC": 25,
+          "shunt": 10000,
+          "forward": 0.7,
+          "series": 6,
+          "volt": 60,
+          "power": 0.215
+        },
+        "stated": [
+          "dark",
+          "strayC",
+          "volt",
+          "power"
+        ],
+        "note": "Dark current at 10 V reverse bias. The current setting represents incident light. Forward conduction and shunt resistance are estimates. Uses typical capacitance at 3 V reverse bias. At zero bias the same device is typically 70 pF.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "diode",
+    "name": "Silicon diode",
+    "pins": [
+      "A",
+      "K"
+    ],
+    "min": 0.1,
+    "max": 2,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Conducts toward the bar when the forward drop is reached.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "1N4007",
+        "maker": "Vishay",
+        "housing": "DO-41",
+        "source": "https://www.vishay.com/docs/88503/1n4001.pdf",
+        "summary": "1 A · 1000 V · 1.1 V at 1 A",
+        "value": 1.1,
+        "values": {
+          "series": 0.4,
+          "reference": 1000,
+          "strayC": 15,
+          "shunt": 200,
+          "volt": 1000,
+          "amp": 1
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "1N4001",
+        "maker": "Vishay",
+        "housing": "DO-41",
+        "source": "https://www.vishay.com/docs/88503/1n4001.pdf",
+        "summary": "1 A · 50 V · 1.1 V at 1 A",
+        "value": 1.1,
+        "values": {
+          "series": 0.4,
+          "reference": 1000,
+          "strayC": 15,
+          "shunt": 10,
+          "volt": 50,
+          "amp": 1
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "1N5408",
+        "maker": "Vishay",
+        "housing": "DO-201AD",
+        "source": "https://www.vishay.com/docs/88516/1n5400.pdf",
+        "summary": "3 A · 1000 V · 1.2 V at 3 A",
+        "value": 1.2,
+        "values": {
+          "series": 0.17,
+          "reference": 3000,
+          "strayC": 30,
+          "shunt": 100,
+          "volt": 1000,
+          "amp": 3
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "bridge",
+    "name": "Full-wave bridge rectifier",
+    "pins": [
+      "AC1",
+      "AC2",
+      "+",
+      "-"
+    ],
+    "min": 0.1,
+    "max": 2,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Four diodes route both halves of the AC wave to the same output polarity. Two conduct at a time.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "DF02M",
+        "maker": "Vishay",
+        "housing": "DFM",
+        "source": "https://www.vishay.com/docs/88571/dfm.pdf",
+        "summary": "1 A · 200 V · 1.1 V per diode",
+        "value": 1.1,
+        "values": {
+          "series": 0.4,
+          "reference": 1000,
+          "strayC": 25,
+          "shunt": 40,
+          "volt": 200,
+          "amp": 1
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted. Two junctions conduct in series.",
+        "mode": "part"
+      },
+      {
+        "id": "DF10M",
+        "maker": "Vishay",
+        "housing": "DFM",
+        "source": "https://www.vishay.com/docs/88571/dfm.pdf",
+        "summary": "1 A · 1000 V · 1.1 V per diode",
+        "value": 1.1,
+        "values": {
+          "series": 0.4,
+          "reference": 1000,
+          "strayC": 25,
+          "shunt": 200,
+          "volt": 1000,
+          "amp": 1
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Fixed forward slope fitted through the maximum voltage at the test current. Capacitance is fixed and leakage estimated. Reverse recovery and breakdown are omitted. Two junctions conduct in series.",
+        "mode": "part"
+      },
+      {
+        "id": "KBL04",
+        "maker": "Vishay",
+        "housing": "KBL",
+        "source": "https://www.vishay.com/docs/98730/kbl10.pdf",
+        "summary": "4 A · 400 V · 0.89 V at 4 A",
+        "value": 0.89,
+        "values": {
+          "series": 0.06,
+          "reference": 4000,
+          "strayC": 55,
+          "shunt": 80,
+          "volt": 400,
+          "amp": 4
+        },
+        "stated": [
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Each junction uses a representative 4 A drop and an estimated slope, capacitance and leakage. Two junctions conduct in series.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "triac",
+    "name": "TRIAC",
+    "pins": [
+      "MT2",
+      "MT1",
+      "G"
+    ],
+    "min": 0,
+    "max": 180,
+    "unit": "°",
+    "units": [
+      "°",
+      "deg"
+    ],
+    "description": "Fires after the chosen delay each AC half-cycle. It latches until current crosses zero. Wiring G overrides the delay with an external gate signal relative to MT1.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "BTA08-600SW",
+        "maker": "ST",
+        "housing": "TO-220AB",
+        "source": "https://www.st.com/resource/en/datasheet/bta08.pdf",
+        "summary": "8 A RMS · 600 V · 15 mA hold",
+        "values": {
+          "knee": 0.85,
+          "series": 0.05,
+          "trigger": 1.2,
+          "hold": 15,
+          "shunt": 60,
+          "volt": 600,
+          "amp": 8
+        },
+        "stated": [
+          "trigger",
+          "series",
+          "hold",
+          "knee",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses a 125 °C on-state fit and 25 °C holding current limit. The external gate uses voltage only and ignores trigger current and quadrants. Automatic mode applies a short pulse.",
+        "mode": "part"
+      },
+      {
+        "id": "BTA16-600B",
+        "maker": "ST",
+        "housing": "TO-220AB",
+        "source": "https://www.st.com/resource/en/datasheet/t1610.pdf",
+        "summary": "16 A RMS · 600 V · 50 mA hold",
+        "values": {
+          "knee": 0.85,
+          "series": 0.025,
+          "trigger": 1.3,
+          "hold": 50,
+          "shunt": 60,
+          "volt": 600,
+          "amp": 16
+        },
+        "stated": [
+          "trigger",
+          "series",
+          "hold",
+          "knee",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses a 125 °C on-state fit and 25 °C holding current limit. The external gate uses voltage only and ignores trigger current and quadrants. Automatic mode applies a short pulse.",
+        "mode": "part"
+      },
+      {
+        "id": "BTA16-600SW",
+        "maker": "ST",
+        "housing": "TO-220AB",
+        "source": "https://www.st.com/resource/en/datasheet/t1610.pdf",
+        "summary": "16 A RMS · 600 V · 15 mA hold",
+        "values": {
+          "knee": 0.85,
+          "series": 0.025,
+          "trigger": 1.3,
+          "hold": 15,
+          "shunt": 60,
+          "volt": 600,
+          "amp": 16
+        },
+        "stated": [
+          "trigger",
+          "series",
+          "hold",
+          "knee",
+          "volt",
+          "amp"
+        ],
+        "note": "Uses a 125 °C on-state fit and 25 °C holding current limit. The external gate uses voltage only and ignores trigger current and quadrants. Automatic mode applies a short pulse.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "lamp",
+    "name": "Lamp",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 2,
+    "max": 1000,
+    "unit": "Ω",
+    "units": [
+      "Ω",
+      "ohm",
+      "kohm",
+      "kΩ",
+      "Mohm",
+      "MΩ",
+      "mohm"
+    ],
+    "description": "A fixed-resistance lamp model. Compare average watts at different firing angles.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "2825",
+        "maker": "OSRAM",
+        "housing": "W5W",
+        "source": "https://www.osram.com/ecat/Lamps%20with%20glass%20wedge%20bases-Signal%20lamps-Car%20lighting-Automotive/com/en/GPS01_1057061/ZMP_1285773/",
+        "summary": "12 V · 5 W",
+        "value": 28.8,
+        "values": {
+          "cold": 10,
+          "tau": 35,
+          "lampW": 5,
+          "volt": 12
+        },
+        "stated": [
+          "lampW",
+          "volt"
+        ],
+        "note": "Hot resistance from rated V²/P. Cold resistance and heating time are estimates. Choose Startup for inrush.",
+        "mode": "part"
+      },
+      {
+        "id": "7506",
+        "maker": "OSRAM",
+        "housing": "P21W",
+        "source": "https://www.osram.com/ecat/ORIGINAL%20-%20METAL%20BASE-Signal%20lamps-Motorcycle%20lighting-Automotive/in/en/GPS01_1057148/ZMP_1285824/",
+        "summary": "12 V · 21 W",
+        "value": 6.857,
+        "values": {
+          "cold": 8,
+          "tau": 55,
+          "lampW": 21,
+          "volt": 12
+        },
+        "stated": [
+          "lampW",
+          "volt"
+        ],
+        "note": "Hot resistance from rated V²/P. Cold resistance and heating time are estimates. Choose Startup for inrush.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "led",
+    "name": "LED",
+    "pins": [
+      "A",
+      "K"
+    ],
+    "min": 1,
+    "max": 4,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "A diode with a higher forward drop. Add a series resistor to set its current.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "WP7113ID",
+        "maker": "Kingbright",
+        "housing": "5 mm red",
+        "source": "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113ID.pdf",
+        "summary": "Red · 1.9 V at 10 mA",
+        "value": 1.9,
+        "values": {
+          "reference": 10,
+          "series": 12,
+          "strayC": 30,
+          "shunt": 100,
+          "volt": 5,
+          "amp": 0.03
+        },
+        "stated": [
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Typical forward voltage at the stated test current. The linear slope and leakage are estimates. The check compares peak current with the DC rating.",
+        "mode": "part"
+      },
+      {
+        "id": "WP7113SGD",
+        "maker": "Kingbright",
+        "housing": "5 mm green",
+        "source": "https://www.kingbrightusa.com/images/catalog/SPEC/WP7113SGD.pdf",
+        "summary": "Green · 2.2 V at 20 mA",
+        "value": 2.2,
+        "values": {
+          "reference": 20,
+          "series": 10,
+          "strayC": 15,
+          "shunt": 100,
+          "volt": 5,
+          "amp": 0.025
+        },
+        "stated": [
+          "strayC",
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Typical forward voltage at the stated test current. The linear slope and leakage are estimates. The check compares peak current with the DC rating.",
+        "mode": "part"
+      },
+      {
+        "id": "WP7113QBC/D",
+        "maker": "Kingbright",
+        "housing": "5 mm blue",
+        "source": "https://www.kingbrightusa.com/images/catalog/spec/wp7113qbc-d.pdf",
+        "summary": "Blue · 3.3 V at 20 mA",
+        "value": 3.3,
+        "values": {
+          "reference": 20,
+          "series": 14,
+          "strayC": 40,
+          "shunt": 100,
+          "volt": 5,
+          "amp": 0.03
+        },
+        "stated": [
+          "reference",
+          "volt",
+          "amp"
+        ],
+        "note": "Typical forward voltage at the stated test current. The linear slope and leakage are estimates. The check compares peak current with the DC rating.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "sw",
+    "name": "Switch",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 0,
+    "max": 1,
+    "unit": "state",
+    "units": [
+      "state"
+    ],
+    "description": "Open the switch to interrupt a path, or close it to conduct.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "B3F-1000",
+        "maker": "Omron",
+        "housing": "Tactile",
+        "source": "https://omronfs.omron.com/en_US/ecb/products/pdf/en-b3f.pdf",
+        "summary": "24 V DC · 50 mA · 100 mΩ",
+        "values": {
+          "series": 0.1,
+          "shunt": 100,
+          "strayC": 2,
+          "volt": 24,
+          "amp": 0.05
+        },
+        "stated": [
+          "series",
+          "shunt",
+          "volt",
+          "amp"
+        ],
+        "note": "One contact path only. Uses initial contact resistance and minimum insulation resistance. Capacitance is estimated. Bounce and arcing are omitted.",
+        "mode": "part"
+      },
+      {
+        "id": "SS-5GL",
+        "maker": "Omron",
+        "housing": "Lever",
+        "source": "https://omronfs.omron.com/en_US/ecb/products/pdf/en-ss.pdf",
+        "summary": "5 A class · COM to NO",
+        "values": {
+          "series": 0.05,
+          "shunt": 100,
+          "strayC": 5,
+          "volt": 0,
+          "amp": 5
+        },
+        "stated": [
+          "series",
+          "shunt"
+        ],
+        "note": "One contact path only. Uses initial contact resistance and minimum insulation resistance. Capacitance is estimated. Bounce and arcing are omitted. The current check is illustrative. Contact ratings depend on voltage and load type.",
+        "mode": "part"
+      }
+    ]
+  },
+  {
+    "kind": "pwm",
+    "name": "PWM switch",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": 0,
+    "max": 100,
+    "unit": "%",
+    "units": [
+      "%"
+    ],
+    "description": "An idealized switch with a built-in clock. Duty sets the fraction of each period it conducts.",
+    "requiresHz": true,
+    "profiles": [
+      {
+        "id": "2N7000TA",
+        "maker": "onsemi",
+        "housing": "Driven MOSFET",
+        "source": "https://www.onsemi.com/download/data-sheet/pdf/2n7000ta-d.pdf",
+        "summary": "5 Ω · 60 V · 12 pF",
+        "values": {
+          "series": 5,
+          "bodyV": 0.75,
+          "bodyR": 1.3,
+          "strayC": 12,
+          "shunt": 50,
+          "amp": 0.2,
+          "volt": 60
+        },
+        "stated": [
+          "series",
+          "strayC",
+          "amp",
+          "volt"
+        ],
+        "note": "Two-terminal equivalent with ideal gate timing. Uses maximum on-resistance at 10 V gate drive and typical output capacitance. The body diode and off resistance are estimated. Duty and frequency are unchanged.",
+        "mode": "equivalent"
+      },
+      {
+        "id": "IRLZ44N",
+        "maker": "Infineon",
+        "housing": "Driven MOSFET",
+        "source": "https://www.infineon.com/assets/row/public/documents/24/49/infineon-irlz44n-datasheet-en.pdf",
+        "summary": "22 mΩ · 55 V · 400 pF",
+        "values": {
+          "series": 0.022,
+          "bodyV": 0.7,
+          "bodyR": 0.02,
+          "strayC": 400,
+          "shunt": 5,
+          "amp": 47,
+          "volt": 55
+        },
+        "stated": [
+          "series",
+          "strayC",
+          "amp",
+          "volt"
+        ],
+        "note": "Two-terminal equivalent with ideal gate timing. Uses maximum on-resistance at 10 V gate drive and typical output capacitance. The body diode and off resistance are estimated. Duty and frequency are unchanged. The 47 A limit assumes a 25 °C case.",
+        "mode": "equivalent"
+      }
+    ]
+  },
+  {
+    "kind": "current",
+    "name": "DC current",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": -1000000,
+    "max": 1000000,
+    "unit": "mA",
+    "units": [
+      "mA",
+      "A",
+      "uA",
+      "µA"
+    ],
+    "description": "A constant current, positive from terminal 1 to terminal 2. A return path is required.",
+    "requiresHz": false,
+    "profiles": [
+      {
+        "id": "LM334",
+        "maker": "Texas Instruments",
+        "housing": "Set resistor",
+        "source": "https://www.ti.com/lit/ds/symlink/lm334.pdf",
+        "summary": "1 mA setup · 1–40 V",
+        "value": 1,
+        "values": {
+          "shunt": 10,
+          "tcr": 3300,
+          "volt": 40,
+          "amp": 0.01
+        },
+        "stated": [
+          "volt",
+          "amp",
+          "tcr"
+        ],
+        "note": "A two-terminal current equivalent with estimated output resistance. The compliance check only flags excess voltage. Dropout and current limiting are omitted. Single resistor configuration, +0.33%/°C.",
+        "mode": "equivalent"
+      },
+      {
+        "id": "LM317L",
+        "maker": "Texas Instruments",
+        "housing": "Set resistor",
+        "source": "https://www.ti.com/lit/ds/symlink/lm317l.pdf",
+        "summary": "20 mA setup · 100 mA max",
+        "value": 20,
+        "values": {
+          "shunt": 0.3,
+          "tcr": 100,
+          "volt": 37,
+          "amp": 0.1
+        },
+        "stated": [
+          "volt",
+          "amp"
+        ],
+        "note": "A two-terminal current equivalent with estimated output resistance. The compliance check only flags excess voltage. Dropout and current limiting are omitted. Uses the 37 V version and an illustrative temperature coefficient.",
+        "mode": "equivalent"
+      }
+    ]
+  },
+  {
+    "kind": "pulse",
+    "name": "Pulse",
+    "pins": [
+      "1",
+      "2"
+    ],
+    "min": -10000,
+    "max": 10000,
+    "unit": "V",
+    "units": [
+      "V",
+      "mV"
+    ],
+    "description": "Goes high during the second half of each period. Connect to G and MT1 for external triggering.",
+    "requiresHz": true,
+    "profiles": [
+      {
+        "id": "NE555",
+        "maker": "Texas Instruments",
+        "housing": "Bipolar timer",
+        "source": "https://www.ti.com/lit/ds/symlink/ne555.pdf",
+        "summary": "5 V setup · 100 ns edges",
+        "value": 3.5,
+        "values": {
+          "low": 0.1,
+          "series": 15,
+          "duty": 55,
+          "delay": 0,
+          "rise": 0.1,
+          "fall": 0.1,
+          "amp": 0.2
+        },
+        "stated": [
+          "amp"
+        ],
+        "note": "Equivalent clock with a fixed voltage swing and estimated output resistance. Keeps your set frequency. Timing components and supply pins are omitted. The ramps approximate typical 20–80% times with a 15 pF load.",
+        "mode": "equivalent"
+      },
+      {
+        "id": "TLC555",
+        "maker": "Texas Instruments",
+        "housing": "CMOS timer",
+        "source": "https://www.ti.com/lit/ds/symlink/tlc555.pdf",
+        "summary": "5 V setup · CMOS output",
+        "value": 5,
+        "values": {
+          "low": 0,
+          "series": 70,
+          "duty": 55,
+          "delay": 0,
+          "rise": 0.02,
+          "fall": 0.02,
+          "amp": 0.01
+        },
+        "stated": [],
+        "note": "Equivalent clock with a fixed voltage swing and estimated output resistance. Keeps your set frequency. Timing components and supply pins are omitted. Assumed edge times. The check uses typical 10 mA sourcing for either direction. Sinking is stronger.",
+        "mode": "equivalent"
+      }
+    ]
+  }
+]

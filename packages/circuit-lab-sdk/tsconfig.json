@@ -1,0 +1,10 @@
+{
+  "extends": "../kit/tsconfig.json",
+  "compilerOptions": {
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true
+  },
+  "include": [
+    "src"
+  ]
+}

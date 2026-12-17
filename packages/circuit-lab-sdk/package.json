@@ -1,0 +1,34 @@
+{
+  "name": "@primer/circuit-lab-sdk",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Turn reviewed schematic snippets into editable Circuit Lab projects and local simulations.",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./examples/*": "./examples/*",
+    "./data/*": "./data/*"
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/index.js",
+    "dist/*.d.ts",
+    "dist/Zod-LICENSE.txt",
+    "data",
+    "examples",
+    "INTEGRATE.md"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node build.mjs && node --test tests/*.test.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "0.21.5",
+    "fflate": "^0.8.4",
+    "zod": "4.6.7"
+  }
+}

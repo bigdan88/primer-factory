@@ -4,6 +4,14 @@ A factory for **primers**: interactive apps for learning a subject from scratch 
 
 **Every demo: https://primer-hub-wine.vercel.app**
 
+## Circuit Lab SDK and tool wiki
+
+**Adding a Simulate button to another app?** Point your coding agent at [the integration guide](packages/circuit-lab-sdk/INTEGRATE.md). It includes the private PDF extraction contract, physical pin mapping, example UI, same-origin deployment instructions and acceptance checks. The SDK converts reviewed JSON into an editable project and two measured traces. The work application owns image interpretation and test conditions.
+
+- [Tool wiki](https://primer-hub-wine.vercel.app/wiki/index.html) covers the entire gallery with searchable experiments.
+- [Try the snippet playground](https://primer-hub-wine.vercel.app/wiki/index.html#playground) or [download the SDK 1.0.0 starter kit](https://primer-hub-wine.vercel.app/wiki/circuit-lab-kit-1.0.0.zip).
+- [SDK reference](packages/circuit-lab-sdk/README.md) · [Component catalog](packages/circuit-lab-sdk/data/components.json) · [Button implementation](packages/circuit-lab-sdk/examples/button.mjs)
+
 ## Present the gallery
 
 Select **Present → Play design review** to run five working demos in about 80 seconds. Pause to discuss a result, click inside a lab to take control, or use the mint button for the next experiment. **Page Down** and **Page Up** change stops. The numbered menu opens the itinerary and session notes. Choose **Finish → Print / save PDF** for a handout with the readings from your session.

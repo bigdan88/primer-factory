@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulate a snippet · Circuit Lab SDK</title>
+<style>
+body{font:16px/1.55 system-ui;background:#f4f2ec;color:#17283e;margin:6vh auto;max-width:620px;padding:16px}
+main{padding:clamp(18px,4vw,38px);border-radius:24px;background:white;box-shadow:0 12px 48px #1024350e}
+img{width:100%;border-radius:12px} small,a{color:#076d66;font-weight:700}h1{margin:6px 0 12px}
+button{padding:12px 24px;background:#14283d;color:white;border:0;border-radius:12px;font:inherit;cursor:pointer;margin:12px 12px 12px 0}
+button:disabled{opacity:.4;cursor:default}p{white-space:pre-line} .cut{clip-path:inset(0 0 30% 0);margin-bottom:-13%}
+</style>
+<main><small>CIRCUIT LAB SDK 1.0 &nbsp; / &nbsp; SYNTHETIC SNIPPET</small>
+<h1>PWM input filter</h1>
+<img src="./sdk/examples/snippet.svg" alt="R17 in series with the input and C8 at the output">
+<label><input type="checkbox"> Crop out the capacitor return</label>
+<p>Test with a 3.3 V pulse at 1 kHz and a 10 kΩ load. Compare PWM_IN with FILTER_OUT.</p>
+<button disabled>Simulate</button><a hidden>Download project</a>
+<p role="status">Serve this folder on localhost or HTTPS to try the SDK.</p></main>
+<script type="module">
+import {attachSimulation} from "./sdk/examples/button.mjs"
+const read=async name=>(await fetch("./sdk/examples/"+name+".json")).json()
+const [source,complete,partial,setup]=await Promise.all(["source","observations","needs-review","setup"].map(read))
+const check=document.querySelector("input")
+let dispose
+function show(){
+  dispose?.()
+  document.querySelector("img").classList.toggle("cut",check.checked)
+  dispose=attachSimulation({source,setup,observations:check.checked?partial:complete,
+    button:document.querySelector("button"),message:document.querySelector("[role=status]"),
+    download:document.querySelector("a"),labUrl:"./circuit-lab/index.html"})
+}
+check.addEventListener("change",show)
+show()
+</script></html>

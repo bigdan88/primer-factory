@@ -1,0 +1,15 @@
+import { readFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { fromObservations, simulate, prepare } from "../dist/index.js";
+const load = (name) => JSON.parse(readFileSync(new URL(name + ".json", import.meta.url)));
+const run = (name) => fromObservations(load("source"), load(name), load("setup"));
+const ready = run("observations");
+assert.equal(ready.status, "ready");
+assert.deepEqual(ready, prepare(load("circuit")));
+const result = simulate(ready);
+assert.equal(result.status, "ok");
+assert.ok(Math.abs(result.B.mean - 1.5) < 0.005);
+const review = run("needs-review");
+assert.equal(review.status, "needs_review");
+assert.equal(review.issues[0].path, "C8.2");
+console.log("PASS", result.B.mean.toFixed(3), "V", review.issues[0].message);

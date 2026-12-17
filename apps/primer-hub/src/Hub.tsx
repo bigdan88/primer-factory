@@ -78,6 +78,10 @@ function Header({ open, count }: { open: () => void; count: number }) {
           </svg>
           Primers
         </a>
+        <a className="tips wiki-link" aria-label="Tool wiki" title="Tool wiki" href="./wiki/index.html">
+          <Icon name="Primer" />
+          <span>Wiki</span>
+        </a>
         <button
           className="tips"
           aria-label="Presentation tips"

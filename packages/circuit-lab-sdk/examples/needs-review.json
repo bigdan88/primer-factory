@@ -1,0 +1,98 @@
+{
+  "schema": "snippet.observations/v1",
+  "snippetId": "example-017",
+  "revision": "A",
+  "nets": [
+    {
+      "id": "n1",
+      "label": "PWM_IN",
+      "evidence": "label",
+      "at": {
+        "x": 0.12714,
+        "y": 0.31056
+      }
+    },
+    {
+      "id": "n2",
+      "label": "FILTER_OUT",
+      "evidence": "junction",
+      "at": {
+        "x": 0.61429,
+        "y": 0.37267
+      }
+    }
+  ],
+  "pins": [
+    {
+      "ref": "R17",
+      "pin": "1",
+      "netId": "n1",
+      "at": {
+        "x": 0.31286,
+        "y": 0.37267
+      },
+      "basis": "visible"
+    },
+    {
+      "ref": "R17",
+      "pin": "2",
+      "netId": "n2",
+      "at": {
+        "x": 0.46143,
+        "y": 0.37267
+      },
+      "basis": "visible"
+    },
+    {
+      "ref": "C8",
+      "pin": "1",
+      "netId": "n2",
+      "at": {
+        "x": 0.61429,
+        "y": 0.57764
+      },
+      "basis": "visible"
+    },
+    {
+      "ref": "C8",
+      "pin": "2",
+      "netId": null,
+      "at": {
+        "x": 0.61429,
+        "y": 0.62422
+      },
+      "basis": "off_crop"
+    }
+  ],
+  "ports": [
+    {
+      "netId": "n1",
+      "role": "input",
+      "basis": "inferred",
+      "at": {
+        "x": 0.07,
+        "y": 0.37267
+      }
+    },
+    {
+      "netId": "n2",
+      "role": "output",
+      "basis": "inferred",
+      "at": {
+        "x": 0.92857,
+        "y": 0.37267
+      }
+    }
+  ],
+  "questions": [
+    {
+      "subject": "C8.2",
+      "reason": "crop_boundary",
+      "at": {
+        "x": 0.61429,
+        "y": 0.71739
+      },
+      "question": "Which net is connected to C8 pin 2 beyond the bottom of this crop?"
+    }
+  ]
+}

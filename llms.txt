@@ -1,0 +1,23 @@
+# Primer Factory
+
+> For a Simulate button next to a PDF schematic crop, start with the integration guide. Work inside the consuming application. Keep work files private. The lab accepts validated circuit data, never raw images.
+
+## Circuit Lab SDK 1.0.0
+
+- [Integration guide and acceptance checks](packages/circuit-lab-sdk/INTEGRATE.md)
+- [Public API and units](packages/circuit-lab-sdk/README.md)
+- [Browser button](packages/circuit-lab-sdk/examples/button.mjs)
+- [Vision instructions](packages/circuit-lab-sdk/examples/Vision-instructions.md)
+- [Model and terminal registry](packages/circuit-lab-sdk/data/components.json)
+- [Source table schema](packages/circuit-lab-sdk/data/source.schema.json)
+- [Observation schema](packages/circuit-lab-sdk/data/observations.schema.json)
+- [Approved test setup schema](packages/circuit-lab-sdk/data/setup.schema.json)
+- [Normalized circuit schema](packages/circuit-lab-sdk/data/circuit.schema.json)
+- [Complete and partial examples](packages/circuit-lab-sdk/examples/verify.mjs)
+- [Browser acceptance test](apps/primer-hub/tests/sdk.browser.mjs)
+
+## Guides
+
+- [Tool wiki](https://primer-hub-wine.vercel.app/wiki/index.html)
+- [SDK playground](https://primer-hub-wine.vercel.app/wiki/index.html#playground)
+- [All tool experiments](apps/primer-hub/wiki/guides.ts)

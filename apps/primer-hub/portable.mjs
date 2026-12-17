@@ -111,6 +111,11 @@ for (const slug of ["", ...labs]) {
     throw new Error("Unhandled external asset for " + slug);
   write(join(slug, "index.html"), html);
 }
+for (const item of readdirSync(join(root, "wiki"), { recursive: true })) {
+  if (!/^(sdk[\\/]|.*\.(zip|tgz)$)/.test(item)) continue;
+  const path = join("wiki", item);
+  if (statSync(join(root, path)).isFile()) write(path, readFileSync(join(root, path)));
+}
 for (const face of ["dm-sans", "jetbrains-mono", "space-grotesk"])
   copyFileSync(
     join(here, "../../node_modules/@fontsource-variable", face, "LICENSE"),
@@ -138,6 +143,8 @@ write(
     "",
     "Open index.html to browse the complete gallery. Present offers four routes, a full walk-through and a custom tour. Add demos with + on the cards, then choose Edit my tour to reorder them.",
     "",
+    "Choose Wiki in the gallery for searchable experiments and the Circuit Lab SDK. Extract the starter kit and serve it on localhost or HTTPS to integrate your own site.",
+    "",
     "Open Circuit Lab examples/index.html to simulate a circuit or edit a routed board. Try Board shape, then Export CAD. To continue in Altium Designer, extract a CAD ZIP and open the .PrjPcb project. The ZIP also contains the KiCad board and a DXF outline.",
     "",
     "Guided examples use temporary sample data. Test Station uses simulated instruments in presentations and Sample run. The standalone tools can work with your own files. Use their project exports to keep your work when moving to a different computer.",
@@ -148,4 +155,4 @@ write(
     "",
   ].join("\r\n"),
 );
-console.log("Offline gallery built with", labs.length, "demos in", out);
+console.log("Offline gallery built with", labs.length - 1, "demos and wiki in", out);

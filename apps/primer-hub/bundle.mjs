@@ -18,3 +18,13 @@ for (const slug of readdirSync(apps)) {
   });
   console.log("Bundled", slug);
 }
+
+// The wiki is a separate entry so it works from any gallery subdirectory.
+await build({
+  root: join(here, "wiki"),
+  configFile: false,
+  base: "./",
+  esbuild: { jsx: "automatic" },
+  build: { outDir: join(here, "dist", "wiki"), emptyOutDir: true },
+});
+await import("../../packages/circuit-lab-sdk/kit.mjs");

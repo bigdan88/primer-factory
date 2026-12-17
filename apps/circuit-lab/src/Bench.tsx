@@ -746,7 +746,10 @@ export function Bench({
               );
             })}
             {terminals.map((q) => {
-              const connector = all.find((p) => p.k === "connector" && q.key.startsWith(p.id + "."));
+              const owner = all.find((p) => q.key.startsWith(p.id + "."));
+              const connector = owner?.k === "connector" ? owner : undefined;
+              // The reference designator of a vertical passive sits just above the top pin.
+              const above = owner && !connector && q.x === owner.x && q.y < owner.y && pins(owner).length === 2;
               const right = connector
                 ? connector.rot % 2
                   ? q.y > connector.y
@@ -789,10 +792,10 @@ export function Bench({
                         paintOrder: "stroke",
                         pointerEvents: "none",
                       }}
-                      x={right ? 11 : -11}
-                      y={connector ? 4 : -13}
+                      x={above ? 0 : right ? 11 : -11}
+                      y={connector ? 4 : above ? -38 : -13}
                       transform={connector && connector.rot % 2 ? "rotate(90)" : undefined}
-                      textAnchor={right ? "start" : "end"}
+                      textAnchor={above ? "middle" : right ? "start" : "end"}
                     >
                       {d.nodeLabels[q.key]}
                     </text>
